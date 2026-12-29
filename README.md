@@ -45,6 +45,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `control/` and `estimator/` | Yes, 66 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
 | `rig/` and `fan_pico` | Yes, 67 tests (with the rig program), and whole pretend sessions | No | No |
 | `flight/` | Yes, 58 tests: every path and every rule that ends a flight | No | **Not flown yet** |
+| `flight/gust_session.py` | Yes, 22 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
 | `warning/` | Yes, 25 tests: both routes with every delay | No. The app for the drones isn't built yet | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.

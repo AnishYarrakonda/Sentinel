@@ -48,6 +48,7 @@ Leaning at the wrong moment could be worse than not leaning at all.
 | File | What it does |
 |---|---|
 | `routes.py` | Sends each kind of warning the right way |
+| `gust_watch.py` | How the scout decides that a gust hit it. Python only so far, used by the pretend scout |
 | `arrival.py` | The arrival time, and when not to trust it |
 | `route_test.py` | The test that compares the routes |
 | `packets.py` | The small messages between the computer and the app |

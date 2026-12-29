@@ -332,6 +332,16 @@ def real_flight(settings, plan, out, gusts):
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
     rig, links, threads = Rig(settings, time), {}, []
     try:
+        # The drones first: connecting to one can take longer than the 1 second a board waits
+        # for its next message.
+        start_radio()
+        for role in ('scout', 'follower'):
+            name = settings.get('run.%s_drone' % role)
+            links[role] = link = RadioDrone(name, address_for(settings, name),
+                                            lambda: time.now_us)
+            say('Connecting to %s...' % name)
+            if not link.connect(settings.get('logging.drone_rate_hz')):
+                raise StopNow('%s is not answering. Is it on?' % name)
         say('Opening the USB ports restarts the Arduino, and the fans can jump to full speed.')
         if not ask(keys, time, 'Is the FAN POWER OFF? Type off:', 'off'):
             raise StopNow('turn the fan power off first')
@@ -340,18 +350,6 @@ def real_flight(settings, plan, out, gusts):
                    'the fans or flaps, and one person at the fan power switch the whole time. '
                    'Turn the FAN POWER ON, then type on:', 'on'):
             raise StopNow('nobody typed on')
-        start_radio()
-        for role in ('scout', 'follower'):
-            name = settings.get('run.%s_drone' % role)
-            links[role] = RadioDrone(name, address_for(settings, name), lambda: time.now_us)
-        # Connecting to a drone can take longer than a board waits for its next message.
-        rig.stop_everything()
-        for link in links.values():
-            say('Connecting to %s...' % link.name)
-            if not link.connect(settings.get('logging.drone_rate_hz')):
-                raise StopNow('%s is not answering. Is it on?' % link.name)
-        rig.stopping = False
-        time.run_for(1e6)
         with RunLog(out, next_run_name(out, LABELS[settings.get('run.purpose')]), settings) as log:
             ended = session(settings, rig, time, links, plan, log, gusts, keys,
                             lambda flight: threads.append(run_in_background(flight)),
