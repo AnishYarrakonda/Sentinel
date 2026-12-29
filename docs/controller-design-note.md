@@ -17,7 +17,9 @@ The paper is Lamb et al., arXiv [2310.09502](https://arxiv.org/abs/2310.09502). 
 | Limits, turning itself off, reset before each gust | Not described | **Added** |
 | Warning from another drone | None | **Added.** This is our question |
 
-**Why learn from the prediction?** When a warning comes, the drone leans on purpose and drifts a little. A controller that learns from drift would take that for wind and fight the warning. Ours knows about the lean, so it only learns from what the lean doesn't explain.
+**This is a real difference from the paper, so say so.** The paper's controller learns from how far the drone is from its target. Ours learns from how wrong its own speed prediction was. We can't say we used the paper's learning rule.
+
+**Why?** When a warning comes, the drone leans on purpose and drifts a little. A controller that learns from drift would take that for wind and fight the warning. Ours knows about the lean, so it only learns from what the lean doesn't explain.
 
 **A sign to watch.** Read as written, the paper's error (wanted minus actual) in its control equation makes the error grow. It works with actual minus wanted. We worked out our own signs, and tests check that a steady push gets cancelled.
 
@@ -31,7 +33,7 @@ The paper is Lamb et al., arXiv [2310.09502](https://arxiv.org/abs/2310.09502). 
 | Learning part and warning response | The computer | It already sends the drone's positions. No new drone code to crash. Costs a radio delay, not measured yet. If it's too slow, both are short enough to move to the drone |
 | Wind estimate | **The scout**, in C | The approved plan says so. Moving it to the computer **may need SRC approval** |
 
-The plan doesn't say where the learning controller runs.
+The plan doesn't say where the learning controller runs. Anish's Claude agreed to the computer on 28 Dec 2026. Phase 0 has to measure the delay (recording 3).
 
 **How a lean gets in.** The standard PID listens only to positions. Moving the commanded position by 1 cm makes it lean 0.5 degrees more. We ran Bitcraze's own C file next to our copy of its math for 3,000 random steps, and they agreed to 0.00001 degrees.
 
@@ -49,7 +51,7 @@ Built with release 2026.08 and pretend numbers. DONE as a build, not on a drone.
 
 ## Things we found that affect the flights
 
-1. **The standard PID flies behind a moving target.** It ignores path speed, so at 0.3 m/s it trails by about 15 cm. That equals the plan's 0.15 m "skip this gust" limit. Our code aims 15 cm ahead to cancel it, the same for every test.
+1. **The standard PID flies behind a moving target.** It ignores path speed, so at 0.3 m/s it trails by about 15 cm. That equals the plan's 0.15 m "skip this gust" limit. Our code aims 15 cm ahead to cancel it, the same for every test. Phase 0 still-air flights need the same aim-ahead, or a slower path. Otherwise the lag looks like drift.
 2. **A path with sharp corners upsets every controller.** The simulator's line turns around instantly. The real path should slow down first.
 3. **Wind training needs a hovering scout.** See `estimator/README.md`. How good the estimate is on a moving scout is then **unknown** and needs its own check.
 4. **If the warning goes drone to drone,** the follower has to work out its lean on board, and that code isn't written. Through the computer, it works as is.
@@ -78,6 +80,6 @@ Also from Phase 0: how long the drone takes to settle after a gust. We assume 3 
 
 ## Before the main trials
 
-- [ ] The learning controller beats PID on G-med with no warning. The October plan asked for 25% less peak error, but for a different controller, so the team has to choose the number.
+- [ ] The learning controller beats PID on G-med with no warning. The October plan asked for 25% less peak error, but for a different controller, so the team has to choose the number. Choose it after recording 2 shows how much gusts differ from each other, write it down before any main test, and don't change it after.
 - [ ] Compare it with a PID whose "I" part is turned up. If that does just as well, say so.
 - [ ] Freeze everything, then don't touch it.
