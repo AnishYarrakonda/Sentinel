@@ -401,7 +401,8 @@ class FreezeTest(unittest.TestCase):
                             ('warning.detect_above_m_s', 0.9), ('warning.radio_hop_ms', 30),
                             ('gusts.G-fast.reference_strength_m_s', 2.5),
                             ('gusts.G-slow.open_ms', 700), ('run.fan_percent', 41),
-                            ('run.path', 'circle'), ('run.warning_route', 'drone_to_drone')):
+                            ('run.path', 'circle'), ('paths.speed_m_s', 0.2),
+                            ('flight.aim_ahead_s', 0.4), ('run.warning_route', 'drone_to_drone')):
             with self.assertRaisesRegex(NotFrozen, name):
                 check_ready_to_fly(ready.changed({name: value}))
         self.write(self.files['learning.fitted_file'], {'simulated': False, 'numbers': [1, 3]})

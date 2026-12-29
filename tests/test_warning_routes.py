@@ -218,6 +218,18 @@ class BothRoutesTests(RouteCase):
         self.assertEqual(g.got, [])
         self.assertTrue(g.side.still_ready())
 
+    def test_a_warning_still_waiting_when_the_gust_ends_is_dropped(self):
+        g = self.gust('computer', 'scout', 600)
+        switch = g.whole_gust(warn=False)
+        g.gust = g.gust | {'gust_number': 2}
+        while not g.side.get_ready(g.gust):
+            g.wait(0.1)
+        g.warn()
+        g.wait(0.2)                      # it arrived, but its added delay isn't over
+        g.side.gust_over(2, switch)
+        g.wait(1.5)
+        self.assertEqual(g.got, [])
+
     def test_second_gust_starts_clean(self):
         g = self.gust('computer', 'scout', 200)
         g.whole_gust()

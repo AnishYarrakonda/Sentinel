@@ -20,7 +20,7 @@ sys.path.insert(0, REPO)
 
 from analysis import phase0  # noqa: E402
 from analysis.discard import BlindGust, blind, judge  # noqa: E402
-from analysis.logs import (Condition, changed_settings, check_run,  # noqa: E402
+from analysis.logs import (Condition, changed_settings, changed_since, check_run,  # noqa: E402
                            condition_of, load_run, one_condition_flights,
                            wanted_conditions)
 from analysis.measures import measure  # noqa: E402
@@ -338,6 +338,23 @@ class CheckerTest(FolderTest):
         with self.assertRaisesRegex(Stop, 'have to stay the same'):
             ready_for_results(full, False, approved, True, changed_settings([run, same]))
         ready_for_results(full, False, approved, False)
+
+    def test_a_main_test_with_no_gusts_yet_also_blocks_results(self):
+        approved = load().changed({'analysis.approved_by': 'a test'})
+        done = {'tried': 80, 'still_needed': 0, 'target': 80, 'group': 'main'}
+        missing = {'tried': 0, 'still_needed': 80, 'target': 80}
+        ready_for_results([done, missing | {'group': 'spacing test'}], False, approved, False)
+        with self.assertRaisesRegex(Stop, 'short of 80'):
+            ready_for_results([done, missing | {'group': 'main'}], False, approved, False)
+
+    def test_analysis_choices_can_not_change_after_the_gusts_were_flown(self):
+        flown = load()
+        run = SimpleNamespace(name='first', settings={'analysis': flown.group('analysis')})
+        self.assertEqual(changed_since(
+            [run], flown.changed({'analysis.approved_by': 'a test'})), [])
+        found = changed_since([run], flown.changed({'analysis.deviation': '3d'}))
+        self.assertEqual([p.run for p in found], ['first'])
+        self.assertIn('deviation', found[0].what)
 
 
 class KnownAnswerTest(FolderTest):

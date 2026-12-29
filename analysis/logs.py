@@ -26,7 +26,8 @@ GUST_MUST_HAVE = ['flight_number', 'gust_number', 'test', 'controller', 'warning
                   'block_number', 'scout_battery_id', 'follower_battery_id',
                   'scout_battery_v', 'follower_battery_v', 'flap_command_shared_us', 'valid']
 # Settings that must stay the same through all main trials.
-FROZEN = ['gusts', 'limits', 'battery', 'positions', 'paths', 'warning', 'reference', 'analysis']
+FROZEN = ['gusts', 'limits', 'battery', 'positions', 'paths', 'warning', 'reference', 'analysis',
+          'pid', 'controller', 'learning', 'warning_response', 'estimator']
 
 
 def number(text):
@@ -282,6 +283,22 @@ def one_condition_flights(runs, settings):
     return [Problem(name, '', 'flight %s has only one condition. Every flight should mix them'
                     % flight) for (name, flight), found in flown.items()
             if len(found) > 1 and len(set(found)) == 1]
+
+
+def changed_since(runs, settings):
+    """Analysis choices that aren't the same now as when the gusts were flown.
+
+    Picking a method after seeing the data is the one thing this folder has to prevent.
+    A setting that is new since then doesn't count.
+    """
+    now, result = json.loads(json.dumps(settings.group('analysis'))), []
+    for run in runs:
+        then = frozen_part(run, 'analysis') or {}
+        different = sorted(name for name, value in then.items() if now.get(name) != value)
+        if different:
+            result.append(Problem(run.name, '', 'analysis choices changed since this run: '
+                                  + ', '.join(different)))
+    return result
 
 
 def changed_settings(runs):
