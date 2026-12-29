@@ -19,7 +19,10 @@ from shared.warning import (LAYOUT, DelayQueue, GustWarning, arrival_time_ms, pa
 
 def ready_settings(**run):
     """Settings a run could start with."""
-    changes = {'run.fan_percent': 50}
+    changes = {'run.fan_percent': 50, 'run.scout_battery_id': 'A', 'run.follower_battery_id': 'B',
+               'warning.detect_above_m_s': 0.8, 'warning.watch_before_sending_ms': 60,
+               'reference.travel_time_main_ms': 900, 'reference.travel_time_near_ms': 600,
+               'reference.strength_m_s': 1.9}
     changes.update({'run.' + name: value for name, value in run.items()})
     return load().changed(changes)
 
@@ -82,6 +85,15 @@ class SettingsTest(unittest.TestCase):
             with self.assertRaises(SettingUnknown):
                 check_run(load())
 
+    def test_run_stops_early_if_a_number_it_needs_is_unknown(self):
+        for test, name in (('T1', 'run.follower_battery_id'), ('T5', 'warning.detect_above_m_s'),
+                           ('T3', 'reference.travel_time_main_ms'),
+                           ('T6', 'reference.strength_m_s')):
+            with self.subTest(name), self.assertRaisesRegex(SettingUnknown, name):
+                check_run(ready_settings(test=test).changed({name: 'unknown: measure it'}))
+        # A test without a warning doesn't need the warning numbers.
+        check_run(ready_settings(test='T1').changed({'warning.detect_above_m_s': 'unknown: x'}))
+
 
 class CoordinatesTest(unittest.TestCase):
 
@@ -137,6 +149,13 @@ class ClocksTest(unittest.TestCase):
         # Also in the wrong order, because the flap times arrive after the gust
         for shared in (6_000_000, 4_000_000, 19_000_000):
             self.assertAlmostEqual(match.to_shared_us((start + shared) % wrap), shared, delta=1)
+
+    def test_device_that_restarted_is_caught(self):
+        for wrap in (None, 2 ** 32):
+            match = ClockMatch(wrap)
+            match.add([(0, 500_000_000, 0)])
+            with self.assertRaisesRegex(ValueError, 'restarted'):
+                match.add([(5_000_000, 2_000_000, 5_000_000)])
 
     def test_no_check_or_no_answer_stops(self):
         with self.assertRaises(ValueError):
@@ -214,6 +233,11 @@ class GustLogTest(unittest.TestCase):
         rows = gust_log.read(log.folder, 'gusts')
         self.assertEqual((rows[0]['test'], rows[0]['block_number']), ('T5', ''))
         self.assertIn('settings_used.json', os.listdir(log.folder))
+
+    def test_a_gust_is_on_disk_before_the_run_ends(self):
+        with gust_log.RunLog(self.folder, '2027-01-02_T5_run01', load()) as log:
+            log.write('gusts', self.gust(test='T5'))
+            self.assertEqual(len(gust_log.read(log.folder, 'gusts')), 1)
 
     def test_never_writes_over_a_run(self):
         gust_log.RunLog(self.folder, '2027-01-02_T5_run01', load()).close()

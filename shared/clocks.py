@@ -18,6 +18,7 @@ from collections import namedtuple
 Check = namedtuple('Check', 'device_us shared_us offset_us uncertainty_us round_trips')
 
 MIN_GAP_US = 1_000_000   # two checks closer than this can't show how fast a clock runs
+MAX_RATE_ERROR = 0.02    # no working clock is 2 percent off, so that means the device restarted
 
 
 def measure_offset(round_trips):
@@ -63,6 +64,12 @@ class ClockMatch:
                                 for sent, device, received in round_trips])
         if self.checks and check.shared_us - self.checks[-1].shared_us < MIN_GAP_US:
             raise ValueError('clock checks have to be at least 1 second apart')
+        if self.checks:
+            before = self.checks[-1]
+            rate = (check.device_us - before.device_us) / (check.shared_us - before.shared_us)
+            if abs(rate - 1) > MAX_RATE_ERROR:
+                raise ValueError('this device restarted since the last clock check, so its times '
+                                 "can't be compared. Start a new ClockMatch for it")
         self.checks.append(check)
         return check
 

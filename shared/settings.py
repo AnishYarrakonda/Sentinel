@@ -113,7 +113,16 @@ def check_run(settings):
         raise SettingWrong('The scout and the follower are set to the same drone.')
     if not 0 < settings.get('run.fan_percent') <= 100:
         raise SettingWrong('run.fan_percent has to be above 0 and at most 100.')
+    # Better to stop here than when the gust is already on its way to a flying drone.
     warning = controller_and_warning(settings)[1]
+    needed = ['run.scout_battery_id', 'run.follower_battery_id']
+    if warning == 'scout':
+        needed += ['warning.detect_above_m_s', 'warning.watch_before_sending_ms']
+    elif warning == 'reference':
+        needed += ['reference.travel_time_%s_ms' % settings.get('run.spacing'),
+                   'reference.strength_m_s']
+    for name in needed:
+        settings.get(name)
     if warning == 'none' and settings.get('run.added_delay_ms') != 0:
         raise SettingWrong('%s has no warning, so run.added_delay_ms has to be 0.'
                            % settings.get('run.test'))

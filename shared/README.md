@@ -21,7 +21,7 @@ settings = load()
 settings.get('limits.land_if_off_spot_m')   # 0.3
 ```
 
-If a value says `unknown`, `get()` stops the program and says how to find it. That way nobody flies on a guess. When someone measures it, put the number in `settings.toml` and change the note next to it.
+If a value says `unknown`, `get()` stops the program and says how to find it. `check_run()` also stops before the run starts if its battery labels, or the numbers its kind of warning needs, are unknown. That way nobody flies on a guess. When someone measures it, put the number in `settings.toml` and change the note next to it.
 
 The `[run]` group at the top is what changes from run to run: the test (T1 to T6), gust, path, spacing, added delay, warning route, and which drone is the scout.
 
@@ -43,6 +43,8 @@ Zero is on the floor under the scout spot. x points downwind, z up, y toward the
 Each device counts time from when it turned on, so their times don't match. The computer asks a device for its time and notes when it asked and when the answer came. We assume the device answered halfway between. If the trip took 4 ms, that guess is off by 2 ms at most.
 
 Some clocks also run a little fast or slow. Two checks, some seconds apart, show how much. So check at least twice before a gust and once after it. Don't check right before a gust: the extra radio messages could tip off the follower.
+
+If a device restarts between two checks, its clock starts over. The next check stops and says so.
 
 "Shared time" is the computer's time since the session started.
 

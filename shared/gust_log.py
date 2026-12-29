@@ -20,7 +20,7 @@ import os
 import re
 
 GUST_COLUMNS = [
-    'run_name', 'simulated', 'gust_number',
+    'run_name', 'simulated', 'flight_number', 'gust_number',   # flights and gusts count from 1
     # what was tested
     'test', 'controller', 'warning', 'warning_route', 'added_delay_ms',
     'gust_type', 'gust_open_ms', 'fan_pattern', 'fan_percent',
@@ -115,6 +115,9 @@ class RunLog:
             if reason is not None and reason not in DISCARD_REASONS:
                 raise ValueError('%r is not an allowed discard reason' % reason)
         self._writers[name].writerow(row)
+        if name == 'gusts':        # a crash later must not lose this gust
+            for f in self._open:
+                f.flush()
 
     def close(self):
         for f in self._open:

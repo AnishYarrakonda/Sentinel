@@ -33,7 +33,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 |---|---|---|---|
 | `fly_both.py` (this version, 28 Dec) | Yes, 26 tests with pretend drones | Not recorded | **Not flown yet** |
 | `rig_controller.ino` | Version 1.1: gust commands only | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.1 (28 Dec) compiles and passed a pretend-board check, but isn't on the Arduino yet. | Not used with a flight yet |
-| `shared/` and `sim/` | Yes, 54 tests, and whole pretend gusts | No | No |
+| `shared/` and `sim/` | Yes, 57 tests, and whole pretend gusts | No | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
 
@@ -61,7 +61,7 @@ If the program itself crashes or is closed, both drones also cut their motors.
 You need [uv](https://docs.astral.sh/uv/). From the main folder:
 
 ```bash
-uv run --python 3.12 --with cflib python -m unittest discover -s tests -v
+uv run --python 3.12 --with-requirements requirements.txt python -m unittest discover -s tests -v
 ```
 
 GitHub runs the same tests on every pull request.

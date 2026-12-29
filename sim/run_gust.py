@@ -259,8 +259,8 @@ class Session:
         _, _, command, switch, close = self.flaps
         found = switch != -1
         self.log.write('gusts', {
-            'run_name': self.log.run_name, 'simulated': 1, 'gust_number': 1,
-            'test': get('run.test'), 'controller': self.controller_name,
+            'run_name': self.log.run_name, 'simulated': 1, 'flight_number': 1,
+            'gust_number': 1, 'test': get('run.test'), 'controller': self.controller_name,
             'warning': self.warning_type, 'warning_route': get('run.warning_route'),
             'added_delay_ms': get('run.added_delay_ms'), 'gust_type': get('run.gust_type'),
             'gust_open_ms': get('gusts.%s.open_ms' % get('run.gust_type')),

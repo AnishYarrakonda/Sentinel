@@ -26,13 +26,13 @@ path = "line"                  # line, circle, ellipse, helix. Phase 0 flies all
 spacing = "main"               # main (1.50 m) or near (0.75 m)
 added_delay_ms = 0             # must be in warning.allowed_added_delays_ms
 warning_route = "computer"     # computer or drone_to_drone. Proposed: start here, measure both, then choose
-scout_drone = "Drone 2"        # proposed, no person has decided this
-follower_drone = "Drone 1"     # proposed: the follower is the one we measure, and Drone 2 slid on 27 Dec
+scout_drone = "Drone 2"        # chosen 28 Dec by Claude, because a team member asked it to pick. Recheck once both drones are fixed
+follower_drone = "Drone 1"     # same choice: the follower is the one we measure, and Drone 2 slid on 27 Dec
 scout_moves = true             # true: the scout flies the same path. false: it hovers
 fan_pattern = "all_on"         # a name from fans.patterns
 fan_percent = "unknown: the 'medium' fan speed gets picked in Phase 0"
 random_seed = 1                # decides the random waits. Saved with every gust
-block_number = 1               # which block of 10 this gust belongs to
+block_number = 1               # which block this gust belongs to, see gust_schedule
 scout_battery_id = "unknown: read the label on the scout's battery"
 follower_battery_id = "unknown: read the label on the follower's battery"
 
@@ -62,7 +62,10 @@ rows_off = [4, 5]              # plan: bottom two rows blocked or off. That row 
 [gust_schedule]
 wait_min_s = 8.0               # plan
 wait_max_s = 14.0              # plan
-block_size = 10                # plan: balanced blocks of 10, shuffled
+# Main comparison: 6 tests x 3 gusts, each once per block, shuffled. 80 blocks make 1,440 gusts.
+# Addendum 1 asks for balanced random blocks but sets no size. The plan's blocks of 10 were for
+# swapping two followers. The delay sweep and the spacing test need their own block size.
+block_size = 18                # chosen 28 Dec by Claude, because a team member asked it to pick
 
 [gusts_needed]                 # plan, Addendum 1 section 4. All PLANNED, none flown
 per_condition = 80
