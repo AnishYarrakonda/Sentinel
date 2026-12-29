@@ -20,9 +20,12 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `drones/fly_both.py` | Practice program. Checks both drones, then both hover and land together. |
 | `shared/` | Settings, coordinates, clocks, the warning message and the log files. Every number lives in `shared/settings.toml`. |
 | `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. |
+| `control/` | The follower's controllers: PID, the learning controller, the response to a warning, and the freeze step. |
+| `estimator/` | How the scout works out the wind from its own motion, in Python and in C for the drone. |
 | `firmware/rig_controller/` | Arduino Mega program for the fan wall and flaps, with its own README. |
 | `tests/` | Tests that use pretend drones. No radio needed. |
 | `docs/ai-code-log.md` | Which code AI wrote, when, and from what prompt. |
+| `docs/controller-design-note.md` | Why the controllers work the way they do, and which recordings they still need. |
 | `docs/rig-firmware-spec.md` | What the rig program was asked to do (Nov 2026). |
 
 New code goes in the folder it fits: `shared/` for what several programs need, `drones/` for practice programs that talk to a drone, `firmware/` for boards, `docs/` for notes about the code. Raw flight logs go in the team's Drive folder, not here.
@@ -33,7 +36,8 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 |---|---|---|---|
 | `fly_both.py` (this version, 28 Dec) | Yes, 26 tests with pretend drones | Not recorded | **Not flown yet** |
 | `rig_controller.ino` | Version 1.1: gust commands only | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.1 (28 Dec) compiles and passed a pretend-board check, but isn't on the Arduino yet. | Not used with a flight yet |
-| `shared/` and `sim/` | Yes, 57 tests, and whole pretend gusts | No | No |
+| `shared/` and `sim/` | Yes, 58 tests, and whole pretend gusts | No | No |
+| `control/` and `estimator/` | Yes, 65 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
 

@@ -37,7 +37,7 @@ Waiting isn't real: 20 pretend seconds take less than one.
 
 - Wind goes in a straight line at one speed. No swirls, no walls, no air pushed around by the drones.
 - A drone is a dot that leans instantly. The sim doesn't give turn rates or acceleration, so those log columns are empty.
-- There is no learning controller yet. **T4 to T6 fly with the same stand-in as T1 to T3.**
+- `sim.run_gust` uses stand-ins, so there **T4 to T6 fly the same as T1 to T3.** To fly the real controller code, use `python -m control.pretend_gust`.
 - The scout's wind estimate is the true pretend wind plus noise.
 - There are no safety rules here (0.30 m limit, lost radio). Those belong in the flight code.
 - Only the fan pattern `all_on` works so far. The lopsided gust turns the bottom two rows off.

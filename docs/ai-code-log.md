@@ -17,6 +17,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lands gently instead of cutting the motors when something goes wrong, lands at 0.3 m of drift instead of cutting at 0.5 m, and one drone's lost radio no longer makes the other one drop. 13 more tests | Prompt 5 below |
 | 28 Dec 2026 | `shared/settings.py`, `shared/settings.toml`, `shared/clocks.py`, `shared/gust_log.py`, `sim/run_gust.py`, both test files for them, and the READMEs | Changed by Claude after a review: a run refuses to start if its warning settings or battery labels are unknown, a device that restarted is caught, each gust row is saved right away, a `flight_number` column, and blocks of 18 | Prompt 6 below |
 | 28 Dec 2026 | `shared/settings.toml` | More `[analysis]` settings, and pretend values for them, added by Claude | Prompt 7 below |
+| 28 Dec 2026 | `control/`, `estimator/`, `tests/test_control.py`, `tests/test_estimator.py`, `docs/controller-design-note.md`, the new groups in `shared/settings.toml`, a one-line fix in `sim/wind.py` with its test, and small changes to the READMEs, `requirements.txt` and `.gitignore` | All written by Claude. The PID numbers come from Bitcraze's firmware, release 2026.08. The learning idea comes from Lamb et al., arXiv 2310.09502 | Prompt 8 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -88,3 +89,13 @@ The team captain asked for a different job to be done "before that". Claude took
 > Test the code by giving it pretend data with a known answer and checking that it finds that answer. Also give it data with no effect, and check that it doesn't find one.
 >
 > Done means: a pull request where one command goes from raw pretend logs to finished tables and charts.
+
+**Prompt 8 (28 Dec 2026), written by a teammate's Claude and run by the captain.** Shortened. The full text is in the team's "Agent prompts" doc.
+
+> Goal: build the learning controller, the response to a warning, and the scout's wind estimate. Your folders are control/ and estimator/.
+>
+> First write a one-page design note. Cover what the paper (arXiv 2310.09502) does, which parts we use, which we simplify, and what is new. Where each piece runs. What each drone has room for.
+>
+> Then build: 1. PID as the baseline, using the drone's standard controller, with its settings recorded. 2. The learning controller, with hard limits on how much it can add, and a fallback to plain PID if anything looks wrong. 3. The warning response as a separate, limited term that fades out. It must be exactly the same for PID and the learning controller. With no warning, it must add exactly zero. 4. The wind estimate on the scout: the physics formula first, then a small network of about 10,000 numbers that uses the last 100 ms at 100 Hz. Split the data by whole flights. Tune on G-med only. 5. A freeze step: save all settings with a version number before the main trials, and refuse to run a main trial with unfrozen settings. The learning controller may adapt during a gust, but it must go back to the same saved starting state before every gust. Log each reset.
+>
+> There is no real flight data yet. Test in the simulator, and never describe that as performance. List exactly which recordings you need from Phase 0.
