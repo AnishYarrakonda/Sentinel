@@ -161,7 +161,7 @@ class FallbackTest(unittest.TestCase):
 class DroneCodeTest(unittest.TestCase):
 
     def test_the_c_version_gives_the_same_answers(self):
-        source = os.path.join(REPO, 'estimator', 'onboard', 'src')
+        source = os.path.join(REPO, 'warning', 'drone_app', 'src')
 
         class Answer(ctypes.Structure):
             _fields_ = [('wind', ctypes.c_float), ('source', ctypes.c_int),

@@ -1,2 +1,0 @@
-obj-y += wind_math.o
-obj-y += wind_app.o

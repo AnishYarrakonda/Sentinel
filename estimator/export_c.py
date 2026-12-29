@@ -2,7 +2,7 @@
 
     python -m estimator.export_c fitted/wind-v1.json
 
-It writes estimator/onboard/src/wind_numbers.h. Build the drone app after that.
+It writes warning/drone_app/src/wind_numbers.h. Build the drone app after that.
 """
 
 import argparse
@@ -15,7 +15,7 @@ from estimator.wind import INPUTS, load_fitted
 from shared.settings import load
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HEADER = os.path.join(HERE, 'onboard', 'src', 'wind_numbers.h')
+HEADER = os.path.join(HERE, '..', 'warning', 'drone_app', 'src', 'wind_numbers.h')
 
 
 def short_fingerprint(fitted):

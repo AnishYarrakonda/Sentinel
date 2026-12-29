@@ -501,8 +501,10 @@ class SafetyTest(unittest.TestCase):
             with open(file) as f:
                 self.assertNotRegex(f.read(), r'(?m)^\s*(import|from)\s+(cflib|serial|usb|socket)')
 
-    def test_the_drone_app_never_commands_the_drone(self):
-        for file in glob.glob(os.path.join(REPO, 'estimator', 'onboard', 'src', '*.c')):
+    def test_the_wind_estimate_never_commands_the_drone(self):
+        files = glob.glob(os.path.join(REPO, 'warning', 'drone_app', 'src', 'wind_*.c'))
+        self.assertEqual(len(files), 2)
+        for file in files:
             with open(file) as f:
                 self.assertNotRegex(f.read(), r'(?i)commander|setpoint|motorsSet|paramSet|supervisor')
 

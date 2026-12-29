@@ -18,6 +18,7 @@
 
 #include "landing.h"
 #include "warning_app.h"
+#include "wind_app.h"
 
 #define OUR_PORT 7          // so other drone to drone messages don't get mixed in
 #define ROUTE_OFF 0
@@ -166,6 +167,9 @@ void warningStart(void) {
 
 void appMain(void) {
   warningStart();
+#ifdef WITH_WIND          // see Kbuild
+  windStart();            // a task of its own, so it can't hold up this loop
+#endif
   while (1) {
     landingStep();
     warningStep();

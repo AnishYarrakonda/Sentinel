@@ -1,2 +1,9 @@
 obj-y += landing.o
 obj-y += warning_app.o
+
+# The wind estimate goes in only if estimator/export_c.py has written its numbers.
+ifneq ($(wildcard $(src)/wind_numbers.h),)
+ccflags-y += -DWITH_WIND
+obj-y += wind_math.o
+obj-y += wind_app.o
+endif

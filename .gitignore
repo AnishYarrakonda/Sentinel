@@ -8,7 +8,7 @@ cache/
 sim_runs/
 analysis_out/
 flight_logs/
-estimator/onboard/src/wind_numbers.h
+warning/drone_app/src/wind_numbers.h
 rig_runs/
 gust_plans/
 *.log

@@ -11,7 +11,8 @@ The scout has no wind sensor. It works out the wind from its own motion.
 | `recordings.py` | Reads our logs. Refuses every gust type except G-med. |
 | `train.py` | Fits both ways to recorded flights. |
 | `export_c.py` | Writes the fitted numbers for the drone. |
-| `onboard/` | The same math in C, for the scout. |
+
+The same math in C, for the scout, is in `warning/drone_app/src/` (`wind_math.c` and `wind_app.c`), because a drone can hold only one app.
 
 ## Two ways to get the wind
 
@@ -35,8 +36,8 @@ If the network's answer isn't a wind we trained on, the scout uses the physics f
 ## Putting it on the scout (a person does this, not done yet)
 
 1. `python -m estimator.export_c fitted/wind-v1.json`
-2. In `estimator/onboard`, run `make CRAZYFLIE_BASE=/path/to/crazyflie-firmware` with release 2026.08. This only makes a file.
+2. In `warning/drone_app`, run `make CRAZYFLIE_BASE=/path/to/crazyflie-firmware` with release 2026.08. This only makes a file.
 3. A person puts it on the drone with the Crazyflie app, props off.
-4. Check that the log value `wind.version` matches the fitted file, and that `wind.tookUs` (how long one answer takes) is well under 10,000.
+4. Check that the log value `wind.version` matches the fitted file, and that `wind.tookUs` (how long one answer takes, with interruptions) is well under 10,000.
 
-The app only reads sensors and reports its answer. It never moves anything, and a test checks that.
+The wind estimate only reads sensors and reports its answer. It never moves anything, and a test checks that. The same app lands the drone if it loses its radio, and that always comes first (see [warning/drone_app/README.md](../warning/drone_app/README.md)).
