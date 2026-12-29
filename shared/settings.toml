@@ -96,6 +96,25 @@ max_usable_v = "unknown: from the battery test on the Phase 0 page"
 [analysis]
 before_gust_s = 1.0            # plan
 window_s = 4.0                 # plan, starts at time zero (the flap switch)
+primary_gusts = ["G-fast", "G-slow", "G-asym"]   # plan. Each one gets equal weight
+confidence = 0.95              # plan
+max_discard_share = 0.25       # plan: refly a whole group if more than this share is thrown out
+recovery_band_m = 0.02         # plan: recovered means back within this distance ...
+recovery_hold_s = 0.5          # plan: ... and staying there this long
+crossing_within_ms = 150       # plan: how close the measured crossing should be to the prediction
+repeat_within_share = 0.10     # plan: calibration gust peaks stay this close to their average
+delay_sweep_gust = "unknown: the team picks one gust type after Phase 0 and before the main trials (Addendum 1, section 4)"
+predicted_crossing_ms = "unknown: the added delay where the benefit should reach zero. Work it out from the measured travel time and delays, then freeze it before the main trials"
+resamples = 10000              # proposed: how many times the bootstrap redraws the gusts
+random_seed = 2027             # proposed: makes every rerun give the same numbers
+detection_chance = 0.80        # proposed: used to work out the smallest effect we could catch
+min_flights = 10               # proposed: warn if error bars rest on fewer flights than this
+max_clock_uncertainty_ms = 10  # proposed
+arrival_rise_share = 0.5       # proposed on the draft Phase 0 page: a gust has arrived when half of its rise is done
+drift_large_times_spread = 3.0     # proposed on the draft Phase 0 page: the "large" rule for the test wind
+drift_max_spread_share = 0.25      # proposed on the draft Phase 0 page: the "consistent" rule
+battery_step_v = 0.05          # proposed: battery test readings are grouped in steps this wide
+battery_same_within_share = 0.10   # proposed: "behaves the same" means within this share of the average
 
 
 # ---------- Drones ----------
@@ -292,3 +311,7 @@ switch_sent_during_gust = false   # false matches rig program 1.1: the switch ti
 "reference.travel_time_main_ms" = 900
 "reference.travel_time_near_ms" = 600
 "reference.strength_m_s" = 1.9
+"battery.min_usable_v" = 3.6
+"battery.max_usable_v" = 4.25
+"analysis.delay_sweep_gust" = "G-fast"
+"analysis.predicted_crossing_ms" = 450
