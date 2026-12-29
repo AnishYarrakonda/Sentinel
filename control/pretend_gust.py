@@ -122,6 +122,9 @@ def fly(settings, folder, learned=None, wind=None, run_name=None):
             for event, when, detail in events:
                 session.event(event, 'computer', 'follower', when * 1000, when * 1000, when * 1000,
                               detail)
+            _, _, _, switch, _ = session.flaps
+            session.learning_notes = follower.controller.gust_notes(
+                None if switch == -1 else session.arduino_match.to_shared_us(switch) / 1000)
             write_log(*args)
         session.write_log = write_log_with_events
         session.run()
