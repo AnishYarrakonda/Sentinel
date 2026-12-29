@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -221,7 +222,56 @@ class TroubleTests(SessionCase):
         self.assertIn('NOT FLYING', self.said.getvalue())
 
 
+class TwoThreadsTests(unittest.TestCase):
+    def test_a_reading_waits_while_the_rig_resets_the_controller(self):
+        """The rig and the flight run at the same time. Both use the controller."""
+        drones = gust_session.GustDrones.__new__(gust_session.GustDrones)
+        drones.lock, drones.fields, drones.flight = threading.Lock(), {}, mock.Mock()
+        drones.flight.now_us.return_value = 0
+        drones.controller, order = mock.Mock(), []
+        drones.controller.on_reading = lambda *_: order.append('reading')
+        reading = threading.Thread(target=drones._reading, args=(
+            'follower', {'sender_time_shared_us': 0}))
+
+        def notes(switch_ms):
+            reading.start()
+            reading.join(0.1)
+            order.append('notes')
+            return {'learning_off_reason': None}
+        drones.controller.gust_notes = notes
+        drones.controller.reset = lambda now_ms: order.append('reset')
+        with mock.patch.object(gust_session.GustSide, 'gust_over'):
+            drones.gust_over(1, 0)
+        reading.join(5)
+        self.assertEqual(order, ['notes', 'reset', 'reading'])
+
+
 class RefusalTests(SessionCase):
+    def test_a_plan_keeps_its_purpose(self):
+        settings = load()
+        for name, fine in (('2027-01-05_Practice-gusts_run01', True),
+                           ('2027-01-05_Main-gusts_run01', False)):
+            plan = self.plan(('T1', 'G-fast', 0))
+            plan.note(1, name, 1, None)
+            if fine:
+                gust_session.check_same_purpose(settings, plan)
+            else:
+                with self.assertRaisesRegex(SettingWrong, 'already used'):
+                    gust_session.check_same_purpose(settings, plan)
+
+    def test_ctrl_c_before_takeoff_stops_the_rig(self):
+        plan = self.plan(('T1', 'G-fast', 0), used_for='flight')
+        said = io.StringIO()
+        with mock.patch.object(gust_session, 'check_all'), \
+                mock.patch.object(gust_session, 'Keyboard'), \
+                mock.patch('signal.signal'), \
+                mock.patch('flight.radio_drone.start_radio', side_effect=KeyboardInterrupt), \
+                mock.patch('rig.boards.Rig.stop_everything', return_value=[]) as stop, \
+                contextlib.redirect_stdout(said):
+            self.assertEqual(gust_session.real_flight(load(), plan, self.folder, 1), 1)
+        stop.assert_called_once()
+        self.assertIn('Ctrl+C', said.getvalue())
+
     def test_real_session_refuses_before_any_port_or_radio(self):
         plan = self.plan(('T1', 'G-fast', 0), used_for='flight')
         with mock.patch('rig.real_ports.connect') as ports, \
