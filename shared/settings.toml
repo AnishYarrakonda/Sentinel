@@ -329,13 +329,13 @@ far_wall_from_flaps_m = "unknown: the team guesses the room is about 25 ft long.
 furniture = "unknown: measure the desk, cabinet and bed with a tape"
 
 [base_stations]                # planned spots, not mounted yet
-station_1_channel = 1
-station_1_from_flaps_m = 1.97
-station_1_y_m = -1.58
+station_1_channel = 1          # corner by the cooler
+station_1_from_flaps_m = 4.15
+station_1_y_m = 2.28
 station_1_height_m = 2.13
-station_2_channel = 2
-station_2_from_flaps_m = 4.15
-station_2_y_m = 2.28
+station_2_channel = 2          # on the white cabinet
+station_2_from_flaps_m = 1.97
+station_2_y_m = -1.58
 station_2_height_m = 2.13
 range_m = 6.0                  # maker
 best_below_station_m = 0.50    # maker: tracking works best this far or more below a station
