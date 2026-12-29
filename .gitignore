@@ -3,6 +3,7 @@
 fly_both_log.txt
 fly_both_flights.csv
 cache/
+sim_runs/
 *.log
 
 # Python
