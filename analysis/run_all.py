@@ -111,6 +111,8 @@ def decide(runs, settings):
                 'follower_battery_v': number(gust['follower_battery_v']),
                 'warning_never_sent': int(gust['warning'] != 'none'
                                           and gust['warning_sent_shared_us'] == ''),
+                # The drone flew on plain PID from then on. The plan doesn't throw these out.
+                'learning_off': int(bool(gust.get('learning_off_reason'))),
                 '_run': run, '_gust': gust})
     return rows
 
@@ -136,7 +138,9 @@ def count_table(rows, settings):
             'still_needed': max(0, target - states['valid']) if group != 'not in the plan' else 0,
             'undecided': states['undecided'], 'discarded': states['discarded'],
             'discarded_percent': 100 * share, 'refly_whole_condition': int(share > limit),
-            'warning_never_sent': sum(r['warning_never_sent'] for r in mine)}
+            'warning_never_sent': sum(r['warning_never_sent'] for r in mine),
+            'learning_switched_off': sum(r['learning_off'] for r in mine
+                                         if r['state'] == 'valid')}
             | {reason: why[reason] for reason in DISCARD_REASONS})
     return result
 
@@ -356,9 +360,14 @@ def results(rows, counts, settings, out, stamp):
         '. ' + r['note'] if r['note'] else '') for r in october]
     short = [c for c in counts if c['still_needed']]
     never = sum(c['warning_never_sent'] for c in counts)
+    off = sum(c['learning_switched_off'] for c in counts)
     lines += ['', '## Watch out for', '',
               '- %d conditions are short of their target' % len(short),
               '- %d gusts had a warning that was never sent. They count' % never,
+              '- The learning part switched itself off in %d valid gusts. They count%s' % (
+                  off, '' if not off else '. second_looks.csv has the answers without them'
+                  if any('switched off' in look['look'] for look in looks) else
+                  '. Without them a condition would be empty, so there is no second look'),
               '- Thrown-out gusts by condition: valid_gusts.csv',
               '- The main answers with other choices: second_looks.csv', '']
     return lines

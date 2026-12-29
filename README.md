@@ -45,7 +45,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `shared/` and `sim/` | Yes, 58 tests, and whole pretend gusts | No | No |
 | `control/` and `estimator/` | Yes, 68 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
 | `rig/` and `fan_pico` | Yes, 67 tests (with the rig program), and whole pretend sessions | No | No |
-| `analysis/` | Yes, 38 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
+| `analysis/` | Yes, 39 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
 | `flight/` | Yes, 58 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The app for the drones isn't built yet | No |
 

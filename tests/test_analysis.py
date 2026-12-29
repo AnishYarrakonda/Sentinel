@@ -26,8 +26,8 @@ from analysis.logs import (Condition, changed_settings, changed_since, check_run
 from analysis.measures import measure  # noqa: E402
 from analysis.pretend_data import (FAULTS, PretendRun, pretend_gusts,  # noqa: E402
                                    true_average, write_main_logs, write_phase0_logs)
-from analysis.results import Analysis, holm, october_crossing  # noqa: E402
-from analysis.run_all import Stop, decide, main, ready_for_results  # noqa: E402
+from analysis.results import Analysis, holm, october_crossing, second_looks  # noqa: E402
+from analysis.run_all import Stop, count_table, decide, main, ready_for_results  # noqa: E402
 from shared.settings import SettingUnknown, load  # noqa: E402
 from sim.run_gust import run_gust, sim_settings  # noqa: E402
 
@@ -415,6 +415,28 @@ class KnownAnswerTest(FolderTest):
         gusts = pretend_gusts(self.settings, 1, **bad)
         first = Analysis(gusts, self.settings).main()[0]
         self.assertIn('no flight had both sides', first.note)
+
+    def test_gusts_where_the_learning_switched_off_count_and_get_a_second_look(self):
+        run = self.one_run((SCOUT, 5, None), (SCOUT, 5, None))
+        run.gusts[0]['learning_off_reason'] = 'too_far'
+        rows = decide([run], self.settings)
+        self.assertEqual([(r['state'], r['learning_off']) for r in rows],
+                         [('valid', 1), ('valid', 0)])
+        self.assertEqual(sum(c['learning_switched_off'] for c in count_table(rows, self.settings)),
+                         1)
+
+        gusts = pretend_gusts(self.settings, 3)
+        name = 'leave out gusts where the learning part switched off'
+        self.assertNotIn(name, {x['look'] for x in second_looks(gusts, [], [], self.settings)})
+        learning = [g for g in gusts if g['condition'].controller == 'learning']
+        for gust in learning[::10]:
+            gust['learning_off'] = 1
+        found = {x['gusts'] for x in second_looks(gusts, [], [], self.settings)
+                 if x['look'] == name}
+        self.assertEqual(found, {len(gusts) - len(learning[::10])})
+        for gust in learning:       # nothing would be left to compare with
+            gust['learning_off'] = 1
+        self.assertNotIn(name, {x['look'] for x in second_looks(gusts, [], [], self.settings)})
 
     def test_no_share_when_the_reference_does_not_help(self):
         a = Analysis(pretend_gusts(self.settings, 2, effect=False), self.settings)
