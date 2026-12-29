@@ -4,8 +4,9 @@
 # The checks restart the drones by radio, so nobody has to walk over to them.
 # Nothing flies until you type go. If something goes wrong, both drones land
 # gently. ENTER once lands both gently. ENTER a second time, at any moment after
-# that, cuts the motors on both at once, so they drop. A drone that loses its radio also drops, because it can't be told
-# to land. It cuts its own motors after 1 second.
+# that, cuts the motors on both at once, so they drop. A drone that loses its
+# radio also drops, because it can't be told to land. It cuts its own motors
+# after 1 second.
 # Everything printed is also saved in fly_both_log.txt next to this file, and
 # each flight's readings are saved in fly_both_flights.csv.
 #
@@ -507,21 +508,23 @@ def typed():
     This skips Python's own reading. That can put a second ENTER aside, where
     select() doesn't see it, and then the motors wouldn't be cut.
     """
-    return os.read(sys.stdin.fileno(), 1000).decode(errors='replace')
+    try:
+        return os.read(sys.stdin.fileno(), 1000).decode(errors='replace')
+    except OSError:                # the Terminal window went away
+        return ''
 
 
 def watch_keyboard(keys):
     """Wait up to 0.1 s for ENTER. The first one lands, the second one cuts the motors."""
-    if keys['gone']:
-        time.sleep(0.1)
-        return
     if not select.select([sys.stdin], [], [], 0.1)[0]:
         return
     text = typed()
     if not text:
-        keys['gone'] = True
-        say('PROBLEM: the keyboard is gone. Landing both.')
-        return
+        if not keys['gone']:
+            keys['gone'] = True
+            say('PROBLEM: the keyboard is gone. Landing both.')
+        time.sleep(0.1)
+        return                     # Ctrl+D looks the same, so keep listening for ENTER
     before = keys['enters']
     keys['enters'] += text.count('\n')
     if keys['enters'] >= 2:

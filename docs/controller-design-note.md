@@ -72,7 +72,16 @@ Every one needs all columns of `samples.csv` at 100 a second, including turn rat
 | 6 | Scout on its path, G-med, sensor in place | If the estimate still works while moving, and the warning threshold |
 | 7 | After the freeze: 5 flights each of G-fast, G-slow and G-asym | How well the wind estimate carries over. Never for tuning |
 
+Also from Phase 0, with no extra flights: how often readings are more than 50 ms apart, from the times in `samples.csv`. Each long gap turns the learning part off for the rest of that gust, so T4 to T6 would be partly plain PID. Check this before the freeze.
+
 Also from Phase 0: how long the drone takes to settle after a gust. We assume 3 seconds is enough.
+
+## What each gust's row says about the learning part
+
+- **If it switched off**, why and when: `learning_off_reason` and `learning_off_shared_us`. Then we can count how often T4 to T6 fell back to plain PID.
+- **How far the learned numbers had moved from their saved start when the flap switch closed:** `learned_moved_at_gust`. They reset after every gust but keep learning during the 8 to 14 s wait. So a gust starts near the saved state, not exactly on it.
+
+We save the movement instead of holding the numbers still. Holding them would need code that decides when a gust has started, which is a new part of the controller that the approved plan doesn't have. **For a person to decide:** how much movement is too much, before the main tests.
 
 ## Numbers that are still unknown
 
