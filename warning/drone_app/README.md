@@ -1,6 +1,9 @@
-# Warning app for the drones
+# Our app for the drones
 
-A small program that runs next to the drone's normal software. It passes gust warnings along and writes down when. It never touches the motors.
+A small program that runs next to the drone's normal software. It does two jobs:
+
+- `warning_app.c` passes gust warnings along and writes down when. It never touches the motors.
+- `landing.c` lands the drone gently if it stops hearing the computer. It only sends a flying command when the drone is already in the air, so it can't start a motor on the floor. What it does, step by step, is in [flight/README.md](../../flight/README.md).
 
 **Not built with the maker's tools and not on a drone yet.** Our tests run this same C code on a computer, with stand-ins for the maker's parts.
 
@@ -21,6 +24,8 @@ make CRAZYFLIE_BASE=/path/to/crazyflie-firmware
 Only with a person there, everyone clear and the propellers off. Flashing restarts the drone, and that can twitch the motors. Follow the maker's guide, one drone at a time, so the right one gets it. To undo it, install the normal 2026.08 firmware again from the Crazyflie client.
 
 Then run the route test (see `../README.md`). It says so if a drone doesn't have the app.
+
+**Before trusting the landing:** test it on one drone, low, over something soft, with the supervisor there and nobody near. Fly, then unplug the radio. Do this again after every change to the app.
 
 ## For the wind estimate
 

@@ -11,7 +11,7 @@ import unittest
 from unittest import mock
 
 from flight import fly_path, radio_drone
-from flight.flight import ERRORS_BEFORE_CUT, Flight, run
+from flight.flight import ERRORS_BEFORE_SILENCE, Flight, run
 from flight.paths import make_plans
 from flight.pretend import PretendDrone, PretendTime
 from flight.room_check import room_problems
@@ -19,6 +19,7 @@ from shared.coordinates import follower_spot, scout_spot
 from shared.gust_log import read
 from shared.settings import SettingUnknown, load
 from sim.run_gust import sim_settings
+from warning import packets
 
 PATHS = ('line', 'circle', 'ellipse', 'helix')
 
@@ -226,23 +227,25 @@ class AbortTests(unittest.TestCase):
         self.assertIsNone(air.fly().stopped_early)
 
     def test_radio_gone_both_ways(self):
-        # It can't hear us, so it stops its own motors after 1 s. The other one still lands.
+        # It can't hear us, so our app on the drone lands it after 1 s.
         air = Air()
         air.set_at(8, air.follower, radio=False)
-        self.check(air, 'follower', follower='cut')
+        self.check(air, 'follower')
+        self.assertEqual(air.follower.landing.doing, packets.LOCKED)
 
     def test_a_stuck_radio_does_not_starve_the_other_drone(self):
         air = Air()
         air.set_at(8, air.scout, radio=False, stuck_us=60_000)
         heard, fly_to = [], air.follower.fly_to
         air.follower.fly_to = lambda spot: (heard.append(air.flight.seconds()), fly_to(spot))[1]
-        self.check(air, 'scout', scout='cut')
+        self.check(air, 'scout')
         self.assertGreater(len([t for t in heard if 8 < t < 9]), 25)
 
     def test_link_closed(self):
         air = Air()
         air.set_at(8, air.scout, link_open=False)
-        self.check(air, 'lost its radio link', scout='cut')
+        self.check(air, 'lost its radio link')
+        self.assertTrue(any('LOST CONTACT' in line for line in air.said))
 
     def test_broken_sideways_position(self):
         air = Air()
@@ -346,17 +349,20 @@ class AbortTests(unittest.TestCase):
         self.check(air, 'the computer got stuck')
 
     def test_computer_frozen(self):
-        """What happens if the computer freezes: level after 0.5 s, motors off after 1 s."""
+        """If the computer freezes, each drone stays on its spot, then lands by itself."""
         air = Air()
         air.listen()
         air.flight.take_off()
         run(air.flight, lambda: air.flight.seconds() > 8, air.sleep)
         air.world.sleep(0.8)
-        self.assertEqual([d.mode for d in air.drones.values()], ['level', 'level'])
-        air.world.sleep(0.6)
-        for drone in air.drones.values():
-            self.assertTrue(drone.locked)
-            self.assertIsNotNone(drone.dropped_from)
+        self.assertEqual([d.landing.doing for d in air.drones.values()], [packets.HOLDING] * 2)
+        spots = [d.position[:2] for d in air.drones.values()]
+        air.world.sleep(14)
+        for drone, spot in zip(air.drones.values(), spots):
+            self.assertIsNone(drone.dropped_from, 'it dropped')
+            self.assertTrue(drone.landed_softly and drone.locked)
+            self.assertNotIn('level', drone.modes)
+            self.assertLess(math.dist(drone.position[:2], spot), 0.1)
 
     def test_controller_error_lands(self):
         def broken(*_):
@@ -390,13 +396,71 @@ class AbortTests(unittest.TestCase):
         air.set_at(8, state.plan, on_path=once)
         self.check(air, 'program error')
 
-    def test_our_own_error_that_never_stops_cuts(self):
-        air = Air()
+    def break_our_program(self, air):
         air.at(8, lambda: setattr(air.flight, '_fly', mock.Mock(side_effect=RuntimeError('oops'))))
-        air.listen()
-        air.flight.take_off()
-        run(air.flight, lambda: air.flight.seconds() > 8 + (ERRORS_BEFORE_CUT + 10) / 50, air.sleep)
+
+    def test_our_own_error_that_never_stops(self):
+        # The program goes quiet and waits, so closing the radio can't drop a drone.
+        air = Air()
+        self.break_our_program(air)
+        self.check(air, 'program error')
         self.assertTrue(all(d.locked for d in air.drones.values()))
+
+    def test_enter_twice_still_cuts_when_our_program_is_broken(self):
+        air = Air()
+        self.break_our_program(air)
+        air.at(8 + ERRORS_BEFORE_SILENCE / 50 + 0.5, lambda: air.typed.extend('\n\n'))
+        self.check(air, 'MOTORS CUT', follower='cut', scout='cut')
+
+    def test_broken_keyboard_and_program_still_ends(self):
+        air = Air()
+        self.break_our_program(air)
+        air.at(8, lambda: setattr(air.flight, 'keys', mock.Mock(side_effect=OSError('gone'))))
+        self.check(air, 'program error')
+
+    def test_enter_twice_cuts_a_drone_that_is_landing_by_itself(self):
+        air = Air()
+        air.at(8, lambda: air.world.sleep(1.3))
+        air.at(9.8, lambda: air.typed.extend('\n\n'))
+        self.check(air, 'MOTORS CUT', follower='cut', scout='cut')
+
+    def test_computer_back_while_it_lands_by_itself(self):
+        air = Air()
+        air.at(8, lambda: air.world.sleep(1.6))
+        self.check(air, 'the computer got stuck')
+
+    def test_radio_back_while_it_lands_by_itself(self):
+        # Its last message can be 0.2 s old already, so 0.7 s is the longest sure to be fine.
+        for seconds in (0.7, 1.1, 2.0, 4.0):
+            with self.subTest(seconds):
+                air = Air()
+                air.set_at(8, air.follower, radio=False)
+                air.set_at(8 + seconds, air.follower, radio=True)
+                self.check(air, '') if seconds > 1 else self.assertIsNone(air.fly().stopped_early)
+
+    def test_lost_radio_and_a_broken_position(self):
+        air = Air()
+        air.set_at(8, air.follower, radio=False, broken=('x_m',))
+        self.check(air, 'follower', follower='level')
+
+    def test_does_not_fly_without_the_landing_app(self):
+        def gone(drone):
+            drone.landing = None
+
+        def other_settings(drone):
+            drone.landing.hear = lambda _: drone.answer(
+                packets.LANDING_LAYOUT.pack(b'L', packets.WATCHING, 700, 300))
+
+        def locked(drone):
+            drone.landing.doing = packets.LOCKED
+        for change, words in ((gone, 'no answer from our landing app'),
+                              (other_settings, 'did not take our settings'),
+                              (locked, 'already stopped it')):
+            air = Air()
+            change(air.follower)
+            air.listen()
+            found = air.flight.problems_before_takeoff(1e6)
+            self.assertTrue(any(words in text for text in found), found)
 
     def test_drone_clock_restart_does_not_end_the_program(self):
         air = Air()
@@ -436,7 +500,7 @@ class BeforeTakeoffTests(unittest.TestCase):
         air = Air()
         air.listen(20)
         for drone in air.drones.values():
-            self.assertEqual((drone.modes, drone.still_here_us), ([], None))
+            self.assertEqual((drone.modes, drone.heard_us), ([], None))
 
 
 class Typed:
@@ -615,7 +679,7 @@ class RadioDroneTests(unittest.TestCase):
 
     def test_same_functions_as_the_pretend_drone(self):
         for name in ('facts', 'is_open', 'fly_to', 'come_down_level', 'stop_motors', 'cut',
-                     'still_here', 'send_packet', 'ping'):
+                     'send_packet', 'ping'):
             self.assertTrue(callable(getattr(radio_drone.RadioDrone, name)))
             self.assertTrue(callable(getattr(PretendDrone, name)))
 
@@ -634,10 +698,9 @@ class RadioDroneTests(unittest.TestCase):
             drone.come_down_level(0.4)
             drone.stop_motors()
             drone.cut()
-            drone.still_here()
             drone.send_packet(b'x' * 29)
             drone.ping()
-        self.assertEqual(len(sent), 7)
+        self.assertEqual(len(sent), 6)
         self.assertTrue(all(len(data) <= 30 for _, data in sent))
 
     def test_ping_comes_back(self):

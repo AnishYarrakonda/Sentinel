@@ -3,7 +3,8 @@
 PretendDrone has the same functions as RadioDrone. It copies the parts of the real
 firmware that matter for safety: the standard position controller (with the real
 gains, so it trails behind a moving spot like the real one), leveling out after 0.5 s
-without commands, and cutting its motors after 1 s without a "still here".
+without commands, and cutting its motors after 2 s. It also runs a copy of our own
+landing code (pretend_landing.py), unless a test takes that away.
 
 How wind and radio behave is made up. This tests code. It is never a result.
 """
@@ -11,6 +12,9 @@ How wind and radio behave is made up. This tests code. It is never a result.
 import math
 import random
 from collections import deque
+
+from flight.pretend_landing import PretendLanding
+from warning.packets import STILL_HERE
 
 TICK_US = 2_000
 STEP_US = 10_000               # it moves and sends a reading 100 times a second
@@ -80,7 +84,9 @@ class PretendDrone:
         # What it's doing
         self.mode, self.aim = 'off', None
         self.locked = self.flipped = False
-        self.heard_us = self.still_here_us = None
+        self.heard_us = None
+        self.priority = 0              # whose commands count, see landing.c
+        self.landing = PretendLanding(self)    # None: a drone without our app
         self.modes = []
         self.dropped_from = None       # how high it was when its motors stopped in the air
         self.landed_softly = None
@@ -145,11 +151,8 @@ class PretendDrone:
     def cut(self):
         return self._up(self._lock)
 
-    def still_here(self):
-        return self._up(lambda: setattr(self, 'still_here_us', self.time.now_us()))
-
     def send_packet(self, data):
-        return self._up(lambda: self.app.hear_computer(data) if self.app else None)
+        return self._up(lambda: self._to_app(data))
 
     def ping(self):
         sent = self.time.now_us()
@@ -158,8 +161,17 @@ class PretendDrone:
 
     # ---------- the pretend firmware ----------
 
-    def _command(self, mode, aim):
-        self.heard_us = self.time.now_us()
+    def _to_app(self, data):
+        if data[:1] == STILL_HERE:
+            if self.landing:
+                self.landing.hear(data)
+        elif self.app:
+            self.app.hear_computer(data)
+
+    def _command(self, mode, aim, priority=2):
+        if priority < self.priority:
+            return
+        self.priority, self.heard_us = priority, self.time.now_us()
         if self.locked or self.flipped:
             return
         if mode == 'off':
@@ -185,6 +197,29 @@ class PretendDrone:
         self._stop()
         self.locked = True
 
+    # What pretend_landing.py needs
+    def clock_ms(self):
+        return self.clock_us() // 1000
+
+    def where(self):
+        broken = [math.nan if axis + '_m' in self.broken else 0.0 for axis in 'xyz']
+        return tuple(p + b for p, b in zip(self.position, broken))
+
+    def is_flying(self):
+        return self.mode != 'off' and not self.locked and not self.flipped
+
+    def idle_ms(self):
+        return (self.time.now_us() - self.heard_us) // 1000
+
+    def fly(self, mode, aim, priority):
+        self._command(mode, aim, priority)
+
+    def lock(self):
+        self._lock()
+
+    def answer(self, data):
+        self.send_up_to_computer(data)
+
     def flip(self):
         self.flipped = True
         self._stop()
@@ -197,6 +232,8 @@ class PretendDrone:
             action()
         if self.app:
             self.app.tick()
+        if self.landing:
+            self.landing.step()
         if now % STEP_US:
             return
         if self.mode != 'off':
@@ -205,8 +242,6 @@ class PretendDrone:
                 self.modes.append('level')
             if now - self.heard_us > 2_000_000:
                 self._lock()
-        if self.still_here_us is not None and now - self.still_here_us > 1_000_000:
-            self._lock()
         self._move(STEP_US / 1e6)
         if now % SWEEP_US == 0 and not self.blind:
             self.angle = 0.1 + self.time.random.random() / 1000
