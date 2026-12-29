@@ -30,7 +30,7 @@ Commands start with `uv run --python 3.12 --with pyserial python -m`. Below it s
 ## Part 3: flaps and belts on, fan power still OFF
 
 12. - [ ] Servo power off. Put the belts and flaps on. Turn the flaps by hand first: nothing rubs. **SAFETY GLASSES ON, THEN PHOTO: BELTS AND FLAPS FROM BOTH SIDES.**
-13. - [ ] Hands away. Servo power on. Type `o`. All 9 flaps are fully open and the switch clicks. Type `c`. No gaps. If the servo hums or pushes against something, press ENTER, servo power off, and change the angle.
+13. - [ ] Hands away, and keep them away while the servo power is on. **The flaps close by themselves** when the program goes quiet for 1 second, and half a second after opening if the switch isn't pressed. For any work by hand, turn the servo power off first. Servo power on. Type `o`. All 9 flaps are fully open and the switch clicks. Type `c`. No gaps. If the servo hums or pushes against something, press ENTER, servo power off, and change the angle.
 14. - [ ] Type `g 300` ten times. Write down each opening time. The plan allows **100 ms at most**. **SAFETY GLASSES ON, THEN VIDEO: FLAPS AND SCREEN TOGETHER.**
 15. - [ ] Type `g 120` ten times. None may say that the switch never closed.
 16. - [ ] Type `g 800` and press ENTER while the flaps are open. They close right away.

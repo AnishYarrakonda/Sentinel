@@ -21,6 +21,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `firmware/rig_controller/` (version 1.2), `shared/settings.toml`, `shared/settings.py`, `shared/warning.py`, `sim/pretend_boards.py`, `sim/run_gust.py`, `tests/test_shared.py`, `tests/test_sim.py`, and the READMEs | Changed by Claude: the Arduino reports the flap switch during a gust, tells its time and stops itself after 1 quiet second. New settings for the fans and gust order. The warning with the shorter trip waits one radio hop | Prompt 7 below |
 | 28 Dec 2026 | `shared/settings.toml` | More `[analysis]` settings, and pretend values for them, added by Claude | Prompt 8 below |
 | 28 Dec 2026 | `control/`, `estimator/`, `tests/test_control.py`, `tests/test_estimator.py`, `docs/controller-design-note.md`, the new groups in `shared/settings.toml`, a one-line fix in `sim/wind.py` with its test, and small changes to the READMEs, `requirements.txt` and `.gitignore` | All written by Claude. The PID numbers come from Bitcraze's firmware, release 2026.08. The learning idea comes from Lamb et al., arXiv 2310.09502 | Prompt 9 below |
+| 28 Dec 2026 | `control/follower.py`, `control/warning_response.py`, `control/freeze.py`, `tests/test_control.py`, `rig/BENCH-CHECKLIST.md`, `firmware/rig_controller/README.md`, `README.md` | Changed by Claude after a review: a reset also forgets the last warning, the freeze covers the gust types, the radio delay, the path, the fans and the warning route, and a warning to keep hands off the flaps while the servo has power | Prompt 10 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -121,3 +122,9 @@ The team captain asked for a different job to be done "before that". Claude took
 > Then build: 1. PID as the baseline, using the drone's standard controller, with its settings recorded. 2. The learning controller, with hard limits on how much it can add, and a fallback to plain PID if anything looks wrong. 3. The warning response as a separate, limited term that fades out. It must be exactly the same for PID and the learning controller. With no warning, it must add exactly zero. 4. The wind estimate on the scout: the physics formula first, then a small network of about 10,000 numbers that uses the last 100 ms at 100 Hz. Split the data by whole flights. Tune on G-med only. 5. A freeze step: save all settings with a version number before the main trials, and refuse to run a main trial with unfrozen settings. The learning controller may adapt during a gust, but it must go back to the same saved starting state before every gust. Log each reset.
 >
 > There is no real flight data yet. Test in the simulator, and never describe that as performance. List exactly which recordings you need from Phase 0.
+
+**Prompt 10 (28 Dec 2026), the parts about this work.**
+
+> Okay, I want you to Review that PR yourself and then merge it. Fix any problems and merge it.
+
+> And then just run all your tests, run all the code tests, make the PRs, merge everything, do all of that without any human input.

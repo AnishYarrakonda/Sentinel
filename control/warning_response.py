@@ -29,12 +29,16 @@ class WarningResponse:
         self.reset()
 
     def reset(self):
-        """Forget every warning."""
+        """Start from nothing: no warning and no lean."""
+        self.forget()
+        self.lean = 0.0            # how much it leans into the wind now, 0 or more
+        self.last_ms = None
+
+    def forget(self):
+        """Drop the last gust's warning. A lean that is still on fades out, so nothing jumps."""
         self.number = None         # which gust this is about
         self.start = self.end = None
         self.size = 0.0
-        self.lean = 0.0            # how much it leans into the wind now, 0 or more
-        self.last_ms = None
 
     def warn(self, warning, arrival_ms):
         """Take in a warning. arrival_ms is in shared time, or None if we can't tell."""

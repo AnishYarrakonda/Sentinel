@@ -63,4 +63,6 @@ Opening the Serial Monitor restarts the board. That is normal. Each restart clos
 5. `g 300` opens the flaps and closes them about 0.3 s later. During a long `g 2000`, typing `x` closes them immediately.
 6. Type `o` and press the microswitch by hand within 0.5 s: `EVT,SWITCH,...` appears. Type `o` and don't press it: after 0.5 s you get `FAULT,SWITCH_TIMEOUT`, and the rig goes to its safe state (flaps closed, fans off).
 
+**Never put a hand near the flaps while the servo has power.** They close by themselves after 1 quiet second, and half a second after opening if the switch isn't pressed. For any work by hand, turn the servo power off first. Steps 4 and 6 are done with no belts on.
+
 If anything acts strangely, type `x` or unplug the power supply.

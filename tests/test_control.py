@@ -271,6 +271,19 @@ class FollowerTest(unittest.TestCase):
             braces.append(follower.bracing.lean if follower.bracing else 0.0)
         return commands, braces
 
+    def test_reset_forgets_the_last_warning_without_a_jump(self):
+        follower = FollowerController(sim_settings({'run.test': 'T2'}))
+        lean = lambda now: follower.bracing.lean_deg(now)  # noqa: E731
+        follower.on_warning(warning(number=1), 300)
+        leans = [lean(now) for now in range(0, 400, 10)]
+        self.assertLess(leans[-1], 0)
+        follower.reset(400)
+        after = [lean(now) for now in range(400, 3000, 10)]
+        self.assertLess(abs(after[0] - leans[-1]), 0.5)
+        self.assertEqual(after[-1], 0.0)
+        follower.on_warning(warning(number=1), 3300)    # the next gust may use the same number
+        self.assertLess(min(lean(now) for now in range(3000, 3500, 10)), 0)
+
     def test_no_warning_flies_exactly_like_the_unwarned_test(self):
         for plain, warned in (('T1', 'T2'), ('T1', 'T3'), ('T4', 'T5'), ('T4', 'T6')):
             self.assertEqual(self.fly(plain)[0], self.fly(warned)[0])
@@ -361,7 +374,10 @@ class FreezeTest(unittest.TestCase):
         ready = self.frozen()
         for name, value in (('learning.max_lean_deg', 6.0), ('pid.speed_kp', 26.0),
                             ('warning_response.hold_ms', 301), ('estimator.kind', 'network'),
-                            ('warning.detect_above_m_s', 0.9)):
+                            ('warning.detect_above_m_s', 0.9), ('warning.radio_hop_ms', 30),
+                            ('gusts.G-fast.reference_strength_m_s', 2.5),
+                            ('gusts.G-slow.open_ms', 700), ('run.fan_percent', 41),
+                            ('run.path', 'circle'), ('run.warning_route', 'drone_to_drone')):
             with self.assertRaisesRegex(NotFrozen, name):
                 check_ready_to_fly(ready.changed({name: value}))
         self.write(self.files['learning.fitted_file'], {'simulated': False, 'numbers': [1, 3]})
@@ -371,7 +387,8 @@ class FreezeTest(unittest.TestCase):
     def test_run_choices_may_change_after_the_freeze(self):
         ready = self.frozen()
         for test in ('T1', 'T2', 'T6'):
-            check_ready_to_fly(ready.changed({'run.test': test, 'run.gust_type': 'G-slow'}))
+            check_ready_to_fly(ready.changed({'run.test': test, 'run.gust_type': 'G-slow',
+                                              'run.spacing': 'near', 'run.added_delay_ms': 200}))
 
     def test_an_edited_frozen_file_is_refused(self):
         ready = self.frozen()

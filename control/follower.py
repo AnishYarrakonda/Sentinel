@@ -76,8 +76,11 @@ class FollowerController:
         """Back to the saved starting state, so one gust can't change the next.
 
         PID has nothing to reset here, but it is called at the same moment in
-        every test, so the timing can't favor one controller.
+        every test, so the timing can't favor one controller. The old warning goes
+        too. Without that, a new warning with the same gust number would be ignored.
         """
+        if self.bracing:
+            self.bracing.forget()
         moved = self.learning.moved() if self.learning else 0.0
         was_off = self.told_off
         if self.learning:
