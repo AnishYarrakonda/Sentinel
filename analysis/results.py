@@ -17,6 +17,7 @@ from analysis.bootstrap import (Groups, holm, interval, p_value, share_interval,
                                 smallest_effect_percent)
 
 PID, LEARNING = ('T1', 'T2', 'T3'), ('T4', 'T5', 'T6')      # no warning, scout, reference
+REFERENCE_DELAYS_MS = (300, 600)      # plan, Addendum 1 section 4
 NAMES = {'T1': 'PID, no warning', 'T2': 'PID, scout warning', 'T3': 'PID, reference warning',
          'T4': 'Learning, no warning', 'T5': 'Learning, scout warning',
          'T6': 'Learning, reference warning'}
@@ -49,7 +50,7 @@ def planned_groups(settings):
         gust = settings.get('analysis.delay_sweep_gust')
         delays = [d for d in settings.get('warning.allowed_added_delays_ms') if d]
         plan |= {('T5', gust, d, main): 'delay sweep' for d in delays}
-        plan |= {('T6', gust, d, main): 'delay sweep' for d in (300, 600)}
+        plan |= {('T6', gust, d, main): 'delay sweep' for d in REFERENCE_DELAYS_MS}
         plan |= {(t, gust, 0, near): 'spacing' for t in LEARNING}
     return plan
 
