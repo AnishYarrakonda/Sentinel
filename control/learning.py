@@ -74,7 +74,7 @@ class LearningPart:
         self.speed_guess = None
         self.last_ms = None          # time of the last reading
         self.at_limit_since = None
-        self.off_because = None
+        self.off_because = self.off_ms = None
         self.wanted = None           # the lean it wants, once it has seen two readings
 
     def reset(self, now_ms):
@@ -88,7 +88,7 @@ class LearningPart:
 
     def turn_off(self, now_ms, why):
         if self.off_because is None:
-            self.off_because = why
+            self.off_because, self.off_ms = why, now_ms
             self.fade_from, self.fade_start = self.lean, now_ms
 
     def read(self, now_ms, speed_xy, lean_xy):
