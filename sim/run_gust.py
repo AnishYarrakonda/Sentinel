@@ -19,7 +19,8 @@ from shared.coordinates import (flap_distance_from_x, flaps_x, follower_spot, sc
                                 spacing_m)
 from shared.gust_log import RunLog, next_run_name
 from shared.settings import check_run, controller_and_warning, load
-from shared.warning import DelayQueue, GustWarning, pack, unpack
+from shared.warning import (DelayQueue, GustWarning, hold_before_sending_ms, pack,
+                            unpack)
 from sim.pretend_boards import PretendArduino, PretendPico
 from sim.pretend_drones import PretendFollower, PretendScout, pid_stand_in, wind_stand_in
 from sim.wind import FanWall
@@ -63,7 +64,7 @@ class Session:
         self.picos = [PretendPico(world, self.wall, fans[i::count], self.from_pico)
                       for i in range(count)]
         self.to_picos = [Link(world, 'usb', pico.receive).send for pico in self.picos]
-        world.every(get('picos.keep_alive_every_ms') * 1000, lambda: self.tell_picos('k'))
+        world.every(get('picos.keep_alive_every_ms') * 1000, self.keep_alive)
 
         # The drones, on pretend radio
         self.follower = PretendFollower(
@@ -97,7 +98,7 @@ class Session:
 
     def scout_warns(self, data):
         self.note_warning_sent(data, 'scout')
-        self.scout_route(data)
+        self.hold_then_send(self.scout_route, data)
 
     def note_warning_sent(self, data, sender):
         warning = unpack(data)
@@ -131,12 +132,18 @@ class Session:
         lasted = None if close_us is None else (
             self.arduino_match.to_shared_us(close_us) / 1000 - hit_ms)
         _, y, z = follower_spot(self.settings)
-        data = pack(GustWarning(1, hit_ms, self.world.now_us / 1000, get('reference.strength_m_s'),
+        data = pack(GustWarning(1, hit_ms, self.world.now_us / 1000, get(
+                                    'gusts.%s.reference_strength_m_s' % get('run.gust_type')),
                                 distance / travel_s, flaps_x(self.settings), y, z,
                                 duration_ms=lasted, is_update=self.reference_sent))
         self.reference_sent = True
         self.note_warning_sent(data, 'computer')
-        self.reference_route(data)
+        self.hold_then_send(self.reference_route, data)
+
+    def hold_then_send(self, route, data):
+        """The warning with the shorter trip waits one radio hop, so both are equally fresh."""
+        hold_ms = hold_before_sending_ms(self.settings, self.warning_type)
+        self.world.after(hold_ms * 1000, lambda: route(data))
 
     # ---------- listening ----------
 
@@ -144,7 +151,7 @@ class Session:
         now = self.world.now_us
         self.lines.append((now, line))
         tag, *rest = line.split(',')
-        if line.startswith('OK,CLOSE,') and self.asked:
+        if line.startswith('OK,TIME,') and self.asked:
             self.answers.append((self.asked.pop(0), int(rest[1]), now))
             return
         self.event('message', 'arduino', 'computer', None, None, now, line)
@@ -182,21 +189,22 @@ class Session:
 
     # ---------- doing one gust ----------
 
+    def keep_alive(self):
+        """Every board stops by itself if it hears nothing for 1 second."""
+        self.tell_picos('k')
+        self.to_arduino('k')
+
     def tell_picos(self, line):
         for send in self.to_picos:
             send(line)
 
     def check_clocks(self):
-        """Ask every device the time, a few times over.
-
-        Version 1.1 has no command for the time, but "c" (close the flaps) answers
-        with it. The flaps are already closed when this runs.
-        """
+        """Ask every device the time, a few times over."""
         self.answers = []
         drone_answers = {name: [] for name in self.drones}
         for _ in range(self.settings.get('clocks.round_trips')):
             self.asked.append(self.world.now_us)
-            self.to_arduino('c')
+            self.to_arduino('t')
             for name in self.drones:
                 self.ask_drone(name, drone_answers[name])
             self.world.run_for(CLOCK_CHECK_GAP_US)

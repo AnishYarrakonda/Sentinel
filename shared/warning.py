@@ -95,6 +95,17 @@ class DelayQueue:
         return ready
 
 
+def hold_before_sending_ms(settings, warning):
+    """How long the sender waits first, so both kinds of warning are equally fresh.
+
+    Through the computer, the scout's warning makes two radio hops and the
+    reference makes one. Drone to drone it is the other way around. The one with
+    the shorter trip waits as long as one hop. warning is 'scout' or 'reference'.
+    """
+    shorter = 'reference' if settings.get('run.warning_route') == 'computer' else 'scout'
+    return settings.get('warning.radio_hop_ms') if warning == shorter else 0
+
+
 def arrival_time_ms(settings, warning, follower_x_m):
     """When the gust reaches the follower, in shared time. None if we can't tell.
 

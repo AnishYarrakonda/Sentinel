@@ -49,23 +49,35 @@ T6 = { controller = "learning", warning = "reference" }
 [gusts.G-med]                  # calibration and tuning only
 open_ms = 300                  # plan
 rows_off = []
+reference_strength_m_s = "unknown: Phase 0 step 7, average peak wind at the follower spot for this gust type"
 [gusts.G-fast]
 open_ms = 120                  # plan
 rows_off = []
+reference_strength_m_s = "unknown: Phase 0 step 7, average peak wind at the follower spot for this gust type"
 [gusts.G-slow]
 open_ms = 800                  # plan
 rows_off = []
+reference_strength_m_s = "unknown: Phase 0 step 7, average peak wind at the follower spot for this gust type"
 [gusts.G-asym]                 # the lopsided gust
 open_ms = 300                  # plan
-rows_off = [4, 5]              # plan: bottom two rows blocked or off. That row 5 is the bottom is proposed
+rows_off = [4, 5]              # plan: the lower two rows COVERED. Turning them off instead is proposed (F12)
+reference_strength_m_s = "unknown: Phase 0 step 7, average peak wind at the follower spot for this gust type"
 
 [gust_schedule]
 wait_min_s = 8.0               # plan
 wait_max_s = 14.0              # plan
-# Main comparison: 6 tests x 3 gusts, each once per block, shuffled. 80 blocks make 1,440 gusts.
+# A block holds every condition of its kind once, shuffled. 80 blocks give each condition 80 gusts.
 # Addendum 1 asks for balanced random blocks but sets no size. The plan's blocks of 10 were for
-# swapping two followers. The delay sweep and the spacing test need their own block size.
-block_size = 18                # chosen 28 Dec by Claude, because a team member asked it to pick
+# swapping two followers. rig/plan.py counts the conditions and stops if a size here is wrong.
+block_size = 18                # main: 6 tests x 3 gusts. Chosen 28 Dec by Claude, because a team member asked it to pick
+main_with_delays_block_size = 26   # proposed: the 18 above plus the 8 delay tests. Addendum 1 wants both in the same blocks
+spacing_block_size = 3         # proposed: T4, T5 and T6 at the near spacing
+main_gusts = ["G-fast", "G-slow", "G-asym"]     # plan. G-med is for tuning only
+delay_sweep_gust = "unknown: one gust type, picked after Phase 0 and before the main tests"   # the spacing test uses it too
+delay_sweep_scout_ms = [100, 200, 300, 400, 500, 600]   # plan. 0 ms is already in the main tests
+delay_sweep_reference_ms = [300, 600]                   # plan. If these get cut, write [] and a block size of 24 above
+one_controller_at_a_time = false   # true: the PID gusts of a block stay together, and so do the learning ones
+failed_gusts_in_a_row = 2      # proposed: stop the session after this many gusts without a flap switch time
 
 [gusts_needed]                 # plan, Addendum 1 section 4. All PLANNED, none flown
 per_condition = 80
@@ -136,11 +148,12 @@ max_message_bytes = 30         # maker: the most the computer can send a drone i
 min_travel_speed_m_s = 0.3     # proposed: any slower and the arrival time can't be trusted
 detect_above_m_s = "unknown: the scout warns above this wind speed. Set it from Phase 0 G-med gusts"
 watch_before_sending_ms = "unknown: how long the scout watches a gust grow before it warns. Tune on G-med"
+radio_hop_ms = "unknown: the middle time of one radio hop. Measure it with the route test in warning/"
 
 [reference]                    # measured with the wind sensor before any reference test
 travel_time_main_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 1.50 m spacing"
 travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 0.75 m spacing"
-strength_m_s = "unknown: Phase 0 step 7, peak wind at the follower spot for this gust type"
+# How strong each gust is stands with the gust, as gusts.<name>.reference_strength_m_s
 
 [wind]
 expected_m_s = 2.5             # estimate from the October spec, never measured
@@ -153,7 +166,7 @@ model_parameters = 10000
 
 
 # ---------- Boards and radio ----------
-[arduino]                      # program (firmware/rig_controller, version 1.1)
+[arduino]                      # program (firmware/rig_controller, version 1.2)
 baud = 115200
 pin_fan = 11
 pin_servo = 8
@@ -165,12 +178,18 @@ servo_open_deg = 75            # placeholder, not calibrated
 gust_min_ms = 50
 gust_max_ms = 2000
 switch_timeout_ms = 500
+stop_if_quiet_ms = 1000        # with the fans on or the flaps open, it stops everything after this long without a command
+usb_vendor_ids = [0x2341, 0x2A03, 0x1A86]   # maker: how a USB port says it is an Arduino, or a chip often used on copies
+restart_s = 2.5                # proposed: wait this long after opening the port, because that restarts it
 clock_wraps_at_us = 4294967296 # its microsecond counter goes back to zero after about 71.6 minutes
 
-[picos]                        # proposed, the program isn't written yet
+[picos]                        # program (firmware/fan_pico, version 1). The wiring is proposed, nothing is wired yet
 count = 3
+columns = [[1, 2], [3, 4, 5], [6, 7]]   # which fan columns each Pico runs. Same split as the 3 power hubs
+first_pin = 0                  # its first fan is on GP0, the next on GP1, and so on
 stop_if_quiet_ms = 1000
-keep_alive_every_ms = 250
+keep_alive_every_ms = 250      # the computer talks to every board this often, the Arduino too
+usb_vendor_ids = [0x2E8A]      # maker: Raspberry Pi
 
 [drone_clock]
 wraps_at_us = 16777216000      # maker: log times are milliseconds in 3 bytes, so about 4.7 hours
@@ -190,7 +209,25 @@ fan_size_m = 0.14              # maker
 grid_width_m = 0.98            # plan, guide
 grid_height_m = 0.70           # plan, guide
 center_height_m = 0.949        # estimate. The plan says about 1.05
-patterns = ["all_on", "half_on", "diagonals", "top_rows", "bottom_rows"]   # plan
+patterns = ["all_on", "half_on", "diagonals", "top_rows", "bottom_rows"]   # plan. Drawn in [fan_patterns]
+speed_from = "picos"           # picos (each fan alone) or hubs (one speed for all, from the Arduino)
+full_wall_allowed = false      # SAFETY HOLD. Only a person sets this to true, after Status says the fan power question is settled
+max_on_during_hold = 1         # proposed: during the hold, the bench program turns on this many fans at most
+stops_at_zero = "unknown: the maker says 0 rpm below 5 percent. Check it: python -m rig.bench one-fan R1C1"
+settle_s = "unknown: how long the fans need after a speed change. Time it on the bench"
+steady_window_s = 2.0          # program: the hub speeds have to stay the same for this long ...
+steady_within_percent = 3      # program: ... within this much
+steady_timeout_s = 60          # proposed: give up if the fans aren't steady by then
+hub_speed_fans = ["R5C1", "R5C3", "R5C6"]   # build notes: each hub reports one fan, the bottom one of its first column. Only C1 was checked
+one_fan_check_percent = 50     # proposed
+one_fan_check_s = 10           # proposed
+
+[fan_patterns]                 # proposed (F11): the plan names them but doesn't say which fans. Seen from the front, # is on
+all_on      = ["#######", "#######", "#######", "#######", "#######"]
+half_on     = ["#.#.#.#", ".#.#.#.", "#.#.#.#", ".#.#.#.", "#.#.#.#"]
+diagonals   = ["##..##.", ".##..##", "..##..#", "#..##..", "##..##."]
+top_rows    = ["#######", "#######", ".......", ".......", "......."]
+bottom_rows = [".......", ".......", ".......", "#######", "#######"]
 
 [fan_wall]
 base_width_m = 1.22            # measured
@@ -279,7 +316,7 @@ scout_clock_start_us = 5000000
 scout_clock_rate = 1.00002
 follower_clock_start_us = 90000000
 follower_clock_rate = 0.99998
-switch_sent_during_gust = false   # false matches rig program 1.1: the switch time only comes when the gust ends
+switch_sent_during_gust = true   # false acts like the old rig program 1.1: the switch time only comes when the gust ends
 
 [sim.stands_in_for]            # pretend values for settings that are still unknown
 "run.fan_percent" = 60
@@ -291,4 +328,11 @@ switch_sent_during_gust = false   # false matches rig program 1.1: the switch ti
 "warning.watch_before_sending_ms" = 60
 "reference.travel_time_main_ms" = 900
 "reference.travel_time_near_ms" = 600
-"reference.strength_m_s" = 1.9
+"warning.radio_hop_ms" = 9
+"gusts.G-med.reference_strength_m_s" = 1.9
+"gusts.G-fast.reference_strength_m_s" = 1.7
+"gusts.G-slow.reference_strength_m_s" = 2.0
+"gusts.G-asym.reference_strength_m_s" = 1.4
+"gust_schedule.delay_sweep_gust" = "G-fast"
+"fans.stops_at_zero" = true
+"fans.settle_s" = 4

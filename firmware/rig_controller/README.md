@@ -5,9 +5,10 @@
 > **Update, 28 Dec 2026.** The rest of this page is from November, before the plan changed.
 > - The review committee approved the plan and Addendum 1 on 26 Dec. Data and calibration flights still wait for the Phase 0 rule page.
 > - On the FainWan hub, the speed signal goes into an empty **fan** header (FAN-4: pin 1 to GND, pin 4 to Arduino pin 11), because its own PWM input header has no ground. This worked for columns C1 and C2 on 25 Nov.
-> - This program still sets **one speed for all fans**. Separate control of each fan is planned, using 3 Raspberry Pi Picos. It isn't written yet.
+> - This program still sets **one speed for all fans**. Separate control of each fan is the job of 3 Raspberry Pi Picos. Their program is in [`fan_pico`](../fan_pico/README.md), not tried on a real Pico yet.
 > - Bench checks 1 and 2 passed on 24 Nov. Check 3 was partly done on 25 Nov (C1 and C2 changed speed). We have no record of checks 4 to 6, the servo and flap ones.
-> - Version 1.1 refuses a gust (`ERR,SWITCH_STUCK`) if the "fully open" switch is already pressed. The Arduino still has version 1 until someone uploads this one.
+> - Since version 1.1 it refuses a gust (`ERR,SWITCH_STUCK`) if the "fully open" switch is already pressed. The Arduino still has version 1 until someone uploads 1.2.
+> - **New in version 1.2:** it reports the flap switch the moment the flaps are open, also during a gust. `t` answers with its clock. And with the fans on or the flaps open, it **stops everything after 1 second without a command** (`FAULT,QUIET`). So in the Serial Monitor `f 30` runs for only 1 second. Use `python -m rig.bench console`, which keeps telling it that someone is there. The newer steps are in [the bench checklist](../../rig/BENCH-CHECKLIST.md).
 > - A gust shorter than 500 ms ends before the switch check times out, so a stuck flap gives **no** `FAULT`. It only shows as `-1` in the `GUST` line. Treat any gust with `-1` as failed.
 > - The full fan wall is on hold until the power supply and fuse question is settled, so skip `f 100` with all fans connected.
 
@@ -49,11 +50,13 @@ Opening the Serial Monitor restarts the board. That is normal. Each restart clos
 | `o` / `c` | open and hold / close the flaps |
 | `g 300` | one gust: open, then close 300 ms later (50–2000) |
 | `s` | status: `STATUS,fan%,rpm1,rpm2,rpm3,settled,OPEN/CLOSED,switch` |
+| `t` | the time on its own clock, in microseconds: `OK,TIME,...` |
+| `k` | "keep going, I'm still here". No answer |
 | `x` | **STOP**: flaps closed, fans 0 % |
 
 ## Bench checks (function checks only, allowed before SRC)
 
-1. Upload, open the Serial Monitor at 115200, and see `INFO,SENTINEL rig_controller v1.1 ready`.
+1. Upload, open the Serial Monitor at 115200, and see `INFO,SENTINEL rig_controller v1.2 ready`.
 2. `h` prints the help lines (`INFO,...`). `s` prints one `STATUS,...` line.
 3. `f 30` makes the fans spin slower than full, `f 100` runs them at full speed, and `f 0` slows them down or stops them.
 4. With the servo connected (**no belts**), `o` and `c` swing the servo between the two angles.

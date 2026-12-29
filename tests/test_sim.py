@@ -194,8 +194,8 @@ class WarningRulesTest(FolderTest):
 
     def test_program_1_1_makes_the_reference_warning_late(self):
         """Version 1.1 only reports the switch when the gust ends."""
-        late = self.do(run__test='T3', run__gust_type='G-slow')
-        early = self.do(run__test='T3', run__gust_type='G-slow', sim__switch_sent_during_gust=True)
+        late = self.do(run__test='T3', run__gust_type='G-slow', sim__switch_sent_during_gust=False)
+        early = self.do(run__test='T3', run__gust_type='G-slow')
         wait = [r.time('warning_sent') - r.time('flap_switch') for r in (late, early)]
         self.assertGreater(wait[0], 600_000)
         self.assertLess(wait[1], 20_000)

@@ -120,7 +120,10 @@ def check_run(settings):
         needed += ['warning.detect_above_m_s', 'warning.watch_before_sending_ms']
     elif warning == 'reference':
         needed += ['reference.travel_time_%s_ms' % settings.get('run.spacing'),
-                   'reference.strength_m_s']
+                   'gusts.%s.reference_strength_m_s' % settings.get('run.gust_type')]
+    route = settings.get('run.warning_route')
+    if (warning, route) in (('reference', 'computer'), ('scout', 'drone_to_drone')):
+        needed.append('warning.radio_hop_ms')
     for name in needed:
         settings.get(name)
     if warning == 'none' and settings.get('run.added_delay_ms') != 0:

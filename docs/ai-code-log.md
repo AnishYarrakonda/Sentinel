@@ -16,6 +16,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `shared/` (settings, coordinates, clocks, warning message, log files), `sim/` (the simulator), `tests/test_shared.py`, `tests/test_sim.py`, `.github/workflows/tests.yml`, `requirements.txt`, and the new parts of `README.md` and `.gitignore` | All written by Claude. The numbers in `shared/settings.toml` come from the approved plan and the team's measurements, except the `[sim]` ones, which Claude made up for testing | Prompt 4 below |
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lands gently instead of cutting the motors when something goes wrong, lands at 0.3 m of drift instead of cutting at 0.5 m, and one drone's lost radio no longer makes the other one drop. 13 more tests | Prompt 5 below |
 | 28 Dec 2026 | `shared/settings.py`, `shared/settings.toml`, `shared/clocks.py`, `shared/gust_log.py`, `sim/run_gust.py`, both test files for them, and the READMEs | Changed by Claude after a review: a run refuses to start if its warning settings or battery labels are unknown, a device that restarted is caught, each gust row is saved right away, a `flight_number` column, and blocks of 18 | Prompt 6 below |
+| 28 Dec 2026 | `firmware/rig_controller/` (version 1.2), `shared/settings.toml`, `shared/settings.py`, `shared/warning.py`, `sim/pretend_boards.py`, `sim/run_gust.py`, `tests/test_shared.py`, `tests/test_sim.py`, and the READMEs | Changed by Claude: the Arduino reports the flap switch during a gust, tells its time and stops itself after 1 quiet second. New settings for the fans and gust order. The warning with the shorter trip waits one radio hop | Prompt 7 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -68,3 +69,22 @@ The team captain asked for a different job to be done "before that". Claude took
 **Prompt 6 (28 Dec 2026), the part of the message about this code.**
 
 > Okay, I want you to Review that PR yourself and then merge it. Fix any problems and merge it.
+
+**Prompt 7 (28 Dec 2026).** One team member's Claude wrote this prompt, and the team captain asked for it to be run.
+
+> You are the fan wall agent for SENTINEL. First read "Rules for every agent" in this doc and everything it links to.
+>
+> Check the Notes Channel first. [Teammate] may have taken the Pico program. If so, don't write a second one: do the other parts and agree on the message format with his Claude.
+>
+> Goal: finish the code that runs the fans and flaps. Your folders are firmware/ and rig/.
+>
+> Build:
+> 1. The Pico program for separate fan speeds: 3 Picos, 35 fans named R1C1 to R5C7, plain text lines over USB. Choose pins that don't share a speed signal, and give the wiring table. The level shifters go between the Pico pins and the fans. Check whether they invert the signal, and what the fans do while a Pico is starting up or unplugged.
+> 2. The fan patterns: all on, half on, diagonals, top rows, bottom rows, and the lopsided gust. A one-fan check that shows whether 0% really stops a fan.
+> 3. One stop for everything: the computer sends stop to the Arduino and every Pico, and each board also stops by itself if it hears nothing for 1 second. The Arduino's stop must close the flaps safely.
+> 4. The gust runner on the computer: random 8 to 14 s waits, balanced shuffled blocks of 18 (3 warnings x 2 controllers x 3 gust types, or 9 if a flight can hold only one controller) with the seed saved, gust types from 1-scope.md, and the flap switch time as time zero. Throw out any gust with a switch time of -1. Only the reference warning may see the switch time. Add a test that proves the other conditions can't.
+> 5. A bench checklist, in order, that a person can follow with the fan power off first. Include uploading rig program 1.1, checking the servo's closed and open angles, and measuring the flap opening time.
+>
+> Warn clearly in the README that opening the Arduino's serial port restarts it and the fans can jump to full speed.
+>
+> Done means: a pull request where a full pretend session runs from start to stop, and every stop path is tested.
