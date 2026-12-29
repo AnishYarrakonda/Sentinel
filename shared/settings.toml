@@ -489,7 +489,7 @@ acc_noise_g = 0.01
 "warning.detect_above_m_s" = 0.8
 "warning.watch_before_sending_ms" = 60
 "flight_area.from_flaps_end_m" = 3.5
-"room.far_wall_from_flaps_m" = 6.69    # GUESS: the 25 ft room length guess, minus 0.934 m to the flaps
+"room.far_wall_from_flaps_m" = 7.15    # GUESS: from photos, could be 0.20 m off
 "flight_area.desk_side_y_m" = -1.2
 "flight_area.cooler_side_y_m" = 1.8
 "reference.travel_time_main_ms" = 900
@@ -509,18 +509,32 @@ acc_noise_g = 0.01
 "analysis.delay_sweep_gust" = "G-fast"
 "analysis.predicted_crossing_ms" = 450
 
-# GUESSES for sim/room.py. Nobody measured these, except where it says so. They come from the
-# dashed outlines in the team's 3D model, drawn from photos. When something gets measured, put
-# the real number here and change GUESS to measured.
+# GUESSES for sim/room.py. Nobody measured these with a tape, except where it says so. They were
+# worked out on 28 Dec 2026 from photos, by matching corners to the few measured sizes. Expect
+# about 0.10 m of error, and more on the dresser. When something gets measured, put the real
+# number here and change GUESS to measured.
 # from_flaps_m and y_m say where it starts and ends. height_m is how tall it is.
 [sim.furniture]
-cabinet = { from_flaps_m = [1.535, 2.435], y_m = [-1.78, -1.38], height_m = 2.00 }   # GUESS, except where it starts: measured to the blank wall, minus the flap estimate
-desk = { from_flaps_m = [2.55, 4.05], y_m = [-1.78, -1.08], height_m = 0.75 }        # GUESS
-cooler = { from_flaps_m = [3.876, 4.176], y_m = [1.97, 2.32], height_m = 0.75 }      # GUESS
-bed = { from_flaps_m = [4.27, 6.17], y_m = [0.25, 1.95], height_m = 0.60 }           # GUESS. The model's two pictures disagree. This is the spot nearer to the drones
+cabinet = { from_flaps_m = [1.535, 2.32], y_m = [-1.78, -1.40], height_m = 2.05 }    # GUESS, except where it starts: measured to the blank wall, minus the flap estimate
+desk = { from_flaps_m = [2.40, 3.80], y_m = [-1.78, -1.10], height_m = 0.70 }        # GUESS
+monitors = { from_flaps_m = [2.45, 3.72], y_m = [-1.65, -1.45], height_m = 1.28 }    # GUESS
+cooler = { from_flaps_m = [3.75, 4.17], y_m = [2.00, 2.33], height_m = 0.91 }        # GUESS
+bed = { from_flaps_m = [4.45, 6.55], y_m = [1.50, 3.73], height_m = 0.60 }           # GUESS
+headboard = { from_flaps_m = [4.45, 6.55], y_m = [3.73, 3.845], height_m = 1.40 }    # GUESS
+dresser = { from_flaps_m = [6.50, 7.15], y_m = [-0.05, 0.80], height_m = 0.82 }      # GUESS
+bookshelf = { from_flaps_m = [5.70, 6.90], y_m = [-1.65, -1.17], height_m = 1.25 }   # GUESS
+treadmill = { from_flaps_m = [0.10, 1.50], y_m = [-1.70, -1.25], height_m = 0.15 }   # GUESS
+
+[sim.furniture_to_move]        # should be gone before any flight. --as-it-is puts it back
+lamp = { from_flaps_m = [2.02, 2.52], y_m = [-1.34, -0.84], height_m = 1.48 }        # GUESS, with its heads sticking out 0.25 m all around
 
 [sim.room_shape]
-wider_past_cooler_m = 1.30     # GUESS: the room gets this much wider past the corner by the cooler
+wider_past_cooler_m = 1.51     # GUESS: the room gets this much wider past the corner by the cooler
+
+[sim.trouble]                  # MADE UP, for sim/trouble.py
+moments = 6                    # how many moments of one lap it tries
+push_m_s2 = 4.5                # a push nobody planned, strong enough to go past the 0.30 m limit
+push_s = 1.0
 
 
 # ---------- Pretend results. MADE-UP NUMBERS for testing the analysis. ----------
