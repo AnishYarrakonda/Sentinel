@@ -22,6 +22,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `shared/settings.toml` | More `[analysis]` settings, and pretend values for them, added by Claude | Prompt 8 below |
 | 28 Dec 2026 | `control/`, `estimator/`, `tests/test_control.py`, `tests/test_estimator.py`, `docs/controller-design-note.md`, the new groups in `shared/settings.toml`, a one-line fix in `sim/wind.py` with its test, and small changes to the READMEs, `requirements.txt` and `.gitignore` | All written by Claude. The PID numbers come from Bitcraze's firmware, release 2026.08. The learning idea comes from Lamb et al., arXiv 2310.09502 | Prompt 9 below |
 | 28 Dec 2026 | `control/follower.py`, `control/warning_response.py`, `control/freeze.py`, `tests/test_control.py`, `rig/BENCH-CHECKLIST.md`, `firmware/rig_controller/README.md`, `README.md` | Changed by Claude after a review: a reset also forgets the last warning, the freeze covers the gust types, the radio delay, the path, the fans and the warning route, and a warning to keep hands off the flaps while the servo has power | Prompt 10 below |
+| 28 Dec 2026 | `drones/battery_test.py`, `tests/test_battery_test.py`, and two lines in `README.md` | All written by Claude: a 10 second hover on each battery, and the rule for calling the two kinds different, set before any flight | Prompt 11 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -128,3 +129,7 @@ The team captain asked for a different job to be done "before that". Claude took
 > Okay, I want you to Review that PR yourself and then merge it. Fix any problems and merge it.
 
 > And then just run all your tests, run all the code tests, make the PRs, merge everything, do all of that without any human input.
+
+**Prompt 11 (28 Dec 2026), the part of the message about this program.**
+
+> And are you sure that the two different kinds of battery change the drones? Because, I mean, they don't seem to change the drones. But if you believe so, yeah, we'll change it. But we first have to test it, though. But even if there's like a small inconsistency, yeah, we're changing it.

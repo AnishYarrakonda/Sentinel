@@ -2,6 +2,8 @@
 # Drive folder (06 Flight Data), not here.
 fly_both_log.txt
 fly_both_flights.csv
+battery_test_*.csv
+battery_test_log.txt
 cache/
 sim_runs/
 estimator/onboard/src/wind_numbers.h
