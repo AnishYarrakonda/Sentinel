@@ -3,8 +3,8 @@
 #
 # Uses Drone 1 only. Each run is one 10 second hover, and it never takes off
 # until you type go. It uses the checks and safety rules in fly_both.py, which
-# has to be in the same folder. ENTER is still the emergency button: it cuts
-# the motors and the drone drops.
+# has to be in the same folder. In the air, ENTER once lands the drone gently.
+# ENTER a second time cuts the motors and it drops. Don't hold ENTER down.
 #
 #   python battery_test.py B1        fly once with black sleeve battery 1
 #   python battery_test.py W1        fly once with white plug battery 1

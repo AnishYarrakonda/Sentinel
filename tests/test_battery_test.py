@@ -86,12 +86,22 @@ class BatteryFlightTest(unittest.TestCase):
         self.assertEqual(self.saved()[0]['finished'], 'no')
         self.assertLess(self.world.one.stopped_height, 0.02)
 
-    def test_enter_cuts_the_motors(self):
+    def test_one_enter_lands_and_is_marked_as_stopped_early(self):
         self.at('Type go', 'go\n')
         self.type('\n', lambda: self.world.one.z > 0.4)
+        self.at('Measure from', '5\n')
+        self.assertNotIn('MOTORS CUT', self.run_script('W2'))
+        self.assertLess(self.world.one.stopped_height, 0.02)
+        self.assertEqual(self.saved()[0]['finished'], 'no')
+
+    def test_two_enters_cut_the_motors(self):
+        self.at('Type go', 'go\n')
+        self.type('\n', lambda: self.world.one.z > 0.4)
+        self.type('\n', lambda: self.world.one.z > 0.3)
         self.at('Measure from', '0\n')
-        self.assertIn('MOTORS CUT: You pressed ENTER', self.run_script('W2'))
-        self.assertTrue(self.world.one.locked)
+        self.assertIn('MOTORS CUT: You pressed ENTER twice', self.run_script('W2'))
+        self.assertGreater(self.world.one.stopped_height, 0.3)
+        self.assertEqual(self.saved()[0]['finished'], 'no')
 
 
 class NumbersTest(unittest.TestCase):
