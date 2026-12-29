@@ -98,3 +98,11 @@ Version 1.2 fixes 1 and 2. `rig/` handles 3 by judging the hub speeds itself.
 2. **No command just asks for the time.** Now `t` does.
 3. **"Settled" only works if the Arduino's own fan speed is above 0.** And it never works if a hub's own fan is off.
 4. **Its microsecond counter goes back to zero every 71.6 minutes.** `clocks.py` handles that, and the pretend Arduino does it in every run.
+
+## Rehearsing calibration day
+
+```bash
+uv run --python 3.12 --with-requirements requirements.txt python -m sim.calibration_day --quick
+```
+
+Runs every Phase 0 step in order with the commands a person types, then the analysis, and stops at the first command that fails. About 45 seconds, or 3 minutes without `--quick`. The numbers are made up and are never a result.

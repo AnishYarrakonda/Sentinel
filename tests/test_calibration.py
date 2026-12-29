@@ -270,8 +270,12 @@ class PretendWindTest(unittest.TestCase):
             for fan in pretend.wall.percent:
                 pretend.wall.set_fan(*fan, percent)
             pretend.wall.move_flaps(1.0)
-            pretend.world.run_for(500_000)
-            found.append(pretend.wall.wind_at(0.5, 0.95))
+            pretend.world.run_for(1_000_000)
+            felt = []
+            for _ in range(200):        # an average, in case the pretend wind swirls
+                pretend.world.run_for(50_000)
+                felt.append(pretend.wall.wind_at(0.5, 0.95))
+            found.append(np.mean(felt))
         self.assertGreater(found[0], 0.5)
         self.assertAlmostEqual(found[1] / found[0], 2, delta=0.3)
 

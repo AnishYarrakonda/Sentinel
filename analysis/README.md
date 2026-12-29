@@ -88,10 +88,13 @@ If a choice changes the approved analysis, ask the SRC before using it as the ma
 | Name | What it is | What we get |
 |---|---|---|
 | `..._Phase0-map_run01` | Wind sensor only, flaps held open | Wind map for each fan pattern |
-| `..._Phase0-travel_run01` | Wind sensor only, gusts | Travel time at each distance, and whether peaks repeat within 10% |
+| `..._Phase0-travel_run01` | Wind sensor only, gusts | Travel time at each spot, and whether peaks repeat within 10% |
 | `..._Phase0-path_run01` | One drone flying laps | Drift by path, fan pattern and speed, and the test wind |
 | `..._Phase0-battery_run01` | One drone hovering through gusts, full to empty | The usable battery range |
+| `..._Phase0-lean_run01` | One drone on the chosen path, the strongest gusts | The most lean the controller asked for |
 | `..._Phase0-spread_run01` | About 40 G-med gusts on the chosen path | How much gusts vary, and the smallest benefit 80 gusts can show |
+
+Only laps that are alike count for drift: not the first or last one in still air, and none before the wind is steady. The repeat gusts can be read before Phase 0 has given the battery range and the wind limit. The checker then says those rules weren't checked. Main tests still stop without them.
 
 `phase0_suggested_settings.csv` lists numbers to copy into `settings.toml`. A person checks them first.
 

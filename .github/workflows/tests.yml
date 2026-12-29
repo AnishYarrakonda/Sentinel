@@ -24,5 +24,7 @@ jobs:
         run: python -m flight.gust_session --gusts 3
       - name: A pretend flight in the pretend room, with a picture
         run: python -m sim.fly_room
+      - name: The whole calibration, in simulation
+        run: python -m sim.calibration_day --quick
       - name: The route test with pretend drones
         run: python -m warning.route_test --pretend
