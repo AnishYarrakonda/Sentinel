@@ -109,25 +109,19 @@ def real_links(settings, plans):
     return links, now_us, time.sleep
 
 
-def fly(settings, plans, links, now_us, sleep, keys, log=None):
-    """Check, wait for go, fly, log. Returns the Flight, or None if nothing took off."""
-    held = []
-    flight = Flight(settings, links, plans, now_us, say, lambda: keys() if flight.flying else [],
-                    log)
-    listen_us = settings.get('flight.listen_s') * 1e6
-
-    def listen(seconds):
-        end = now_us() + seconds * 1e6
-        run(flight, lambda: now_us() >= end, sleep)
-
+def ask_to_fly(flight, sleep, keys):
+    """Check everything, then wait for a person to type go. True means take off now."""
+    held, now_us = [], flight.now_us
+    listen_us = flight.settings.get('flight.listen_s') * 1e6
     say('Checking that everything is steady. Keep the drones still.')
-    listen(listen_us / 1e6 + 1)
+    end = now_us() + listen_us + 1e6
+    run(flight, lambda: now_us() >= end, sleep)
     problems = flight.problems_before_takeoff(listen_us)
     if problems:
         say('NOT FLYING:')
         for problem in problems:
             say('  ' + problem)
-        return None
+        return False
     keys()                          # forget anything typed before the question
     say('Everything looks steady. Safety glasses on, supervisor here, everyone clear?')
     say('Type go to fly.')
@@ -141,10 +135,18 @@ def fly(settings, plans, links, now_us, sleep, keys, log=None):
     run(flight, answered, sleep)
     if held[0] is None or held[0].strip().lower() != 'go' or len(held) > 1:
         say('Not flying.')
-        return None
+        return False
     problems = flight.problems_before_takeoff(listen_us)      # it may have changed since
     if problems:
         say('NOT FLYING: ' + '; '.join(problems))
+    return not problems
+
+
+def fly(settings, plans, links, now_us, sleep, keys, log=None):
+    """Check, wait for go, fly, log. Returns the Flight, or None if nothing took off."""
+    flight = Flight(settings, links, plans, now_us, say, lambda: keys() if flight.flying else [],
+                    log)
+    if not ask_to_fly(flight, sleep, keys):
         return None
     flight.take_off()
     say('Flying.')

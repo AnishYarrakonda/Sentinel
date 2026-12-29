@@ -117,11 +117,15 @@ class RadioDrone:
         if self.scf:
             disconnect(self.scf)
 
+    def read_setting(self, name):
+        """One of the drone's own settings, such as 'posCtlPid.xKp'."""
+        return float(self.scf.cf.param.get_value(name))
+
     def facts(self):
         """What the drone says about itself. Missing values come back as None."""
         def number(which):
             try:
-                return float(self.scf.cf.param.get_value(which))
+                return self.read_setting(which)
             except Exception:      # it dropped off, or this firmware doesn't have it
                 return None
         return {'lighthouse_deck': number('deck.bcLighthouse4') == 1,
