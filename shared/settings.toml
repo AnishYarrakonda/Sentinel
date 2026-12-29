@@ -99,11 +99,12 @@ max_flap_opening_ms = 100      # plan
 max_radio_median_ms = 25       # plan
 max_radio_jitter_ms = 10       # plan
 max_warning_path_ms = 150      # plan
-max_tilt_deg = "unknown: the tilt limit isn't in our notes. Choose it with the flight code"
+max_tilt_deg = 20              # proposed. The drone's own controller never asks for more tilt than this
 max_pre_gust_wind_m_s = "unknown: mean wind before a gust plus 3 standard deviations, measured in calibration"
 
 [battery]
 min_takeoff_v = 4.1            # our working limit, not measured
+land_below_v = 3.6             # our working limit, not measured. Lands after 1 second below it
 min_usable_v = "unknown: from the battery test on the Phase 0 page"
 max_usable_v = "unknown: from the battery test on the Phase 0 page"
 
@@ -122,13 +123,23 @@ predicted_crossing_ms = "unknown: the added delay where the benefit should reach
 resamples = 10000              # proposed: how many times the bootstrap redraws the gusts
 random_seed = 2027             # proposed: makes every rerun give the same numbers
 detection_chance = 0.80        # proposed: used to work out the smallest effect we could catch
-min_flights = 10               # proposed: warn if error bars rest on fewer flights than this
+min_flights = 20               # proposed: warn if error bars rest on fewer flights than this
 max_clock_uncertainty_ms = 10  # proposed
 arrival_rise_share = 0.5       # proposed on the draft Phase 0 page: a gust has arrived when half of its rise is done
 drift_large_times_spread = 3.0     # proposed on the draft Phase 0 page: the "large" rule for the test wind
 drift_max_spread_share = 0.25      # proposed on the draft Phase 0 page: the "consistent" rule
 battery_step_v = 0.05          # proposed: battery test readings are grouped in steps this wide
 battery_same_within_share = 0.10   # proposed: "behaves the same" means within this share of the average
+# A person has to agree to the proposed choices before any real result is worked out.
+# analysis/README.md explains each one.
+approved_by = "unknown: Anish or Vedhanth approves the choices in analysis/README.md before the first data flight. Then put the name and date here"
+deviation = "horizontal"       # proposed: horizontal, or 3d to count height errors too
+resample_by = "gust"           # plan: gust. flight is the proposed replacement, always shown next to it
+delay_method = "october"       # plan: october. line is the proposed replacement, always shown next to it
+main_comparisons = ["scout_pid_percent", "scout_learning_percent", "learning_vs_pid_percent"]   # proposed: tested together, so each needs a stricter bar
+holm_tests = ["fast_vs_slow_pid", "fast_vs_slow_learning", "late_warning_harm"]   # proposed: what is left of October's list
+max_reading_gap_ms = 50        # proposed: same as the tracking rule. A longer hole counts as lost radio data
+wind_smoothing_ms = 30         # proposed: average the wind over this long, so noise can't fake a peak
 
 
 # ---------- Drones ----------
@@ -160,6 +171,41 @@ ellipse_length_m = 0.40        # that the long side points downwind is assumed
 ellipse_width_m = 0.20
 helix_width_m = 0.25
 helix_rise_m = 0.30             # ends at the spot height, so the follower goes from 0.90 to 1.20 m
+helix_turns = 3                 # turns on the way up, and again on the way down
+speed_up_m_s2 = 0.5             # how gently a drone starts, stops and turns around at the ends of the line
+
+
+# ---------- Flying (flight/). All proposed unless a line says otherwise. ----------
+[flight]
+phase_0_page_approved = false  # a person changes this to true once Status says the page is approved
+laps = 5                       # from the draft Phase 0 page
+commands_per_s = 50            # how often each drone is told where to be
+aim_ahead_s = 0.5              # 1 / the drone's own position setting (2.0). Without this it flies 0.15 m behind at 0.3 m/s
+max_command_shift_m = 0.45     # lands if a controller asks for a spot farther than this from the path
+climb_speed_m_s = 0.3
+land_speed_m_s = 0.25          # same as fly_both.py
+level_land_speed_m_s = 0.4     # faster, because a drone that only stays level can slide
+max_flight_s = 240             # lands by itself after this long, whatever the battery says
+listen_s = 5                   # how long both drones must be steady before anyone can type go
+start_spot_ok_m = 0.15         # won't fly if a drone sits farther than this from its start spot
+start_heading_ok_deg = 20      # won't fly if a drone isn't facing downwind
+start_wander_ok_m = 0.05       # won't fly if the position moves this much while the drone sits still
+readings_ok_share = 0.9        # won't fly if fewer than this share of the readings arrive
+land_if_tracking_lost_ms = 500 # a gust is thrown out at 50 ms (plan). At this point the drones land
+land_if_commands_stall_ms = 400   # lands if the computer got stuck this long. At 500 ms the drones level out by themselves
+low_battery_for_s = 1.0        # ignores shorter dips, such as during a gust
+cut_if_off_spot_m = 1.0        # landing isn't working, so the motors stop. Same as fly_both.py
+cut_if_above_ceiling_gap_m = 0.3  # same, when a drone gets this close to the ceiling
+max_reading_gap_ms = 50        # a longer hole in the follower's readings counts as a lost radio packet
+
+[flight_area]                  # the clear box. Measure it with a tape before the first path flight
+from_flaps_end_m = "unknown: measure from the closed flaps to the nearest thing downwind, such as the bed"
+desk_side_y_m = "unknown: measure from the middle of the fan wall to the nearest thing on the desk side, and write it as a minus number"
+cooler_side_y_m = "unknown: measure from the middle of the fan wall to the nearest thing on the cooler side"
+min_gap_to_flaps_m = 0.05      # left over after the path, the 0.30 m limit and the drone's own size
+min_gap_to_things_m = 0.10     # the same, for the room and the ceiling
+min_gap_between_drones_m = 0.01   # the same, if both drones are at their 0.30 m limit
+min_height_m = 0.20            # lowest a path may go once a drone is up
 
 
 # ---------- Warning ----------
@@ -170,6 +216,12 @@ min_travel_speed_m_s = 0.3     # proposed: any slower and the arrival time can't
 detect_above_m_s = "unknown: the scout warns above this wind speed. Set it from Phase 0 G-med gusts"
 watch_before_sending_ms = "unknown: how long the scout watches a gust grow before it warns. Tune on G-med"
 radio_hop_ms = "unknown: the middle time of one radio hop. Measure it with the route test in warning/"
+
+[route_test]                   # proposed, for the test in warning/ that compares both routes
+messages = 200                 # per route
+every_ms = 100
+lost_after_ms = 1000
+max_lost_share = 0.01
 
 [reference]                    # measured with the wind sensor before any reference test
 travel_time_main_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 1.50 m spacing"
@@ -248,6 +300,11 @@ fade_ms = 300                  # time to fade from the full limit to zero
 
 
 # ---------- Boards and radio ----------
+[radio]                        # proposed
+# Drone to drone needs quiet moments on the radio. The drones' maker suggests 100 checks a second,
+# but each check brings back one message and we need 300 a second from each drone. Test this first.
+drone_to_drone_rate_limit = 500
+
 [arduino]                      # program (firmware/rig_controller, version 1.3)
 baud = 115200
 pin_fan = 11
@@ -414,10 +471,12 @@ acc_noise_g = 0.01
 "run.fan_percent" = 60
 "run.scout_battery_id" = "PRETEND-A"
 "run.follower_battery_id" = "PRETEND-B"
-"limits.max_tilt_deg" = 20
 "limits.max_pre_gust_wind_m_s" = 0.5
 "warning.detect_above_m_s" = 0.8
 "warning.watch_before_sending_ms" = 60
+"flight_area.from_flaps_end_m" = 3.5
+"flight_area.desk_side_y_m" = -1.2
+"flight_area.cooler_side_y_m" = 1.8
 "reference.travel_time_main_ms" = 900
 "reference.travel_time_near_ms" = 600
 "warning.radio_hop_ms" = 9
@@ -431,5 +490,31 @@ acc_noise_g = 0.01
 "wind_sensor.zero_wind_v" = 1.35
 "battery.min_usable_v" = 3.6
 "battery.max_usable_v" = 4.25
+"analysis.approved_by" = "nobody, this is pretend data"
 "analysis.delay_sweep_gust" = "G-fast"
 "analysis.predicted_crossing_ms" = 450
+
+
+# ---------- Pretend results. MADE-UP NUMBERS for testing the analysis. ----------
+# analysis/pretend_data.py plants these answers, then the analysis has to find them.
+# They are not predictions. Never quote them.
+[pretend]
+readings_per_s = 25            # fewer than a real log, so the demo is quick
+average_cm = { G-fast = 3.0, G-slow = 8.0, G-asym = 5.0 }   # PID, no warning
+learning_improves = 0.15       # share of the PID error the learning controller removes
+scout_improves = 0.20          # share of the no-warning error removed, both controllers
+reference_improves = 0.30
+scout_stops_helping_ms = 450   # the scout's benefit falls in a straight line to zero here
+near_scout_improves = 0.10     # the same at 0.75 m
+near_reference_improves = 0.20
+gust_spread = 0.25             # spread from gust to gust, as a share of the average
+flight_spread = 0.10           # spread from flight to flight
+wobble_cm = 0.5
+gusts_per_flight = 26
+batteries = 10
+start_v = 4.15
+drop_v_per_gust = 0.012
+thrown_out_share = 0.08        # gusts given one planted fault
+front_speed_m_s = 2.5
+flaps_to_front_s = 0.05
+battery_bend_v = 3.75          # below this the pretend drone does worse

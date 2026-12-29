@@ -330,6 +330,30 @@ class FollowerTest(unittest.TestCase):
                          [('learning_off', 10), ('controller_reset', 5000)])
         self.assertIn('broken_reading', events[1][2])
 
+    def test_gust_notes_say_if_learning_switched_off_and_how_far_it_had_moved(self):
+        follower = FollowerController(sim_settings({'run.test': 'T4'}), pretend_fit())
+        for now in range(0, 3000, 10):          # the wind only starts pushing at 1000
+            speed = 0.0 if now < 1000 else (now - 1000) / 1000
+            follower.on_reading(reading((speed, 0.0)), now)
+            follower.command(SPOT, STILL, now)
+        early, late = follower.gust_notes(990), follower.gust_notes(2500)
+        self.assertEqual(early['learned_moved_at_gust'], 0.0)
+        self.assertGreater(late['learned_moved_at_gust'], 0.0)
+        self.assertIsNone(late['learning_off_reason'])
+        self.assertIsNone(follower.gust_notes(None)['learned_moved_at_gust'])
+        follower.on_reading(reading((2.0, 0.0)), 3060)      # 70 ms after the last one
+        off = follower.gust_notes(2500)
+        self.assertEqual((off['learning_off_reason'], off['learning_off_shared_us']),
+                         ('readings_stopped', 3_060_000))
+        self.assertEqual(off['learned_moved_at_gust'], late['learned_moved_at_gust'])
+        follower.reset(8000)
+        self.assertEqual(set(follower.gust_notes(9000).values()), {None})
+
+    def test_gust_notes_are_empty_with_pid(self):
+        follower = FollowerController(sim_settings({'run.test': 'T2'}))
+        follower.on_reading(reading((0.5, 0.0)), 10)
+        self.assertEqual(set(follower.gust_notes(20).values()), {None})
+
     def test_learning_needs_its_fitted_file(self):
         with self.assertRaises(ValueError):
             FollowerController(sim_settings({'run.test': 'T4'}))
@@ -377,7 +401,8 @@ class FreezeTest(unittest.TestCase):
                             ('warning.detect_above_m_s', 0.9), ('warning.radio_hop_ms', 30),
                             ('gusts.G-fast.reference_strength_m_s', 2.5),
                             ('gusts.G-slow.open_ms', 700), ('run.fan_percent', 41),
-                            ('run.path', 'circle'), ('run.warning_route', 'drone_to_drone')):
+                            ('run.path', 'circle'), ('paths.speed_m_s', 0.2),
+                            ('flight.aim_ahead_s', 0.4), ('run.warning_route', 'drone_to_drone')):
             with self.assertRaisesRegex(NotFrozen, name):
                 check_ready_to_fly(ready.changed({name: value}))
         self.write(self.files['learning.fitted_file'], {'simulated': False, 'numbers': [1, 3]})
@@ -443,6 +468,8 @@ class WholeGustTest(unittest.TestCase):
                 events['controller_reset']['arrival_time_shared_us'])
             self.assertGreaterEqual(settled, 3e6)
             self.assertNotIn('learning_off', events)
+            self.assertEqual(gust['learning_off_reason'], '')
+            self.assertEqual(gust['learned_moved_at_gust'] != '', test in ('T4', 'T5', 'T6'))
             start = float(gust['flap_switch_shared_us'])
             off = [abs(float(r['x_m']) - float(r['command_x_m'])) for r in read(log, 'samples')
                    if r['drone'] == 'follower' and float(r['sender_time_shared_us']) > start - 1e6]

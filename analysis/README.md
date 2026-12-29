@@ -1,0 +1,103 @@
+# analysis: from raw logs to answers
+
+Checks the logs, throws out gusts that break the plan's rules, works out how much a warning helps, and draws the charts. We wrote it before any data exists, so nobody can pick a method after seeing which one looks best.
+
+**How it has been tested:** on pretend data only. No real gust has been analyzed, because none has been flown.
+
+## Commands
+
+From the main folder of the repo:
+
+```bash
+uv run --python 3.12 --with-requirements requirements.txt python -m analysis.run_all demo
+uv run --python 3.12 --with-requirements requirements.txt python -m analysis.run_all check RAW_FOLDER
+uv run --python 3.12 --with-requirements requirements.txt python -m analysis.run_all results RAW_FOLDER
+```
+
+| Command | When | What it does |
+|---|---|---|
+| `demo` | Any time | Makes 2,320 pretend gusts plus a pretend Phase 0, then does everything. Takes under a minute |
+| `check` | Right after each session | Finds problems and counts valid gusts. **It never shows a result**, so checking can't tempt anyone to stop early |
+| `results` | Once all gusts are in | Phase 0 answers, tables, charts and `summary.md`. On real data it refuses until the choices below are approved and every started condition has its 80 gusts |
+
+Output goes in `analysis_out/`, or wherever `--out` says. Raw files are only read. The program refuses to write inside the raw folder, or to mix pretend and real logs.
+
+## What happens to a gust
+
+1. **`logs.py` reads it** and lists problems: missing values, dropped gusts, clocks that don't line up, settings that changed between runs.
+2. **`discard.py` decides if it counts.** The rules get a copy of the gust with no test name, controller, warning, delay or gust type in it. A test swaps all the labels and checks that every decision stays the same.
+3. **`measures.py` measures the error**: the distance between where the drone was and where it was told to be *at that moment*. Measuring to the nearest point of the path would hide a gust that pushes the drone along its path.
+4. **`results.py` compares conditions** and works out error bars.
+5. **`charts.py` draws them.** Pretend data gets SIMULATED DATA across every chart.
+
+`phase0.py` does the Phase 0 answers. `pretend_data.py` makes logs with a known answer.
+
+A gust is **valid**, **discarded** (the reason is saved) or **undecided**. Undecided means something a rule needs wasn't logged. It doesn't count until a person looks.
+
+**This matters now:** the plan throws out gusts with too much wind beforehand, and that needs a wind sensor. Without wind readings every gust stays undecided, so none would count.
+
+The checker also remembers a fingerprint of every raw file, so an edited file shows up as long as you use the same `--out`. It names flights that didn't mix conditions, and `results` stops if a frozen setting changed between real runs.
+
+Real runs with `run.purpose` set to practice or calibration never count. The checker lists them.
+
+## The main ideas, to explain to a judge
+
+**Benefit.** The average error with no warning, minus the average error with a warning. Above zero means the warning helped.
+
+**Equal weight.** We work out the benefit for fast, slow and lopsided gusts separately, then average the three. A type with more gusts doesn't count more.
+
+**Error bars (bootstrap).** We can't repeat the whole experiment 10,000 times, so the computer pretends to. It draws gusts at random from ours, with repeats allowed, and works out the answer again. The middle 95% of those answers is the error bar. If the whole bar is above zero, luck is an unlikely explanation.
+
+**Gusts from the same flight.** They share a battery and the same drift, so they aren't fully separate evidence. Drawing whole flights instead of single gusts allows for that. In our tests with no real effect:
+
+| How the flights were planned | False alarms, drawing single gusts | False alarms, drawing whole flights |
+|---|---|---|
+| Every flight mixes the conditions | 1% | 2% |
+| Each flight does one condition | **57%** | 6% |
+
+(120 pretend experiments each, 25% spread between flights. It should be about 5%.) So **every flight has to mix the conditions.** If no flight has both sides, the result says so.
+
+**Share of the possible benefit.** The scout's benefit divided by the reference warning's benefit. If the reference has no clear benefit, we don't divide, because the answer would mean nothing.
+
+**When a warning is too old.** We find the delay where the benefit crosses zero. If it never does, we say "no crossing within the tested range" and don't guess past it.
+
+**Second looks.** `second_looks.csv` shows the main answers again with other choices: peak error, whole flights, each battery left out, and thrown-out gusts put back. Gusts with no warning push the drone hardest, so they may be thrown out most often. That could make the scout look less useful than it is. A gust that ended in a landing because the drone went too far is scored at the landing limit.
+
+## Choices a person has to approve
+
+These are settings in the `[analysis]` group of `shared/settings.toml`. When Anish or Vedhanth agrees, put the name and date in `approved_by`. Where the approved plan names a method, it stays the main one, and any replacement is only shown next to it.
+
+| # | What isn't clear | What the code does now | Setting |
+|---|---|---|---|
+| 1 | Addendum 1 says "average path deviation" but doesn't define it | Average distance from the commanded spot at that moment, 0 to 4 s, sideways and forward only. The October plan said "horizontal". Height error is reported separately | `deviation` |
+| 2 | The plan draws single gusts. Whole flights would be fairer | Single gusts are the main answer. Whole flights are shown next to it | `resample_by` |
+| 3 | October's crossing uses only two neighboring delays | October's method is the main one. A line through all seven delays is shown next to it | `delay_method` |
+| 4 | "A required radio packet is lost" could mean a single reading | A warning that was sent but never arrived, or more than 50 ms without follower readings | `max_reading_gap_ms` |
+| 5 | A scout that never notices a gust | The gust counts, because a missed warning is part of the answer. The number is reported | none |
+| 6 | "The role-randomization procedure fails" was about two followers | It now means the wrong condition was flown | none |
+| 7 | Recovery "after the gust" has no start | Counted from the largest error. On a moving path the normal wobble may be over 2 cm, and then it never "recovers" | `recovery_band_m` |
+| 8 | Testing three main things at once makes a lucky hit likelier | The plan's test is the main answer. A stricter version (Holm) is shown next to it | `main_comparisons` |
+| 9 | Which October tests still apply | The ones that can still be run are listed separately. **The team decides which stay**, not this code | `holm_tests` |
+| 10 | Does a warning help the learning controller more than PID? Not in the plan | Shown as an extra | none |
+| 11 | How the usable battery range is found | Fits a line that is flat and then bends, and uses the careful end of the bend's error bar | none |
+
+If a choice changes the approved analysis, ask the SRC before using it as the main one.
+
+## Phase 0 run names
+
+| Name | What it is | What we get |
+|---|---|---|
+| `..._Phase0-map_run01` | Wind sensor only, flaps held open | Wind map for each fan pattern |
+| `..._Phase0-travel_run01` | Wind sensor only, gusts | Travel time at each distance, and whether peaks repeat within 10% |
+| `..._Phase0-path_run01` | One drone flying laps | Drift by path, fan pattern and speed, and the test wind |
+| `..._Phase0-battery_run01` | One drone hovering through gusts, full to empty | The usable battery range |
+| `..._Phase0-spread_run01` | About 40 G-med gusts on the chosen path | How much gusts vary, and the smallest benefit 80 gusts can show |
+
+`phase0_suggested_settings.csv` lists numbers to copy into `settings.toml`. A person checks them first.
+
+## What it can't do
+
+- It can't see a short Lighthouse dropout by itself, because the drone keeps guessing its position. The flight program has to log `tracking_lost` and `tracking_back`.
+- Wind direction isn't in the logs. The team photographs threads for that.
+- If a whole condition gets reflown, a person has to move the old runs out of the folder. The program doesn't know which ones to ignore.
+- Error bars from fewer than 20 flights are rough, and the results say so.
