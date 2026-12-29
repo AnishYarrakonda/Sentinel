@@ -13,6 +13,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lowest takeoff battery raised from 3.8 V to 4.1 V, with the test and README to match | Prompt 2 below |
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py` | Changed by Claude after a review: stops after a motor cut, measures drift in a straight line, cuts the motors on a broken position reading, plus 4 new tests | Prompt 3 below |
 | 28 Dec 2026 | `firmware/rig_controller/rig_controller.ino`, both READMEs | Changed by Claude after the same review: a gust is refused if the flap switch is already pressed (version 1.1), with notes to match | Prompt 3 below |
+| 28 Dec 2026 | `shared/` (settings, coordinates, clocks, warning message, log files), `sim/` (the simulator), `tests/test_shared.py`, `tests/test_sim.py`, `.github/workflows/tests.yml`, `requirements.txt`, and the new parts of `README.md` and `.gitignore` | All written by Claude. The numbers in `shared/settings.toml` come from the approved plan and the team's measurements, except the `[sim]` ones, which Claude made up for testing | Prompt 4 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -39,3 +40,21 @@ The team captain asked for a different job to be done "before that". Claude took
 **Prompt 3 (28 Dec 2026).** Name swapped for [teammate].
 
 > Can you go ahead and review [teammate]'s code, and then if it's good, merge it. Even if there's fixes required, probably just merge it and then fix them yourself.
+
+**Prompt 4 (28 Dec 2026).** One team member's Claude wrote this prompt, and the team captain asked for it to be run. The link to our private folder is left out.
+
+> You are the code base agent for SENTINEL. First read "Rules for every agent" in this doc and everything it links to.
+>
+> Goal: build the shared base that four other agents will build on at the same time. Keep it small and clear. Your folders are shared/ and sim/.
+>
+> Build:
+> 1. One settings file with every number from 2-dimensions.md and the approved limits from 1-scope.md. Mark unknown values as unknown. Any program that needs an unknown value must stop with a clear message. Include which drone is the scout, the warning route, the path, the added delay, the gust type and the test label (T1 to T6).
+> 2. Coordinates as proposed in 2-dimensions.md: zero on the floor under the scout, x downwind, z up, y toward the cooler side. Include a tested conversion to distance from the flaps.
+> 3. The warning message: how strong the gust is, when it hit, where the scout was, and how long it lasted. Keep it under 60 bytes. The scout and reference warnings must use the same message and the same delay queue.
+> 4. The log format for one gust, covering everything under "Save for every gust" in 3-how-parts-connect.md. Save the sender's time and the arrival time for every event, plus a function that measures the clock offset from back-and-forth messages.
+> 5. A simple simulator: a gust that leaves the flaps and travels downwind, a scout, a follower on a path, sensor noise, radio delay, and pretend versions of the Arduino, the Picos and the drones. It is for testing code, not for predicting results. Say so in its README.
+> 6. Automatic tests that run on every pull request.
+>
+> Post the exact names of the settings, message fields and log columns in your HANDOFF, because the other agents depend on them.
+>
+> Done means: one pull request, all tests pass, the existing 13 tests still pass, and one command runs a complete pretend gust and writes a log.

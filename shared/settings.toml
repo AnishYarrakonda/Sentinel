@@ -1,0 +1,291 @@
+# SENTINEL settings: every number the code uses lives here, not inside the code.
+#
+# How to read this file
+#   - The end of each name is its unit: _m meters, _ms milliseconds, _v volts,
+#     _m_s meters per second, _deg degrees, _hz times per second.
+#   - "unknown: ..." means nobody has measured or decided it yet. The rest of the
+#     text says how to find out. A program that needs it stops and shows that text.
+#   - The word after # says where a number came from:
+#       plan      the approved plan or its Addendum 1
+#       measured  measured by the team, 28 Dec 2026
+#       guide     the October build guide, not measured after building
+#       maker     the manufacturer's page
+#       estimate  worked out from photos or other numbers
+#       proposed  a suggestion that no person has approved yet
+#       program   copied from code that already exists
+#
+# Coordinates (proposed): zero is on the floor under the scout spot. x points
+# downwind, z points up, y points toward the cooler side. See coordinates.py.
+
+
+# ---------- What this run is. Change these for each run. ----------
+[run]
+test = "T1"                    # T1 to T6, see [tests] below
+gust_type = "G-med"            # a name from [gusts]
+path = "line"                  # line, circle, ellipse, helix. The main-test path isn't picked yet (F4)
+spacing = "main"               # main (1.50 m) or near (0.75 m)
+added_delay_ms = 0             # must be in warning.allowed_added_delays_ms
+warning_route = "computer"     # computer or drone_to_drone. Proposed: start here, measure both, then choose
+scout_drone = "Drone 2"        # proposed, no person has decided this
+follower_drone = "Drone 1"     # proposed: the follower is the one we measure, and Drone 2 slid on 27 Dec
+scout_moves = true             # true: the scout flies the same path. false: it hovers
+fan_pattern = "all_on"         # a name from fans.patterns
+fan_percent = "unknown: the 'medium' fan speed gets picked in Phase 0"
+random_seed = 1                # decides the random waits. Saved with every gust
+block_number = 1               # which block of 10 this gust belongs to
+scout_battery_id = "unknown: read the label on the scout's battery"
+follower_battery_id = "unknown: read the label on the follower's battery"
+
+[tests]                        # plan, Addendum 1 section 2. T1 to T6 are only our labels
+T1 = { controller = "pid",      warning = "none" }
+T2 = { controller = "pid",      warning = "scout" }
+T3 = { controller = "pid",      warning = "reference" }
+T4 = { controller = "learning", warning = "none" }
+T5 = { controller = "learning", warning = "scout" }
+T6 = { controller = "learning", warning = "reference" }
+
+
+# ---------- Gusts ----------
+[gusts.G-med]                  # calibration and tuning only
+open_ms = 300                  # plan
+rows_off = []
+[gusts.G-fast]
+open_ms = 120                  # plan
+rows_off = []
+[gusts.G-slow]
+open_ms = 800                  # plan
+rows_off = []
+[gusts.G-asym]                 # the lopsided gust
+open_ms = 300                  # plan
+rows_off = [4, 5]              # plan: bottom two rows blocked or off. That row 5 is the bottom is proposed
+
+[gust_schedule]
+wait_min_s = 8.0               # plan
+wait_max_s = 14.0              # plan
+block_size = 10                # plan: balanced blocks of 10, shuffled
+
+[gusts_needed]                 # plan, Addendum 1 section 4. All PLANNED, none flown
+per_condition = 80
+main = 1440
+delay_sweep = 640
+spacing_test = 240
+total = 2320
+
+
+# ---------- Rules the approved plan sets ----------
+[limits]
+land_if_off_spot_m = 0.30      # plan
+land_if_radio_lost_s = 1.0     # plan
+skip_if_off_before_gust_m = 0.15   # plan
+skip_if_tracking_lost_ms = 50  # plan
+max_flap_opening_ms = 100      # plan
+max_radio_median_ms = 25       # plan
+max_radio_jitter_ms = 10       # plan
+max_warning_path_ms = 150      # plan
+max_tilt_deg = "unknown: the tilt limit isn't in our notes. Choose it with the flight code"
+max_pre_gust_wind_m_s = "unknown: mean wind before a gust plus 3 standard deviations, measured in calibration"
+
+[battery]
+min_takeoff_v = 4.1            # our working limit, not measured
+min_usable_v = "unknown: from the battery test on the Phase 0 page"
+max_usable_v = "unknown: from the battery test on the Phase 0 page"
+
+[analysis]
+before_gust_s = 1.0            # plan
+window_s = 4.0                 # plan, starts at time zero (the flap switch)
+
+
+# ---------- Drones ----------
+[drones]
+"Drone 1" = "radio://0/80/2M/E7E7E7E7E8"   # program (drones/fly_both.py)
+"Drone 2" = "radio://0/80/2M/E7E7E7E7E9"   # program
+
+[drone_body]
+width_m = 0.092                # maker
+length_m = 0.092               # maker
+height_m = 0.029               # maker
+mass_kg = 0.029                # maker
+max_payload_kg = 0.015         # maker
+
+[positions]                    # distances from the closed flaps
+scout_from_flaps_m = 0.75      # plan
+scout_height_m = 0.90          # plan
+follower_from_flaps_main_m = 2.25   # plan: 1.50 m behind the scout
+follower_from_flaps_near_m = 1.50   # plan: 0.75 m behind the scout
+follower_height_m = 1.20       # plan
+scout_y_m = 0.0                # assumed: the addendum doesn't say
+follower_y_m = 0.0             # assumed: the addendum doesn't say
+
+[paths]                        # all proposed, from the draft Phase 0 page
+speed_m_s = 0.3
+line_length_m = 0.60
+circle_width_m = 0.25
+ellipse_length_m = 0.40        # that the long side points downwind is assumed
+ellipse_width_m = 0.20
+helix_width_m = 0.25
+helix_rise_m = 0.30
+
+
+# ---------- Warning ----------
+[warning]
+allowed_added_delays_ms = [0, 100, 200, 300, 400, 500, 600]   # plan
+max_message_bytes = 30         # maker: the most the computer can send a drone in one message. Drone to drone allows 60
+min_travel_speed_m_s = 0.3     # proposed: any slower and the arrival time can't be trusted
+detect_above_m_s = "unknown: the scout warns above this wind speed. Set it from Phase 0 G-med gusts"
+watch_before_sending_ms = "unknown: how long the scout watches a gust grow before it warns. Tune on G-med"
+
+[reference]                    # measured with the wind sensor before any reference test
+travel_time_main_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 1.50 m spacing"
+travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 0.75 m spacing"
+strength_m_s = "unknown: Phase 0 step 7, peak wind at the follower spot for this gust type"
+
+[wind]
+expected_m_s = 2.5             # estimate from the October spec, never measured
+sensor_beside_scout_m = 0.20   # plan
+
+[estimator]                    # plan
+history_ms = 100
+rate_hz = 100
+model_parameters = 10000
+
+
+# ---------- Boards and radio ----------
+[arduino]                      # program (firmware/rig_controller, version 1.1)
+baud = 115200
+pin_fan = 11
+pin_servo = 8
+pins_hub_speed = [2, 3, 18]
+pin_flap_switch = 22
+pin_led = 13
+servo_closed_deg = 40          # placeholder, not calibrated
+servo_open_deg = 75            # placeholder, not calibrated
+gust_min_ms = 50
+gust_max_ms = 2000
+switch_timeout_ms = 500
+clock_wraps_at_us = 4294967296 # its microsecond counter goes back to zero after about 71.6 minutes
+
+[picos]                        # proposed, the program isn't written yet
+count = 3
+stop_if_quiet_ms = 1000
+keep_alive_every_ms = 250
+
+[drone_clock]
+wraps_at_us = 16777216000      # maker: log times are milliseconds in 3 bytes, so about 4.7 hours
+
+[clocks]                       # proposed
+round_trips = 10               # back-and-forth messages in one clock check
+
+[logging]
+drone_rate_hz = 100            # plan: matches the wind estimate's 100 Hz
+
+
+# ---------- Fan wall and flaps ----------
+[fans]
+columns = 7                    # build notes
+rows = 5                       # build notes
+fan_size_m = 0.14              # maker
+grid_width_m = 0.98            # plan, guide
+grid_height_m = 0.70           # plan, guide
+center_height_m = 0.949        # estimate. The plan says about 1.05
+patterns = ["all_on", "half_on", "diagonals", "top_rows", "bottom_rows"]   # plan
+
+[fan_wall]
+base_width_m = 1.22            # measured
+base_depth_m = 0.61            # guide
+side_plate_height_m = 1.22     # estimate. The guide said 0.95
+side_plate_depth_m = 0.30      # guide
+space_behind_m = 0.61          # team's plan
+has_wheels = false             # none seen in photos. The plan has four
+
+[flaps]
+count = 9                      # guide
+width_m = 0.98                 # guide
+height_m = 0.09                # guide
+spacing_m = 0.08               # guide
+closed_from_vertical_deg = 27  # guide
+open_from_vertical_deg = 90    # guide
+servo_turns_per_flap_turn = 0.5   # guide
+
+
+# ---------- Room and base stations. "from_flaps" is the distance from the closed flaps. ----------
+[room]
+width_m = 4.115                # measured
+ceiling_m = 2.423              # measured
+blank_wall_width_m = 1.732     # measured
+blank_wall_from_flaps_m = -0.934      # estimate
+blank_wall_to_cabinet_m = 2.469       # measured
+cooler_corner_from_flaps_m = 4.206    # measured, minus the estimate above
+desk_side_wall_y_m = -1.78     # estimate, could be 0.15 off
+cooler_side_wall_y_m = 2.335   # estimate, could be 0.15 off
+far_wall_from_flaps_m = "unknown: the team guesses the room is about 25 ft long. Measure from the closed flaps to the far wall with a tape"
+furniture = "unknown: measure the desk, cabinet and bed with a tape"
+
+[base_stations]                # planned spots, not mounted yet
+station_1_channel = 1
+station_1_from_flaps_m = 1.97
+station_1_y_m = -1.58
+station_1_height_m = 2.13
+station_2_channel = 2
+station_2_from_flaps_m = 4.15
+station_2_y_m = 2.28
+station_2_height_m = 2.13
+range_m = 6.0                  # maker
+best_below_station_m = 0.50    # maker: tracking works best this far or more below a station
+
+[approved_plan_differs]        # what the plan says where the numbers above are what we have
+room_width_m = 6.096
+room_length_m = 13.716
+ceiling_m = 2.743
+fan_center_height_m = 1.05
+side_plate_height_m = 0.95
+has_wheels = true
+
+
+# ---------- Simulator only. MADE-UP NUMBERS for testing code. ----------
+# None of these were measured. Never quote them or use them for a real run.
+[sim]
+wind_at_flaps_m_s = 2.5        # at fan_percent below
+front_speed_m_s = 2.5          # how fast the gust travels downwind
+fade_per_m = 0.10              # share of the wind lost per meter
+rise_ms = 60                   # how gradually the wind builds and drops
+row_blur_m = 0.15              # how much the air from one fan row spreads up and down
+flap_opening_ms = 80
+flaps_stuck = false            # true: the flap switch never closes
+fan_settle_s = 3.0
+fan_full_rpm = 3000
+usb_delay_ms = 2
+usb_jitter_ms = 1
+radio_delay_ms = 8
+radio_jitter_ms = 3
+radio_loss = 0.0               # share of messages lost, 0 to 1
+position_noise_m = 0.002
+wind_estimate_noise_m_s = 0.10
+wind_sensor_noise_m_s = 0.05
+wind_push_per_s = 0.8          # how hard wind pushes the drone
+hold_stiffness = 6.0           # the pretend position controller
+hold_damping = 4.0
+max_lean_deg = 20
+lean_strength = 0.5            # the pretend response to a warning
+lean_early_ms = 100
+lean_for_ms = 300
+battery_v = 4.15
+battery_drop_v_per_min = 0.05
+arduino_clock_start_us = 4290000000   # so its counter goes back to zero during the run, to test that
+arduino_clock_rate = 1.002     # its clock runs fast by this much
+scout_clock_start_us = 5000000
+scout_clock_rate = 1.00002
+follower_clock_start_us = 90000000
+follower_clock_rate = 0.99998
+switch_sent_during_gust = false   # false matches rig program 1.1: the switch time only comes when the gust ends
+
+[sim.stands_in_for]            # pretend values for settings that are still unknown
+"run.fan_percent" = 60
+"run.scout_battery_id" = "PRETEND-A"
+"run.follower_battery_id" = "PRETEND-B"
+"limits.max_tilt_deg" = 20
+"limits.max_pre_gust_wind_m_s" = 0.5
+"warning.detect_above_m_s" = 0.8
+"warning.watch_before_sending_ms" = 60
+"reference.travel_time_main_ms" = 900
+"reference.travel_time_near_ms" = 600
+"reference.strength_m_s" = 1.9
