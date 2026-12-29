@@ -4,6 +4,8 @@ The drones belong to flight/. This file only knows an object with these methods
 (NoDrones below shows them all):
 
     get_ready(gust)      called again and again until it says True
+    next_spot()          optional: (seconds until the follower passes the spot on its path where
+                         the flaps open, seconds for one lap), or None if it hovers
     still_ready()        False as soon as a drone has to land
     send_reference(data) carry the reference warning to the follower
     gust_over(gust_number, switch_shared_us)   after the 4 s window
@@ -14,6 +16,7 @@ never told the wait, the next gust or the moment the flaps move. It gets the
 switch time in gust_over(), when the measuring window has already closed.
 """
 
+import math
 import traceback
 
 from shared.clocks import ClockMatch
@@ -99,6 +102,7 @@ class GustRunner:
         self.gust_number = 0
         self.good = 0
         self.wind = WindLog(settings, self.clock, log)
+        self.wind_problem = None     # what was wrong with the wind before the last gust
         rig.on_line = self.log_line
 
     # ---------- the session ----------
@@ -156,7 +160,8 @@ class GustRunner:
                     'added_delay_ms': gust['added_delay_ms']}
             self.wait_for_drones(told)
 
-            wait = wait_s(own, self.plan.seed, gust['planned_number'], self.plan.attempt(gust))
+            wait = self.wait_for_spot(own, wait_s(own, self.plan.seed, gust['planned_number'],
+                                                  self.plan.attempt(gust)))
             row['wait_s'] = wait
             self.wind.start(self.gust_number)
             self.watch_drones(wait * 1e6)
@@ -192,6 +197,7 @@ class GustRunner:
         line = self.rig.gust_line
         came = bool(line) and line[3] != -1 and gust_reaches(own, fans_for(own), self.wind.spot)
         problem = self.wind.finish(self.clock.to_shared_us(line[2]) if line else None, came)
+        self.wind_problem = problem
         if problem:
             self.say('WARNING: gust %d has no wind reading right before it (%s), so it can not '
                      'count as data. Check the sensor.' % (self.gust_number, problem))
@@ -217,6 +223,22 @@ class GustRunner:
             if not self.flight.still_ready():
                 raise StopNow('a drone is landing')
             self.time.run_for(min(LOOK_US, end - self.time.now_us))
+
+    def wait_for_spot(self, own, wait):
+        """The flaps always open when the follower passes the same spot of its path (TD56). Of
+        all the times it passes there between 8 and 14 s, take the one closest to the random
+        wait. If one lap takes so long that there is none, take the first one after 8 s."""
+        ask = getattr(self.flight, 'next_spot', None)
+        passing = ask() if ask else None
+        if passing is None:
+            return wait
+        first, lap = passing
+        shortest, longest = (own.get('gust_schedule.wait_%s_s' % end) for end in ('min', 'max'))
+        first += lap * max(0, math.ceil((shortest - first) / lap))
+        times = [first]
+        while times[-1] + lap <= longest:
+            times.append(times[-1] + lap)
+        return min(times, key=lambda time: abs(time - wait))
 
     def do_gust(self, own, reference):
         get = own.get

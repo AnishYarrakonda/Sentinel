@@ -63,7 +63,8 @@ class Keyboard:
 def choose_settings(args):
     if args.pretend:
         from sim.run_gust import sim_settings
-        settings = sim_settings()
+        # Only in this pretend copy, so calibration day can be rehearsed.
+        settings = sim_settings({'flight.phase_0_page_approved': True} if args.phase0 else {})
     else:
         settings = load()
     changes = {'run.fan_percent': 0, 'run.fan_pattern': 'all_on'}      # still air
@@ -84,7 +85,7 @@ def choose_settings(args):
 
 def label_for(args):
     if args.pretend:
-        return 'SIM-path'
+        return 'SIM-Phase0-path' if args.phase0 else 'SIM-path'
     return 'Phase0-' + args.phase0 if args.phase0 else 'Practice-path'
 
 
@@ -156,6 +157,19 @@ def fly(settings, plans, links, now_us, sleep, keys, log=None):
     return flight
 
 
+def mark_counted_laps(flight, laps):
+    """In a flight that counts, leave out the first lap and the last one: the drone speeds up
+    and slows down in them. Marked the same way as laps in steady wind."""
+    d = flight.drones['follower']
+    begin = d.plan.second_lap_s()
+    for name, at_s in (('counted_laps_start', begin),
+                       ('counted_laps_end', begin + laps * d.plan.path.lap_seconds)):
+        if flight.stopped_early is None:
+            flight.event(name, d, None, flight.took_off_us + round(at_s * 1e6), '%d laps' % laps)
+    if flight.stopped_early:        # the analysis calls a run with this unsafe
+        flight.event('stopped_early', 'computer', None, flight.now_us(), flight.stopped_early)
+
+
 class PretendKeys:
     """Types go by itself. Only for pretend drones."""
 
@@ -175,7 +189,7 @@ def main(words=None):
     parser.add_argument('--pretend', action='store_true', help='use pretend drones')
     parser.add_argument('--drones', choices=list(ROLES), default='one',
                         help='one is the follower alone')
-    parser.add_argument('--phase0', choices=['path', 'battery'],
+    parser.add_argument('--phase0', choices=['path'],
                         help='this flight counts. Only after the Phase 0 page is approved')
     parser.add_argument('--path', choices=['line', 'circle', 'ellipse', 'helix'])
     parser.add_argument('--spacing', choices=['main', 'near'])
@@ -191,6 +205,9 @@ def main(words=None):
         laps = settings.get('flight.laps') if args.laps is None else args.laps
         if laps < 1:
             raise SettingWrong('--laps has to be at least 1')
+        counted = laps
+        if args.phase0:
+            laps += 2           # one to speed up in and one to slow down in
         spots = {'scout': scout_spot(settings), 'follower': follower_spot(settings)}
         plans = make_plans(settings, {role: spots[role] for role in ROLES[args.drones]}, laps)
         problems = room_problems(settings, plans)
@@ -203,7 +220,9 @@ def main(words=None):
             for problem in problems:
                 say('  ' + problem)
             return 1
-        say('%s, %d laps, about %.0f seconds.' % (settings.get('run.path'), laps, longest))
+        say('%s, %d laps%s, about %.0f seconds.' % (
+            settings.get('run.path'), laps, ', the middle %d count' % counted if args.phase0
+            else '', longest))
         if args.pretend:
             say('PRETEND DRONES. This only tests code. It is not a result.')
             links, now_us, sleep = pretend_links(settings, plans)
@@ -224,6 +243,8 @@ def main(words=None):
         with RunLog(args.out, name, settings) as log:
             flight = fly(settings, plans, links, now_us, sleep, keys, log)
             if flight:
+                if args.phase0 and 'follower' in flight.drones:
+                    mark_counted_laps(flight, counted)
                 flight.write()
                 flight.write_clocks()
         if not flight:

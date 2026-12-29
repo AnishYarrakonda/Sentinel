@@ -25,6 +25,7 @@ This runs a pretend session of 18 gusts and writes a log in `sim_runs/`. Its num
 | `session.py` | The gust runner: fans, random wait, flaps, log |
 | `wind_sensor.py` | Turns the wind sensor's numbers into m/s and logs them |
 | `wind_map.py` | Records the wind with no gusts and no drones, for Phase 0 |
+| `gust_map.py` | Gusts at the wind sensor with no drones, for Phase 0: the gust grid and the travel times |
 | `run.py` | The command that starts a session |
 | `bench.py` | Two small programs for the workbench |
 | `real_ports.py` | Real time and real USB ports. The only file that can reach hardware |

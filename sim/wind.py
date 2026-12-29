@@ -83,7 +83,7 @@ class FanWall:
         columns = reaches(y, self.columns, False)
         total = sum(percent * rows[row - 1] * columns[column - 1]
                     for (row, column), percent in self.percent.items() if percent)
-        return total / get('run.fan_percent') * (size / (blur * math.sqrt(math.pi))) ** 2
+        return total / get('sim.full_wind_at_percent') * (size / (blur * math.sqrt(math.pi))) ** 2
 
     def wind_vector(self, from_flaps_m, y, z):
         """The wind right now as (downwind, sideways, up), in m/s. y is from the middle."""
