@@ -117,10 +117,10 @@ The readings go to the log and nowhere else. The sensor feels every gust, so the
 
 ## Phase 0 wind maps
 
-**Simulation only. The Phase 0 page is a draft, and several numbers below aren't decided.** The steps come from steps 2 and 5 of that page. Nothing moves with this:
+**Simulation only. The Phase 0 page is a draft, and nobody has approved it.** The steps come from steps 2 and 5 of that page. Nothing moves with this:
 
 ```bash
-uv run --python 3.12 python -m rig.wind_map --points grid --pattern all_on --percent 60
+uv run --python 3.12 python -m rig.wind_map --points grid --pattern all_on --speed medium
 ```
 
 | `--points` | Where the sensor goes | Points |
@@ -134,10 +134,11 @@ At every point:
 
 1. Fan power off, blades still. A person types `off`.
 2. The person moves the sensor. Everyone out, glasses on, fan power on. The person types `go`.
-3. The flaps open and stay open, and the fans go up. It waits until they are steady, then `air_settle_s` more.
+3. The flaps open and stay open, and the fans go up. It waits until they are steady, then 5 seconds more (`air_settle_s`). At the first real point, look at when the wind stops rising, and change the 5 if it takes longer.
 4. It records for 30 seconds, with the sensor's position in every row. `gust_number` stays empty.
 5. The fans go to 0 and the flaps close. The point is saved right away.
 
+- `--speed` is low, medium or high: 40, 60 and 80 percent. **These are starting guesses, not measured.** The maps use the one picked as medium. Put that one in `run.fan_percent`.
 - **One run is one pattern at one speed.** The run is called `..._Phase0-map_run##`, which is the name `analysis/` looks for. Use a new run for every pattern and speed.
 - **ENTER, Ctrl-C, or anything but the exact word stops everything.** So does everything in the list above. A half-recorded point is kept but never counts.
 - It says how to go on later, such as `--from 12`. The analysis puts runs with the same pattern and speed together.
@@ -160,5 +161,5 @@ The flight program has to ask a person for `go` first. `GustRunner` doesn't ask.
 
 - Real boards, a real fan, real flaps.
 - A real wind sensor, and a real wind map.
-- For the maps, not on the Phase 0 page yet: how long to wait for the air (`air_settle_s`), the fan speeds, and which fans are on in each pattern.
+- For the maps: the fan speeds and the 5 second wait are guesses. Step 2 and the first real point check them.
 - The hubs show the speed of only one fan each, from the bottom row. In the lopsided gust those are off, so the waiting time is the only check on the other fans.

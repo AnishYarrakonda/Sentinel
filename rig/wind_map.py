@@ -3,7 +3,7 @@
     python -m rig.wind_map                          a pretend run. Nothing moves
     python -m rig.wind_map --points grid --pattern half_on
     python -m rig.wind_map --points grid --from 12  go on at point 12
-    python -m rig.wind_map --real --points check --percent 40
+    python -m rig.wind_map --real --points check --speed low
 
 A person moves the sensor from point to point. The fan power is OFF whenever
 someone is near the wall, and the program asks for that every time. The steps
@@ -22,6 +22,7 @@ from rig.patterns import all_fans, fan_speeds
 from rig.wind_sensor import WindLog, flat_since, make_sensor
 
 KINDS = ('check', 'grid', 'low', 'heights')
+SPEEDS = ('low', 'medium', 'high')
 TRIES = 2       # stop if the sensor gives nothing this many times at one point
 
 
@@ -262,7 +263,10 @@ def main(words=None):
                         help='check: scout and follower spot. grid: the map. low: the coarse map '
                              'at scout height. heights: up and down at the follower spot')
     parser.add_argument('--pattern', help='fan pattern, instead of run.fan_pattern')
-    parser.add_argument('--percent', type=int, help='fan speed, instead of run.fan_percent')
+    speed = parser.add_mutually_exclusive_group()
+    speed.add_argument('--speed', choices=SPEEDS, help='a fan speed from step 2 of the page. '
+                       'They are starting guesses until the wind is measured')
+    speed.add_argument('--percent', type=int, help='fan speed, instead of run.fan_percent')
     parser.add_argument('--from', type=int, default=1, dest='first', help='start at this point')
     parser.add_argument('--out', help='folder for the logs')
     parser.add_argument('--real', action='store_true', help='REAL fans and flaps')
@@ -273,6 +277,9 @@ def main(words=None):
         else:
             from rig.pretend import sim_settings
             settings = sim_settings({'wind_sensor.kind': 'rev_p'})
+        if args.speed:
+            args.percent = settings.get('wind_map.low_medium_high_percent')[
+                SPEEDS.index(args.speed)]
         changes = {'run.fan_pattern': args.pattern, 'run.fan_percent': args.percent}
         settings = settings.changed({k: v for k, v in changes.items() if v is not None})
         places = points(settings, args.points)

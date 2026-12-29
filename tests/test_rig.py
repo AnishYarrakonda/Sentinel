@@ -892,6 +892,29 @@ class WindMapTest(FolderTest):
             with self.assertRaises(SettingUnknown):
                 check_wind_map(ready.changed({name: 'unknown'}), False)
 
+    def test_real_fans_stay_refused_with_every_number_filled_in(self):
+        """settings.toml as it is today, with the still unknown numbers measured. Only the two
+        holds are left, and each one alone is enough."""
+        settings = load().changed({
+            'wind_sensor.kind': 'rev_p', 'wind_sensor.board_5v_v': 5.0,
+            'wind_sensor.zero_wind_v': 1.35, 'fans.settle_s': 4, 'fans.stops_at_zero': True,
+            'run.fan_percent': 60, 'run.purpose': 'calibration'})
+        with self.assertRaisesRegex(SettingWrong, 'SAFETY HOLD'):
+            check_wind_map(settings, False)
+        with self.assertRaisesRegex(SettingWrong, 'not approved'):
+            check_wind_map(settings.changed({'fans.full_wall_allowed': True}), False)
+        with self.assertRaisesRegex(SettingWrong, 'SAFETY HOLD'):
+            check_wind_map(settings.changed({'flight.phase_0_page_approved': True}), False)
+        check_wind_map(settings.changed({'fans.full_wall_allowed': True,
+                                         'flight.phase_0_page_approved': True}), False)
+
+    def test_speed_names(self):
+        for name, percent in (('low', 40), ('medium', 60), ('high', 80)):
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch('rig.wind_map.pretend_map', return_value=('', [], None, 0, '')) as run:
+                wind_map_main(['--speed', name])
+            self.assertEqual(run.call_args[0][0].get('run.fan_percent'), percent)
+
     def real(self, answers):
         """The --real path with the ports and the clock replaced. answers: what is typed at each
         prompt. Returns what the screen said, and leaves the log in self.folder."""
@@ -932,7 +955,7 @@ class WindMapTest(FolderTest):
     def test_real_command_refuses_today(self):
         with mock.patch('rig.real_ports.connect', side_effect=AssertionError('opened a port')):
             with self.assertRaisesRegex(SystemExit, 'SAFETY HOLD'):
-                wind_map_main(['--real'])
+                wind_map_main(['--real', '--speed', 'medium'])
 
 
 class BenchTest(unittest.TestCase):
