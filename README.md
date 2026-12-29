@@ -19,6 +19,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | Path | What it is |
 |---|---|
 | `drones/fly_both.py` | Practice program. Checks both drones, then both hover and land together. |
+| `drones/battery_test.py` | Practice program. Drone 1 hovers for 10 seconds on each battery, then it compares our two kinds of battery. |
 | `shared/` | Settings, coordinates, clocks, the warning message and the log files. Every number lives in `shared/settings.toml`. |
 | `flight/` | Flies one or two drones along a path, with the safety rules and the log. |
 | `warning/` | Carries warnings to the follower by either of two routes, and tests both routes. |
@@ -40,6 +41,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
+| `battery_test.py` | Yes, 10 tests with a pretend drone | No | **Not flown yet** |
 | `fly_both.py` (this version, 28 Dec) | Yes, 34 tests with pretend drones | Not recorded | **Not flown yet** |
 | `rig_controller.ino` | Version 1.3: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 58 tests, and whole pretend gusts | No | No |
