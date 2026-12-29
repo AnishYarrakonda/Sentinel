@@ -6,6 +6,10 @@ gains, so it trails behind a moving spot like the real one), leveling out after 
 without commands, and cutting its motors after 2 s. It also runs a copy of our own
 landing code (pretend_landing.py), unless a test takes that away.
 
+With motion=settings it also takes a moment to lean, slides when it can only stay level, and
+falls like a thrown thing when its motors stop. Without, those three are left out, which
+keeps the safety tests simple.
+
 How wind and radio behave is made up. This tests code. It is never a result.
 """
 
@@ -61,7 +65,7 @@ class WorldTime:
 
 class PretendDrone:
     def __init__(self, time, name, spot, clock_start_us=5_000_000, clock_rate=1.00002,
-                 delay_ms=(2, 5), app=None):
+                 delay_ms=(2, 5), app=None, motion=None):
         self.time, self.name = time, name
         self.position, self.speed = list(spot), [0.0, 0.0, 0.0]
         self.clock_start_us, self.clock_rate = clock_start_us, clock_rate
@@ -69,7 +73,7 @@ class PretendDrone:
         self.app = app                 # the pretend warning app, see warning/pretend_app.py
         self.readings, self.packets, self.echoes = deque(), deque(), deque()
         self.battery_v, self.battery_drop = 4.15, 0.002      # volts, and volts per second
-        self.wind = lambda position: 0.0                      # along x, in m/s
+        self.wind = lambda position: (0.0, 0.0, 0.0)          # along x, y and z, in m/s
         self.wind_estimate = None      # what its wind app would say. None: no such app
         self.settings_on_board = {}    # for read_setting()
         self.yaw = 0.0
@@ -91,7 +95,15 @@ class PretendDrone:
         self.dropped_from = None       # how high it was when its motors stopped in the air
         self.landed_softly = None
         self.highest = 0.0
-        self.tilt = (0.0, 0.0)
+        self.tilt = self.wanted_tilt = (0.0, 0.0)
+        self.realistic = motion is not None
+        self.lag_s, self.wind_push, self.slides = 0.0, 0.3, (0.0, 0.0)
+        if motion:
+            self.lag_s = motion.get('sim.lean_lag_ms') / 1000
+            self.wind_push = motion.get('sim.wind_push_per_s')
+            way = random.Random(name).uniform(0, 2 * math.pi)     # nobody knows which way
+            error = motion.get('sim.level_error_deg')
+            self.slides = (error * math.cos(way), error * math.sin(way))
         self.angle = 0.1
         self.on_the_way = []           # (when it arrives, what happens)
         self._last_arrival = {'up': 0, 'down': 0}
@@ -251,8 +263,11 @@ class PretendDrone:
 
     def _move(self, step):
         if self.mode == 'off':
+            self.tilt = self.wanted_tilt = (0.0, 0.0)
+            if self.realistic and self.position[2] > 0:
+                self._fall(step)
+                return
             self.speed = [0.0, 0.0, 0.0]
-            self.tilt = (0.0, 0.0)
             self.position[2] = max(0.0, self.position[2] - 3.0 * step)
             return
         self.battery_v -= self.battery_drop * step
@@ -264,17 +279,32 @@ class PretendDrone:
             height = self.aim[2]
         else:
             height = self.aim
-        self.tilt = tuple(tilt)
+            tilt = self.slides
+        self.wanted_tilt = tuple(tilt)
+        part = 1 - math.exp(-step / self.lag_s) if self.lag_s else 1.0
+        self.tilt = tuple(now + part * (goal - now)
+                          for now, goal in zip(self.tilt, self.wanted_tilt))
         climb = max(-1.0, min(1.0, self.kp * (height - self.position[2])))
-        push = [GRAVITY * math.tan(math.radians(t)) for t in tilt]
+        push = [GRAVITY * math.tan(math.radians(t)) for t in self.tilt]
         push.append(10.0 * (climb - self.speed[2]))
-        wind = [self.wind(self.position), 0.0, 0.0]
+        wind = self.wind(self.position)
         for i in range(3):
-            self.speed[i] += step * (push[i] + self.push[i] + 0.3 * (wind[i] - self.speed[i]))
+            self.speed[i] += step * (push[i] + self.push[i]
+                                     + self.wind_push * (wind[i] - self.speed[i]))
             self.position[i] += step * self.speed[i]
         if self.position[2] <= 0.0:
             self.position[2], self.speed = 0.0, [0.0, 0.0, 0.0]
         self.highest = max(self.highest, self.position[2])
+
+    def _fall(self, step):
+        """Its motors are off in the air: it keeps its sideways speed and drops."""
+        wind = self.wind(self.position)
+        for i in range(3):
+            pull = -GRAVITY if i == 2 else 0.0
+            self.speed[i] += step * (pull + self.wind_push * (wind[i] - self.speed[i]))
+            self.position[i] += step * self.speed[i]
+        if self.position[2] <= 0.0:
+            self.position[2], self.speed = 0.0, [0.0, 0.0, 0.0]
 
     def _reading(self):
         noise = self.time.random.gauss
@@ -286,7 +316,7 @@ class PretendDrone:
             'vx_m_s': self.speed[0], 'vy_m_s': self.speed[1], 'vz_m_s': self.speed[2],
             # + pitch pushes toward +x, + roll pushes toward -y, as in our logs
             'roll_deg': -self.tilt[1], 'pitch_deg': self.tilt[0], 'yaw_deg': self.yaw,
-            'command_roll_deg': -self.tilt[1], 'command_pitch_deg': self.tilt[0],
+            'command_roll_deg': -self.wanted_tilt[1], 'command_pitch_deg': self.wanted_tilt[0],
             'gyro_x_deg_s': 0.0, 'gyro_y_deg_s': 0.0, 'gyro_z_deg_s': 0.0,
             'acc_x_g': 0.0, 'acc_y_g': 0.0, 'acc_z_g': 1.0,
             'motor1': 0, 'motor2': 0, 'motor3': 0, 'motor4': 0,

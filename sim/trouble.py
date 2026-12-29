@@ -64,17 +64,18 @@ CASES = {
 }
 
 
-def endless_gust(settings):
+def endless_gust(settings, now_us=lambda: 0):
     """wind(position) with the flaps open and the air moving everywhere downwind of them."""
     world = World(settings, 1)
     wall = FanWall(world)
     for row, column in wall.percent:
         wall.set_fan(row, column, settings.get('run.fan_percent'))
     wall.move_flaps(1)
-    world.now_us = 60_000_000
-    half = settings.get('fans.grid_width_m') / 2
-    return lambda at: (wall.wind_at(flap_distance_from_x(settings, at[0]), at[2])
-                       if abs(at[1]) <= half else 0.0)
+
+    def wind(at):
+        world.now_us = 60_000_000 + now_us()      # long after the flaps opened
+        return wall.wind_vector(flap_distance_from_x(settings, at[0]), *at[1:])
+    return wind
 
 
 class Trouble:
@@ -84,7 +85,8 @@ class Trouble:
         self.settings, self.case, self.role, self.air = settings, case, role, air
         self.time = PretendTime()
         plans = drone_plans(settings)
-        self.drones = {r: PretendDrone(self.time, r, plan.floor_spot)
+        self.drones = {r: PretendDrone(self.time, '%s %.3f' % (r, share_of_lap), plan.floor_spot,
+                                       motion=settings)
                        for r, plan in plans.items()}
         self.drone = self.drones[role]
         self.flight = Flight(settings, self.drones, plans, self.time.now_us, lambda _: None)
@@ -106,7 +108,7 @@ class Trouble:
         if self.start is None and seconds >= self.begins_s:
             self.start = tuple(self.drone.position)
             if self.air == 'endless gust':
-                wind = endless_gust(self.settings)
+                wind = endless_gust(self.settings, self.time.now_us)
                 for drone in self.drones.values():
                     drone.wind = wind
             CASES[self.case](self)

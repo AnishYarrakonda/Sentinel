@@ -1,7 +1,8 @@
 """Pretend scout and follower. No radio is opened and nothing can fly.
 
 A drone here is a dot with a position and a speed. It has a simple controller,
-leans to speed up, and wind pushes it. The controller settings are made up.
+takes a moment to lean, speeds up when it leans, and wind pushes it. The controller
+settings are made up.
 
 To test your own code, give run_gust() a different controller or estimator:
 
@@ -50,7 +51,8 @@ class PretendDrone:
         self.seen = list(self.position)      # what tracking reports
         self.spot = self.position
         self.wind = self.wind_estimate = 0.0
-        self.lean = (0.0, 0.0)
+        self.lean = self.wanted_lean = (0.0, 0.0)
+        self.air = (0.0, 0.0, 0.0)           # the wind here: downwind, sideways, up
         self.push = [0.0, 0.0, 0.0]
         self.battery_v = get('sim.battery_v')
         self.send_sample = None              # set by run_gust
@@ -80,15 +82,20 @@ class PretendDrone:
         wanted[0] += self.extra_push()
         # A drone can only push sideways by leaning, so limit the lean.
         most = GRAVITY * math.tan(math.radians(get('sim.max_lean_deg')))
-        self.push = [max(-most, min(most, a)) for a in wanted]
-        self.lean = tuple(math.degrees(math.atan(a / GRAVITY)) for a in self.push[:2])
+        limited = [max(-most, min(most, a)) for a in wanted]
+        self.wanted_lean = tuple(math.degrees(math.atan(a / GRAVITY)) for a in limited[:2])
+        # It can't lean at once. It gets there bit by bit.
+        part = 1 - math.exp(-STEP_US / 1000 / get('sim.lean_lag_ms'))
+        self.lean = tuple(now + part * (goal - now)
+                          for now, goal in zip(self.lean, self.wanted_lean))
+        self.push = [GRAVITY * math.tan(math.radians(a)) for a in self.lean] + [limited[2]]
 
-        self.wind = self.wall.wind_at(flap_distance_from_x(self.world.settings, self.position[0]),
-                                      self.position[2])
-        air = [self.wind, 0.0, 0.0]
+        self.air = self.wall.wind_vector(
+            flap_distance_from_x(self.world.settings, self.position[0]), *self.position[1:])
+        self.wind = self.air[0]
         for i in range(3):
             self.speed[i] += step * (self.push[i]
-                                     + get('sim.wind_push_per_s') * (air[i] - self.speed[i]))
+                                     + get('sim.wind_push_per_s') * (self.air[i] - self.speed[i]))
             self.position[i] += step * self.speed[i]
         self.battery_v -= get('sim.battery_drop_v_per_min') * step / 60
         self.think()
@@ -102,11 +109,11 @@ class PretendDrone:
         """One reading, with the names used in samples.csv. None: not simulated."""
         motor = round(HOVER_MOTOR * (1 + self.push[2] / GRAVITY))
         lean_x, lean_y = self.lean
-        # Leaning is instant here, so the lean and the commanded lean are equal.
+        wanted_x, wanted_y = self.wanted_lean
         # Signs: + pitch pushes the drone toward +x, + roll pushes it toward -y.
         row = {'drone': self.role, 'sender_time_us': self.clock.now_us(),
                'roll_deg': -lean_y, 'pitch_deg': lean_x, 'yaw_deg': 0.0,
-               'command_roll_deg': -lean_y, 'command_pitch_deg': lean_x,
+               'command_roll_deg': -wanted_y, 'command_pitch_deg': wanted_x,
                'gyro_x_deg_s': None, 'gyro_y_deg_s': None, 'gyro_z_deg_s': None,
                'acc_x_g': None, 'acc_y_g': None, 'acc_z_g': None,
                'battery_v': self.battery_v, 'wind_estimate_m_s': None}
