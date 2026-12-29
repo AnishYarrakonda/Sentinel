@@ -58,11 +58,11 @@ class RigArduino(PretendArduino):
         if self.wind_sensor == 'stuck':
             return round(get('wind_sensor.zero_wind_v') / get('wind_sensor.board_5v_v') * 1023), 180
         if self.sensor_at:
-            from_flaps, _, z = self.sensor_at
+            from_flaps, y, z = self.sensor_at
         else:
-            x, _, z = sensor_spot(self.world.settings)
+            x, y, z = sensor_spot(self.world.settings)
             from_flaps = flap_distance_from_x(self.world.settings, x)
-        wind = max(0.0, self.wall.wind_at(from_flaps, z)
+        wind = max(0.0, self.wall.wind_at(from_flaps, z, y)
                    + self.world.random.gauss(0, get('sim.wind_sensor_noise_m_s')))
         # The maker's formula, turned around. 25 C
         volts = (get('wind_sensor.zero_wind_v') + 3.038517 * 25 ** 0.115157 * 0.087288

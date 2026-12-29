@@ -36,7 +36,7 @@ def add_pretend_sensors(drone, row):
     get, dice = drone.world.settings.get, drone.world.random
     roll, pitch = math.radians(row['roll_deg']), math.radians(row['pitch_deg'])
     rub = get('sim.wind_push_per_s') / 9.81      # the simulator's air push, in g
-    push_x, push_y = rub * (drone.wind - drone.speed[0]), -rub * drone.speed[1]
+    push_x, push_y = (rub * (air - speed) for air, speed in zip(drone.air[:2], drone.speed))
     lift = 1 + drone.push[2] / 9.81
     before = getattr(drone, 'last_lean', drone.lean)
     drone.last_lean = drone.lean

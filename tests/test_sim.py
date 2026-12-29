@@ -2,6 +2,7 @@
 
 import glob
 import io
+import math
 import os
 import re
 import sys
@@ -232,6 +233,43 @@ class WindTest(unittest.TestCase):
         for fan in wall.percent:
             wall.set_fan(*fan, 60)
         self.assertEqual([wall.wind_at(d, 1.0) for d in (0, 0.75, 2.25)], [0, 0, 0])
+
+    def open_wall(self, **changes):
+        world = World(sim_settings({k.replace('__', '.'): v for k, v in changes.items()}), 1)
+        wall = FanWall(world)
+        for fan in wall.percent:
+            wall.set_fan(*fan, 60)
+        wall.move_flaps(1)
+        return wall
+
+    def feel(self, wall, from_flaps, z, y=0.0):
+        """Average downwind speed, and how much it varies as a share of that, over 10 s."""
+        speeds = []
+        for n in range(400):
+            wall.world.now_us = 60_000_000 + n * 25_000
+            speeds.append(wall.wind_at(from_flaps, z, y))
+        average = sum(speeds) / len(speeds)
+        return average, math.sqrt(sum((s - average) ** 2 for s in speeds) / len(speeds)) / average
+
+    def test_wind_spreads_and_gets_rough_at_the_edges(self):
+        wall = self.open_wall()
+        middle = wall.world.settings.get('fans.center_height_m')
+        near, near_rough = self.feel(wall, 0.75, middle)
+        far, _ = self.feel(wall, 2.25, middle)
+        edge, edge_rough = self.feel(wall, 0.75, middle, 0.49)
+        self.assertGreater(near, far)
+        self.assertGreater(near, 1.5 * edge)
+        self.assertGreater(edge_rough, 2 * near_rough)
+        self.assertLess(near_rough, 0.10)
+        # Outside the fans there is almost nothing close by, and a little farther away.
+        self.assertGreater(self.feel(wall, 2.25, middle, 0.8)[0],
+                           self.feel(wall, 0.75, middle, 0.8)[0])
+
+    def test_same_seed_gives_the_same_rough_wind(self):
+        one, two = self.open_wall(), self.open_wall()
+        other = self.open_wall(run__random_seed=2)
+        self.assertEqual(self.feel(one, 2, 1.2), self.feel(two, 2, 1.2))
+        self.assertNotEqual(self.feel(one, 2, 1.2), self.feel(other, 2, 1.2))
 
 
 class BoardsTest(unittest.TestCase):

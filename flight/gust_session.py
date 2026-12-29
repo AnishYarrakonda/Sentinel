@@ -269,7 +269,7 @@ class PretendWindSense:
             return
         self.next_us = self.time.now_us() + 10_000
         scout = self.scout
-        scout.wind_estimate = max(0.0, scout.wind(scout.position)
+        scout.wind_estimate = max(0.0, scout.wind(scout.position)[0]
                                   + self.time.random.gauss(0, self.noise))
         warning = self.watch.feel(scout.wind_estimate, scout.position, scout.clock_us() / 1000)
         if warning:
@@ -287,8 +287,9 @@ def pretend_links(settings, pretend):
         drone = links[role] = PretendDrone(
             time, 'Pretend ' + role, plans[role].floor_spot, app=app,
             clock_start_us=settings.get('sim.%s_clock_start_us' % role),
-            clock_rate=settings.get('sim.%s_clock_rate' % role))
-        drone.wind = lambda at: pretend.wall.wind_at(flap_distance_from_x(settings, at[0]), at[2])
+            clock_rate=settings.get('sim.%s_clock_rate' % role), motion=settings)
+        drone.wind = lambda at: pretend.wall.wind_vector(
+            flap_distance_from_x(settings, at[0]), *at[1:])
         drone.settings_on_board = {'stabilizer.controller': 1} | {
             name: settings.get('pid.' + ours) for ours, names in DRONE_NAMES.items()
             for name in names}

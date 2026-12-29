@@ -59,13 +59,20 @@ class ViewTests(unittest.TestCase):
             self.assertEqual([v['by'] for v in views.values()], [[]] * 4)
 
     def test_a_tall_cabinet_blocks_station_2_only(self):
-        seen, settings, plans = self.look(sim__furniture__cabinet__height_m=2.1)
+        seen, settings, plans = self.look(sim__furniture__cabinet__height_m=2.1,
+                                          base_stations__station_2_y_m=-1.60)
         self.assertEqual(seen['views'][2, 'path']['by'], ['cabinet'])
         self.assertEqual(seen['views'][2, 'path']['blocked'], 1.0)
         self.assertEqual(seen['views'][1, 'path']['by'], [])
         # Moving it past the front edge, 0.20 m away, has to be enough.
         self.assertAlmostEqual(move_needed(settings, plans, 2, 'middle'), 0.20, delta=0.051)
         self.assertEqual(move_needed(settings, plans, 1, 'up'), 0)
+
+    def test_the_planned_spots_see_everything(self):
+        for role in ('scout', 'follower'):
+            for path in ('line', 'circle', 'ellipse', 'helix'):
+                views = self.look(role, run__path=path)[0]['views']
+                self.assertEqual([v['by'] for v in views.values()], [[]] * 4, (role, path))
 
     def test_room_left_matches_a_hand_calculation(self):
         # The line comes within 0.45 m of the flaps. Take off 0.30 m and half the drone.
