@@ -63,7 +63,8 @@ class Keyboard:
 def choose_settings(args):
     if args.pretend:
         from sim.run_gust import sim_settings
-        settings = sim_settings()
+        # Only in this pretend copy, so calibration day can be rehearsed.
+        settings = sim_settings({'flight.phase_0_page_approved': True} if args.phase0 else {})
     else:
         settings = load()
     changes = {'run.fan_percent': 0, 'run.fan_pattern': 'all_on'}      # still air
@@ -84,7 +85,7 @@ def choose_settings(args):
 
 def label_for(args):
     if args.pretend:
-        return 'SIM-path'
+        return 'SIM-Phase0-path' if args.phase0 else 'SIM-path'
     return 'Phase0-' + args.phase0 if args.phase0 else 'Practice-path'
 
 
@@ -175,7 +176,7 @@ def main(words=None):
     parser.add_argument('--pretend', action='store_true', help='use pretend drones')
     parser.add_argument('--drones', choices=list(ROLES), default='one',
                         help='one is the follower alone')
-    parser.add_argument('--phase0', choices=['path', 'battery'],
+    parser.add_argument('--phase0', choices=['path'],
                         help='this flight counts. Only after the Phase 0 page is approved')
     parser.add_argument('--path', choices=['line', 'circle', 'ellipse', 'helix'])
     parser.add_argument('--spacing', choices=['main', 'near'])

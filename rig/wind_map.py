@@ -58,7 +58,7 @@ def check_before_start(settings, simulated):
             raise SettingWrong('The Phase 0 page is not approved, so no calibration run may '
                                'start (flight.phase_0_page_approved). Only a person changes that.')
         if settings.get('run.purpose') != 'calibration':
-            raise SettingWrong('A wind map is a calibration run, but run.purpose is %r.'
+            raise SettingWrong('This is a calibration run, but run.purpose is %r.'
                                % settings.get('run.purpose'))
     if make_sensor(settings) is None:
         raise SettingWrong('There is no wind sensor in the settings (wind_sensor.kind).')
@@ -203,9 +203,12 @@ def report(reason, missing, next_point):
         print('Every board confirmed: fans at 0 percent, flaps closed.')
 
 
-def pretend_map(settings, places, out, first=1, say=print, ask=None):
+def pretend_map(settings, places, out, first=1, say=print, ask=None, make=WindMap,
+                label='Phase0-map', break_it=None):
     from rig.pretend import PretendRig
     pretend = PretendRig(settings)
+    if break_it:
+        break_it(pretend)
 
     def person(question, place):
         """Does what the screen says."""
@@ -213,12 +216,12 @@ def pretend_map(settings, places, out, first=1, say=print, ask=None):
             pretend.boards[ARDUINO].sensor_at = place
         return 'go' if 'Type go' in question else 'off'
 
-    with RunLog(out, next_run_name(out, 'SIM-Phase0-map'), settings) as log:
-        wind_map = WindMap(settings, pretend.rig, pretend.world, log, ask or person, True, say)
+    with RunLog(out, next_run_name(out, 'SIM-' + label), settings) as log:
+        wind_map = make(settings, pretend.rig, pretend.world, log, ask or person, True, say)
         return (*wind_map.run(places, first), pretend, log.folder)
 
 
-def real_map(settings, places, out, first):
+def real_map(settings, places, out, first, make=WindMap, label='Phase0-map'):
     check_before_start(settings, simulated=False)
     from rig.real_ports import RealTime, connect
     from rig.run import names_needed, person_says
@@ -245,8 +248,8 @@ def real_map(settings, places, out, first):
             print('Our Designated Supervisor is here. One person stands at the fan power switch '
                   'the whole time.\nPress ENTER at any time to stop everything.')
             time.on_typed = rig.person_stops
-            with RunLog(out, next_run_name(out, 'Phase0-map'), settings) as log:
-                wind_map = WindMap(settings, rig, time, log, person, False)
+            with RunLog(out, next_run_name(out, label), settings) as log:
+                wind_map = make(settings, rig, time, log, person, False)
                 reason, missing, next_point = wind_map.run(places, first)
         except StopNow as why:
             reason, missing = str(why), rig.stop_everything()

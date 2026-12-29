@@ -40,6 +40,7 @@ from shared.gust_log import RunLog, next_run_name
 from shared.settings import SettingUnknown, SettingWrong, controller_and_warning, load
 
 LOOK_US = 50_000
+BOTH = ('scout', 'follower')
 LABELS = {'practice': 'Practice-gusts', 'calibration': 'Phase0-gusts', 'main': 'Main-gusts'}
 
 
@@ -139,10 +140,10 @@ def spacing_of(plan):
     return gust['spacing']
 
 
-def drone_plans(settings):
-    """Where both drones go. They keep going around until the session ends."""
-    return make_plans(settings, {'scout': scout_spot(settings),
-                                 'follower': follower_spot(settings)})
+def drone_plans(settings, roles=BOTH):
+    """Where the drones go. They keep going around until the session ends."""
+    spots = {'scout': scout_spot(settings), 'follower': follower_spot(settings)}
+    return make_plans(settings, {role: spots[role] for role in roles})
 
 
 def check_same_purpose(settings, plan):
@@ -156,8 +157,9 @@ def check_same_purpose(settings, plan):
                                                          settings.get('run.purpose')))
 
 
-def check_all(settings, plan, simulated):
-    """Every reason not to start, before a single port or radio is opened."""
+def check_all(settings, plan, simulated, plans=None):
+    """Every reason not to start, before a single port or radio is opened. plans: where the
+    drones go, if it isn't both drones on their paths."""
     class OnlyChecking:
         used_for = 'pretend' if simulated else 'flight'
         has_drones = True
@@ -176,7 +178,7 @@ def check_all(settings, plan, simulated):
     if settings.get('gust_schedule.wait_min_s') < settings.get('learning.settle_after_reset_s'):
         raise SettingWrong('The random wait is too short for the controller to settle after '
                            'its reset.')
-    problems = room_problems(settings, drone_plans(settings))
+    problems = room_problems(settings, plans or drone_plans(settings))
     if problems:
         raise SettingWrong("This path doesn't fit. " + '. '.join(problems))
 
@@ -192,14 +194,15 @@ def pid_problems(settings, links):
     return found
 
 
-def session(settings, rig, time, links, plan, log, gusts, keys, start, fitted, simulated):
+def session(settings, rig, time, links, plan, log, gusts, keys, start, fitted, simulated,
+            plans=None):
     """One flight. start(flight) must call flight.step() steadily until the flight is over.
 
     Returns (why it ended, boards that did not confirm the stop, runner, flight).
     Whatever goes wrong: the rig stops first, then the drones land, then the log is saved.
     In the air, the first ENTER or Ctrl+C does the same, and the second cuts the motors.
     """
-    flight = Flight(settings, links, drone_plans(settings), lambda: time.now_us, say,
+    flight = Flight(settings, links, plans or drone_plans(settings), lambda: time.now_us, say,
                     lambda: keys() if flight.flying else [], log)
     drones = GustDrones(flight, fitted, 'pretend' if simulated else 'flight',
                         settings.get('run.purpose') == 'calibration')
@@ -212,7 +215,7 @@ def session(settings, rig, time, links, plan, log, gusts, keys, start, fitted, s
             if ask_to_fly(flight, lambda seconds: time.run_for(seconds * 1e6), keys):
                 flight.take_off()
                 start(flight)
-                say('Flying. The fans start once both drones are on the path.')
+                say('Flying. The fans start once every drone is on its path.')
                 while not flight.all_on_path():
                     if flight.stopped_early or flight.over:
                         raise StopNow('the drones had to land')
@@ -276,14 +279,16 @@ class PretendWindSense:
             scout.app.send_own(warning)
 
 
-def pretend_links(settings, pretend):
-    """Two pretend drones in front of a pretend fan wall."""
+def pretend_links(settings, pretend, roles=BOTH):
+    """Pretend drones in front of a pretend fan wall."""
     from control.pid import DRONE_NAMES
     from flight.pretend import PretendDrone, WorldTime
     from warning.pretend_app import connect_apps
     time = WorldTime(pretend.world)
     plans, links = drone_plans(settings), {}
-    for app, role in zip(connect_apps(time), ('scout', 'follower')):
+    for app, role in zip(connect_apps(time), BOTH):
+        if role not in roles:
+            continue
         drone = links[role] = PretendDrone(
             time, 'Pretend ' + role, plans[role].floor_spot, app=app,
             clock_start_us=settings.get('sim.%s_clock_start_us' % role),
@@ -292,7 +297,8 @@ def pretend_links(settings, pretend):
         drone.settings_on_board = {'stabilizer.controller': 1} | {
             name: settings.get('pid.' + ours) for ours, names in DRONE_NAMES.items()
             for name in names}
-    PretendWindSense(settings, time, links['scout'])
+    if 'scout' in roles:
+        PretendWindSense(settings, time, links['scout'])
     return links
 
 
@@ -348,6 +354,18 @@ def real_flight(settings, plan, out, gusts):
                    for g in plan.gusts)
     fitted = load_fitted(settings.get('learning.fitted_file')) if learning else None
 
+    def job(rig, time, links, keys, start, log):
+        return session(settings, rig, time, links, plan, log, gusts, keys, start, fitted, False)
+    return with_real_hardware(settings, BOTH, out, LABELS[settings.get('run.purpose')], job,
+                              report)
+
+
+def with_real_hardware(settings, roles, out, label, job, report):
+    """Connect to the drones, then the boards, then run job. Call every check first.
+
+    job(rig, time, links, keys, start, log) returns what report(...) wants. Whatever happens,
+    the boards get a stop and the radio stays open until the flight is over.
+    """
     from flight.radio_drone import RadioDrone, address_for, start_radio
     from rig.boards import Rig
     from rig.real_ports import RealTime, connect
@@ -360,7 +378,7 @@ def real_flight(settings, plan, out, gusts):
         # The drones first: connecting to one can take longer than the 1 second a board waits
         # for its next message.
         start_radio()
-        for role in ('scout', 'follower'):
+        for role in roles:
             name = settings.get('run.%s_drone' % role)
             links[role] = link = RadioDrone(name, address_for(settings, name),
                                             lambda: time.now_us)
@@ -375,10 +393,9 @@ def real_flight(settings, plan, out, gusts):
                    'the fans or flaps, and one person at the fan power switch the whole time. '
                    'Turn the FAN POWER ON, then type on:', 'on'):
             raise StopNow('nobody typed on')
-        with RunLog(out, next_run_name(out, LABELS[settings.get('run.purpose')]), settings) as log:
-            ended = session(settings, rig, time, links, plan, log, gusts, keys,
-                            lambda flight: threads.append(run_in_background(flight)),
-                            fitted, False)
+        with RunLog(out, next_run_name(out, label), settings) as log:
+            ended = job(rig, time, links, keys,
+                        lambda flight: threads.append(run_in_background(flight)), log)
         report(*ended)
         say('Saved in %s' % log.folder)
         say('The motors are locked. Turn each drone off and on before the next flight.')

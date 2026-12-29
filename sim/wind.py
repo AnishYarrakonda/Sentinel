@@ -60,7 +60,7 @@ class FanWall:
         for row in range(1, self.rows + 1):          # row 1 is the top
             row_z = get('fans.center_height_m') + ((self.rows + 1) / 2 - row) * size
             speeds = [self.percent[row, c] for c in range(1, self.columns + 1)]
-            share = sum(speeds) / len(speeds) / get('run.fan_percent')
+            share = sum(speeds) / len(speeds) / get('sim.full_wind_at_percent')
             total += share * math.exp(-((z - row_z) / blur) ** 2)
         return total * size / (blur * math.sqrt(math.pi))
 

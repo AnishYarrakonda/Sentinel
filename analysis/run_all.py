@@ -88,8 +88,9 @@ def decide(runs, settings):
         if kind is None and not run.simulated and purpose != 'main':
             run.problem('run.purpose is %s, so none of its gusts count' % purpose)
             continue
+        rules = settings if kind is None else without_unknown_rules(run, settings)
         for gust in run.gusts:
-            decision = judge(blind(run, gust, settings, 'scout' in drones), settings)
+            decision = judge(blind(run, gust, rules, 'scout' in drones), rules)
             state, reasons = decision.state, list(decision.reasons)
             marked = gust['discard_reason']
             if gust['valid'] == '0' and marked not in reasons:
@@ -115,6 +116,20 @@ def decide(runs, settings):
                 'learning_off': int(bool(gust.get('learning_off_reason'))),
                 '_run': run, '_gust': gust})
     return rows
+
+
+def without_unknown_rules(run, settings):
+    """Phase 0 measures these limits itself, so its own gusts can't wait for them.
+
+    Main tests never come here: without a limit they stop.
+    """
+    anything = {'battery.min_usable_v': 0.0, 'battery.max_usable_v': 99.0,
+                'limits.max_pre_gust_wind_m_s': np.inf}
+    unknown = {name: value for name, value in anything.items() if settings.is_unknown(name)}
+    for name in unknown:
+        run.problem('%s is not known yet, so that rule was not checked. Check again once it is '
+                    'filled in' % name)
+    return settings.changed(unknown)
 
 
 def count_table(rows, settings):
@@ -208,6 +223,9 @@ def do_phase0(runs, rows, settings, out, stamp):
     repeats = [measured(r, settings) for r in rows if r['phase0'] == 'spread'
                and r['state'] == 'valid']
     spread = phase0.gust_spread(repeats, settings)
+    lean = phase0.leans(groups['lean'], settings)
+    tried = [r for r in rows if r['phase0'] == 'spread']
+    gaps = sum('radio_packet_lost' in r['reasons'] for r in tried)
     calm = []
     for run in groups['travel'] + groups['spread']:
         for gust in run.gusts:
@@ -220,10 +238,11 @@ def do_phase0(runs, rows, settings, out, stamp):
                                           settings)
     for name, table in (('wind_map', maps), ('travel_time', travel), ('drift', drift),
                         ('battery', battery), ('battery_range', [window] if window else []),
-                        ('gust_spread', spread), ('suggested_settings', suggested)):
+                        ('gust_spread', spread), ('lean', lean), ('suggested_settings', suggested)):
         save_table(out, 'phase0_' + name, table)
     charts.maps(maps)
-    charts.travel(travel, settings.get('positions.follower_height_m'))
+    charts.travel(travel, settings.get('positions.follower_height_m'),
+                  settings.get('positions.follower_y_m'))
     charts.drift(drift)
     charts.battery(battery, window)
     best = phase0.test_wind(drift)
@@ -235,6 +254,14 @@ def do_phase0(runs, rows, settings, out, stamp):
         lines.append('- Battery: usable from %.2f to %.2f V%s' % (
             window['min_usable_v'], window['max_usable_v'],
             ' (%s)' % window['note'] if window['note'] else ''))
+    for r in lean:
+        lines.append('- Lean check, %s at %g%%: asked for up to %.1f degrees%s' % (
+            r['gust_type'], r['fan_percent'], r['most_lean_deg'],
+            '. Use a lower fan speed' if r['use_a_lower_fan_speed'] else ''))
+    if tried:
+        lines.append('- %d of %d repeat gusts had a gap of more than %g ms in the readings. In a '
+                     'main test the learning controller would switch off' % (
+                         gaps, len(tried), settings.get('analysis.max_reading_gap_ms')))
     for s in spread:
         lines.append('- Error varies by %.0f%% from gust to gust. With %d gusts per condition, the '
                      'smallest benefit we would reliably see is about %.0f%% for one gust type and '

@@ -68,6 +68,7 @@ reference_strength_m_s = "unknown: Phase 0 step 7, average peak wind at the foll
 [gust_schedule]
 wait_min_s = 8.0               # plan
 wait_max_s = 14.0              # plan
+flaps_open_at_lap_share = 0.0  # chosen 28 Dec (TD56): the flaps open at one spot of the path. Which spot is proposed: 0 is the downwind end, 0.5 is half a lap later
 # A block holds every condition of its kind once, shuffled. 80 blocks give each condition 80 gusts.
 # Addendum 1 asks for balanced random blocks but sets no size. The plan's blocks of 10 were for
 # swapping two followers. rig/plan.py counts the conditions and stops if a size here is wrong.
@@ -260,6 +261,21 @@ record_s = 30
 air_settle_s = 5               # chosen 28 Dec (TD75): wait this long after the fans are steady. Check it at the first real point
 low_medium_high_percent = [40, 60, 80]   # chosen 28 Dec (TD76). STARTING GUESSES to try in step 2, not measured
 
+[gust_map]                     # rig/gust_map.py: gusts with the wind sensor and no drones. Steps from the draft Phase 0 page, step 7
+grid_from_flaps_m = 2.25       # chosen 28 Dec (TD81): the plan's 5 by 3 gust grid stands at the follower's distance
+grid_y_m = [-0.40, -0.20, 0.0, 0.20, 0.40]
+grid_heights_m = [0.90, 1.05, 1.20]
+grid_gusts = 10                # plan
+travel_from_flaps_m = [0.75, 1.25, 1.50, 1.75, 2.25, 2.75]   # proposed. At the follower's height, plus the scout spot
+travel_gusts = 20              # plan
+
+[phase0_flight]                # flight/phase0.py: one drone in front of the fans. From the draft Phase 0 page
+laps = 5                       # proposed. Counted only once the wind is steady
+spread_gusts = 40              # proposed
+lean_gusts = 5                 # proposed: gusts of each type in the lean check
+lean_ok_deg = 15               # chosen 28 Dec (TD19), a starting suggestion: use a lower fan speed above this
+battery_max_flight_s = 600     # proposed: the battery test ends at battery.land_below_v, not at flight.max_flight_s
+
 [estimator]                    # see estimator/README.md
 history_ms = 100               # plan
 rate_hz = 100                  # plan
@@ -437,7 +453,8 @@ has_wheels = true
 # ---------- Simulator only. MADE-UP NUMBERS for testing code. ----------
 # None of these were measured. Never quote them or use them for a real run.
 [sim]
-wind_at_flaps_m_s = 2.5        # at fan_percent below
+wind_at_flaps_m_s = 2.5        # with every fan at the speed on the next line
+full_wind_at_percent = 60      # the pretend wind grows in step with the fan speed
 front_speed_m_s = 2.5          # how fast the gust travels downwind
 fade_per_m = 0.10              # share of the wind lost per meter
 rise_ms = 60                   # how gradually the wind builds and drops

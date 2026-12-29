@@ -5,6 +5,7 @@ orange is the reference. Pretend data gets SIMULATED DATA across every chart.
 """
 
 import os
+from collections import Counter
 
 import matplotlib
 matplotlib.use('Agg')          # draw to files, no window
@@ -191,8 +192,12 @@ class Charts:
         groups = {}
         for r in rows:
             groups.setdefault((r['fan_pattern'], r['fan_percent'], r['z_m']), []).append(r)
-        groups = {k: v for k, v in groups.items() if len({r['from_flaps_m'] for r in v}) > 1
-                  and len({r['y_m'] for r in v}) > 1}
+        for key, mine in list(groups.items()):
+            # Single spots, such as the wind check, aren't part of a map. They would leave holes.
+            sides = Counter(r['from_flaps_m'] for r in mine)
+            groups[key] = mine = [r for r in mine if sides[r['from_flaps_m']] > 1]
+            if len({r['from_flaps_m'] for r in mine}) < 2:
+                del groups[key]
         if not groups:
             return
         across = min(2, len(groups))
@@ -215,8 +220,9 @@ class Charts:
         figure.colorbar(picture, ax=panels, label='wind (m/s)', shrink=0.8)
         self.save(figure, 'phase0_wind_maps')
 
-    def travel(self, rows, height):
-        rows = [r for r in rows if abs(r['z_m'] - height) < 0.02]
+    def travel(self, rows, height, side=0.0):
+        rows = [r for r in rows if abs(r['z_m'] - height) < 0.02 and r['gusts']
+                and abs(r['y_m'] - side) < 0.02]
         if len(rows) < 2:
             return
         figure, ax = plt.subplots(figsize=(7, 3.8))

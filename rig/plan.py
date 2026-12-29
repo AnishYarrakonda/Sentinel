@@ -141,6 +141,33 @@ class GustPlan:
         self.note(planned_number, '', '', reason)
 
 
+class OneKind:
+    """The same gusts again and again, for Phase 0. count is for each gust type.
+
+    There is no plan file: if a session stops halfway, the program says how to go on.
+    """
+
+    def __init__(self, gust_types, count, seed, used_for, test='T1'):
+        self.used_for, self.seed = used_for, seed
+        self.gusts = [{'planned_number': n, 'block_number': (n - 1) // len(gust_types) + 1,
+                       'test': test, 'gust_type': gust_types[(n - 1) % len(gust_types)],
+                       'added_delay_ms': 0, 'spacing': 'main'}
+                      for n in range(1, count * len(gust_types) + 1)]
+        self.done, self.failed_tries = 0, 0
+
+    def next(self):
+        return self.gusts[self.done] if self.done < len(self.gusts) else None
+
+    def attempt(self, gust):
+        return self.failed_tries + 1
+
+    def note(self, planned_number, run_name, gust_number, reason):
+        if reason is None:
+            self.done, self.failed_tries = self.done + 1, 0
+        else:
+            self.failed_tries += 1
+
+
 def main(words=None):
     parser = argparse.ArgumentParser(description='Make or look at a gust plan. Nothing moves.')
     commands = parser.add_subparsers(dest='command', required=True)
