@@ -396,6 +396,10 @@ def second_looks(valid, tilted, stopped, settings):
              ('resample whole flights', valid, {'resample': 'flight'}),
              ('put tilt-limit gusts back in', valid + tilted, {}),
              ('put tilt-limit and landed gusts back in', valid + tilted + stopped, {})]
+    learned = [g for g in valid if not g.get('learning_off')]
+    if len(learned) < len(valid) and ({g['condition'] for g in learned}
+                                      == {g['condition'] for g in valid}):
+        looks.append(('leave out gusts where the learning part switched off', learned, {}))
     batteries = sorted({g['follower_battery_id'] for g in valid})
     if len(batteries) > 1:
         looks += [('leave out battery ' + b,
