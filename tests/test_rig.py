@@ -763,7 +763,9 @@ class WindMapTest(FolderTest):
             points(settings, 'everywhere')
 
     def test_a_whole_run(self):
-        self.assertEqual(self.do(), ('finished', [], None))
+        # Without the pretend roughness, a weak reading can only mean a build-up.
+        smooth = {'sim__swirl_middle_share': 0.0, 'sim__swirl_edge_share': 0.0}
+        self.assertEqual(self.do(**smooth), ('finished', [], None))
         self.assertEqual({row['gust_number'] for row in self.wind}, {''})
         for x, y, z in (('0.0', '0.0', '0.9'), ('1.5', '0.2', '1.2')):
             speeds = [float(r['wind_m_s']) for r in self.wind
