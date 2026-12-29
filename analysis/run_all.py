@@ -345,8 +345,8 @@ def results(rows, counts, settings, out, stamp):
     lines += ['- ' + in_words(e) for e in first.main() if e.name.endswith(('percent', 'pid',
                                                                           'learning'))]
     lines += ['', 'Gusts thrown out for the tilt limit, in each main test. If the numbers differ a '
-              'lot, the comparison may not be fair. second_looks.csv has the answers with these '
-              'gusts put back in.', '']
+              'lot, the comparison may not be fair. second_looks.csv has the answers with the '
+              'gusts that had no other problem put back in.', '']
     lines += ['- %s (%s, %s): %d of %d tried%s' % (
         test, controller, 'no warning' if warning == 'none' else warning + ' warning', thrown, tried,
         ', %.1f%%' % (100 * thrown / tried) if tried else '')
