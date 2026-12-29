@@ -411,7 +411,7 @@ cooler_corner_from_flaps_m = 4.206    # measured, minus the estimate above
 desk_side_wall_y_m = -1.78     # estimate, could be 0.15 off
 cooler_side_wall_y_m = 2.335   # estimate, could be 0.15 off
 far_wall_from_flaps_m = "unknown: the team guesses the room is about 25 ft long. Measure from the closed flaps to the far wall with a tape"
-furniture = "unknown: measure the desk, cabinet and bed with a tape"
+furniture = "unknown: measure the desk, cabinet and bed with a tape. The simulator uses the guesses in [sim.furniture]"
 
 [base_stations]                # planned spots, not mounted yet
 station_1_channel = 1          # corner by the cooler
@@ -489,6 +489,7 @@ acc_noise_g = 0.01
 "warning.detect_above_m_s" = 0.8
 "warning.watch_before_sending_ms" = 60
 "flight_area.from_flaps_end_m" = 3.5
+"room.far_wall_from_flaps_m" = 6.69    # GUESS: the 25 ft room length guess, minus 0.934 m to the flaps
 "flight_area.desk_side_y_m" = -1.2
 "flight_area.cooler_side_y_m" = 1.8
 "reference.travel_time_main_ms" = 900
@@ -507,6 +508,19 @@ acc_noise_g = 0.01
 "analysis.approved_by" = "nobody, this is pretend data"
 "analysis.delay_sweep_gust" = "G-fast"
 "analysis.predicted_crossing_ms" = 450
+
+# GUESSES for sim/room.py. Nobody measured these, except where it says so. They come from the
+# dashed outlines in the team's 3D model, drawn from photos. When something gets measured, put
+# the real number here and change GUESS to measured.
+# from_flaps_m and y_m say where it starts and ends. height_m is how tall it is.
+[sim.furniture]
+cabinet = { from_flaps_m = [1.535, 2.435], y_m = [-1.78, -1.38], height_m = 2.00 }   # GUESS, except where it starts: measured to the blank wall, minus the flap estimate
+desk = { from_flaps_m = [2.55, 4.05], y_m = [-1.78, -1.08], height_m = 0.75 }        # GUESS
+cooler = { from_flaps_m = [3.876, 4.176], y_m = [1.97, 2.32], height_m = 0.75 }      # GUESS
+bed = { from_flaps_m = [4.27, 6.17], y_m = [0.25, 1.95], height_m = 0.60 }           # GUESS. The model's two pictures disagree. This is the spot nearer to the drones
+
+[sim.room_shape]
+wider_past_cooler_m = 1.30     # GUESS: the room gets this much wider past the corner by the cooler
 
 
 # ---------- Pretend results. MADE-UP NUMBERS for testing the analysis. ----------
