@@ -28,7 +28,7 @@ Waiting isn't real: 20 pretend seconds take less than one.
 |---|---|
 | `world.py` | The clock, the cables and the radio, with delays and lost messages |
 | `wind.py` | The fans, the flaps and the gust |
-| `pretend_boards.py` | The Arduino (same replies as rig program 1.1) and the Picos (proposed messages) |
+| `pretend_boards.py` | The Arduino (same replies as rig program 1.2) and the Picos |
 | `pretend_drones.py` | The scout and the follower |
 | `pretend_paths.py` | Line, circle, ellipse and helix |
 | `run_gust.py` | The computer, and the command you type |
@@ -40,7 +40,8 @@ Waiting isn't real: 20 pretend seconds take less than one.
 - `sim.run_gust` uses stand-ins, so there **T4 to T6 fly the same as T1 to T3.** To fly the real controller code, use `python -m control.pretend_gust`.
 - The scout's wind estimate is the true pretend wind plus noise.
 - There are no safety rules here (0.30 m limit, lost radio). Those belong in the flight code.
-- Only the fan pattern `all_on` works so far. The lopsided gust turns the bottom two rows off.
+- Only the fan pattern `all_on` works here. The lopsided gust turns the bottom two rows off.
+- Every hub shows the average speed of the whole wall. `rig/pretend.py` has a closer copy, and it can run whole sessions.
 
 ## Trying your own code
 
@@ -50,9 +51,11 @@ run_gust(sim_settings({'run.test': 'T5'}), 'sim_runs', controller=mine, estimato
 
 `controller(drone, spot, spot_speed)` returns the wanted acceleration (x, y, z) in m/s². `estimator(drone)` returns a wind speed in m/s. The two stand-ins at the top of `pretend_drones.py` are examples.
 
-## Problems this already showed in the rig program (version 1.1)
+## Problems this showed in rig program 1.1
 
-1. **During a gust it doesn't report the flap switch until the flaps close again.** For the 800 ms gust, the reference warning would leave about 0.7 s after the flaps open, much too late to be fair. `sim.switch_sent_during_gust=true` shows the fix: send `EVT,SWITCH` during gusts too.
-2. **No command just asks for the time.** The sim uses `c` (close the flaps), because its answer has the time in it. A separate command would be cleaner.
-3. **"Settled" only works if the Arduino's own fan speed is above 0.** Once the Picos run the fans, the computer still has to send `f`.
+Version 1.2 fixes 1 and 2. `rig/` handles 3 by judging the hub speeds itself.
+
+1. **During a gust it doesn't report the flap switch until the flaps close again.** For the 800 ms gust, the reference warning would leave about 0.7 s after the flaps open, much too late to be fair. `sim.switch_sent_during_gust=false` brings the old behavior back.
+2. **No command just asks for the time.** Now `t` does.
+3. **"Settled" only works if the Arduino's own fan speed is above 0.** And it never works if a hub's own fan is off.
 4. **Its microsecond counter goes back to zero every 71.6 minutes.** `clocks.py` handles that, and the pretend Arduino does it in every run.
