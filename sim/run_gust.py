@@ -175,10 +175,11 @@ class Session:
         """The pretend wind sensor stands beside the scout spot."""
         get = self.settings.get
         x, y, z = scout_spot(self.settings)
-        wind = self.wall.wind_at(flap_distance_from_x(self.settings, x), z)
+        beside = y + get('wind.sensor_beside_scout_m')
+        wind = self.wall.wind_at(flap_distance_from_x(self.settings, x), z, beside)
         noisy = max(0.0, wind + self.world.random.gauss(0, get('sim.wind_sensor_noise_m_s')))
         reading = {'gust_number': 1, 'sensor_time_us': self.arduino.clock.now_us(),
-                   'x_m': x, 'y_m': y + get('wind.sensor_beside_scout_m'), 'z_m': z,
+                   'x_m': x, 'y_m': beside, 'z_m': z,
                    'wind_m_s': noisy}
         self.wind_rows.append(reading | {'arrival_time_shared_us': self.world.now_us})
 

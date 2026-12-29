@@ -145,6 +145,43 @@ class PathTests(unittest.TestCase):
         self.assertLess(air.flight.seconds(), 35)
 
 
+class MotionTests(unittest.TestCase):
+    """The extra motion that motion=settings turns on."""
+
+    def drone(self, mode, aim, height=1.0, **changes):
+        settings = sim_settings({k.replace('__', '.'): v for k, v in changes.items()})
+        self.time = PretendTime()
+        drone = PretendDrone(self.time, 'one', (0.0, 0.0, height), motion=settings)
+        drone.landing = None
+        drone.fly(mode, aim, 2)
+        return drone
+
+    def test_leaning_takes_a_moment(self):
+        drone = self.drone('position', (1.0, 0.0, 1.0), sim__lean_lag_ms=100)
+        self.time.sleep(0.02)
+        self.assertEqual(drone.wanted_tilt[0], 20)
+        self.assertLess(drone.tilt[0], 10)
+        self.assertGreater(drone.tilt[0], 1)
+
+    def test_it_slides_when_it_only_stays_level(self):
+        for degrees, least, most in ((0.0, 0.0, 0.001), (2.0, 0.02, 0.10)):
+            drone = self.drone('level', 1.0, sim__level_error_deg=degrees)
+            self.time.sleep(0.48)
+            slid = math.hypot(*drone.position[:2])
+            self.assertTrue(least <= slid <= most, slid)
+
+    def test_it_falls_like_a_thrown_thing(self):
+        drone = self.drone('position', (0.0, 0.0, 1.0), sim__wind_push_per_s=0.0)
+        drone.speed = [0.3, 0.0, 0.0]
+        drone.flip()
+        began = self.time.now_us()
+        while drone.position[2] > 0:
+            self.time.sleep(0.01)
+        # From 1 m, a fall takes the square root of 2 / 9.81, so 0.45 s.
+        self.assertAlmostEqual((self.time.now_us() - began) / 1e6, 0.45, delta=0.03)
+        self.assertAlmostEqual(drone.position[0], 0.3 * 0.45, delta=0.02)
+
+
 class RoomTests(unittest.TestCase):
     def problems(self, **changes):
         settings = sim_settings({k.replace('__', '.'): v for k, v in changes.items()})

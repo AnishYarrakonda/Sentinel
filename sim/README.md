@@ -69,17 +69,19 @@ Each case runs in still air, and in a gust that never stops. The second is the w
 
 - The size of the push and how far a drone slides are made up. The list shows what can go wrong, not how likely it is.
 - A drone that touches something stops there. What happens after a crash isn't simulated.
-- A drone whose motors stop falls straight down.
+- A drone whose motors stop keeps its sideways speed while it falls. It doesn't tumble.
 
 ## What is too simple
 
 
-- Wind goes in a straight line at one speed. No swirls, no walls in its way, no air pushed around by the drones.
-- A drone is a dot that leans instantly. The sim doesn't give turn rates or acceleration, so those log columns are empty.
+- Wind goes downwind at one speed, spreads, and gets rough at the edges. The furniture and walls don't block it, no air comes back from the far wall, and the drones don't push any air around. The follower doesn't feel the scout's own air.
+- The shape of the wind copies measurements of another fan array (see `wind.py`). Our fans, flaps and wall are different, so the numbers are still guesses until Phase 0.
+- A drone is a dot. It takes a moment to lean, but there are no motors, no spinning and no ground effect. How long it takes and how hard wind pushes it are made up.
+- The sim doesn't give turn rates or acceleration, so those log columns are empty.
 - `sim.run_gust` uses stand-ins, so there **T4 to T6 fly the same as T1 to T3.** To fly the real controller code, use `python -m control.pretend_gust`.
 - The scout's wind estimate is the true pretend wind plus noise.
 - There are no safety rules here (0.30 m limit, lost radio). Those belong in the flight code.
-- Only the fan pattern `all_on` works here. The lopsided gust turns the bottom two rows off.
+- Only the fan pattern `all_on` can be chosen in `sim.run_gust`. The lopsided gust turns the bottom two rows off.
 - Every hub shows the average speed of the whole wall. `rig/pretend.py` has a closer copy, and it can run whole sessions.
 
 ## Trying your own code

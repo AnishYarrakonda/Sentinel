@@ -48,9 +48,9 @@ class TroubleTests(unittest.TestCase):
     def test_the_gust_only_blows_in_front_of_the_fans(self):
         settings = sim_settings()
         wind = endless_gust(settings)
-        self.assertGreater(wind((1.5, 0.0, 1.0)), 1)
-        self.assertEqual(wind((1.5, 1.0, 1.0)), 0)
-        self.assertEqual(wind((-1.0, 0.0, 1.0)), 0)
+        self.assertGreater(wind((1.5, 0.0, 1.0))[0], 1)
+        self.assertAlmostEqual(wind((1.5, 1.6, 1.0))[0], 0, places=3)
+        self.assertEqual(wind((-1.0, 0.0, 1.0)), (0, 0, 0))
 
     def test_report_picture_and_lamp(self):
         ends = [self.fly('loses its radio', air=air) for air in AIRS]

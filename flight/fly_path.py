@@ -92,7 +92,7 @@ def label_for(args):
 def pretend_links(settings, plans):
     from flight.pretend import PretendDrone, PretendTime
     world = PretendTime()
-    links = {role: PretendDrone(world, 'Pretend ' + role, plan.floor_spot)
+    links = {role: PretendDrone(world, 'Pretend ' + role, plan.floor_spot, motion=settings)
              for role, plan in plans.items()}
     return links, world.now_us, world.sleep
 
