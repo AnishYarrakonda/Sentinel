@@ -5,7 +5,8 @@ One run is one folder, named like 2027-01-02_T5_run01, with:
   gusts.csv           one row per gust: what it was, when, and if it counts
   events.csv          one row per event, with the sender's time AND the arrival time
   samples.csv         one row per drone reading, 100 a second
-  wind.csv            wind sensor readings
+  wind.csv            wind speed. An empty wind_m_s means the sensor gave no usable reading, not calm
+  wind_raw.csv        the sensor's own numbers, to work the speed out again after a new calibration
   clocks.csv          every clock check
   settings_used.json  the exact settings of this run
 
@@ -54,11 +55,14 @@ SAMPLE_COLUMNS = [
 WIND_COLUMNS = ['gust_number', 'sensor_time_us', 'sensor_time_shared_us',
                 'arrival_time_shared_us', 'x_m', 'y_m', 'z_m', 'wind_m_s']
 
+WIND_RAW_COLUMNS = ['gust_number', 'sensor_time_us', 'out_count', 'temperature_count', 'problem']
+
 CLOCK_COLUMNS = ['device', 'device_us', 'shared_us', 'offset_us', 'uncertainty_us',
                  'round_trips']
 
 FILES = {'gusts': GUST_COLUMNS, 'events': EVENT_COLUMNS, 'samples': SAMPLE_COLUMNS,
-         'wind': WIND_COLUMNS, 'clocks': CLOCK_COLUMNS}
+         'wind': WIND_COLUMNS, 'wind_raw': WIND_RAW_COLUMNS,
+         'clocks': CLOCK_COLUMNS}
 
 # The only allowed reasons, so nobody makes one up after seeing a result.
 DISCARD_REASONS = [

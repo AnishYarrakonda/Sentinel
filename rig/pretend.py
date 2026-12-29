@@ -5,9 +5,11 @@ shows the speed of its own one fan, and cables that can be pulled out.
 Its numbers are made up and are never a result.
 """
 
+from shared.coordinates import flap_distance_from_x
 from shared.warning import unpack
 from rig.boards import ARDUINO, Rig
 from rig.patterns import fans_by_pico
+from rig.wind_sensor import MPH_IN_M_S, NOT_CONNECTED, sensor_spot
 from sim.pretend_boards import PretendArduino, PretendPico
 from sim.run_gust import sim_settings   # noqa: F401  (other files get it from here)
 from sim.wind import FanWall
@@ -43,6 +45,26 @@ def place(fan):
 
 
 class RigArduino(PretendArduino):
+    """With a pretend Rev P. wind_sensor can be fine, unplugged, unpowered or stuck."""
+    wind_sensor = 'fine'
+
+    def _wind_counts(self):
+        get = self.world.settings.get
+        if self.wind_sensor == 'unplugged' or get('wind_sensor.kind') == 'none':
+            return NOT_CONNECTED, NOT_CONNECTED
+        if self.wind_sensor == 'unpowered':
+            return 0, 0
+        if self.wind_sensor == 'stuck':
+            return round(get('wind_sensor.zero_wind_v') / get('wind_sensor.board_5v_v') * 1023), 180
+        x, _, z = sensor_spot(self.world.settings)
+        wind = max(0.0, self.wall.wind_at(flap_distance_from_x(self.world.settings, x), z)
+                   + self.world.random.gauss(0, get('sim.wind_sensor_noise_m_s')))
+        # The maker's formula, turned around. 25 C
+        volts = (get('wind_sensor.zero_wind_v') + 3.038517 * 25 ** 0.115157 * 0.087288
+                 * (wind / MPH_IN_M_S) ** (1 / 3.009364))
+        per_volt = 1023 / get('wind_sensor.board_5v_v')
+        return round(volts * per_volt), round((0.400 + 25 * 0.0195) * per_volt)
+
     def _hub_rpms(self):
         return [self.wall.fan_rpm(*place(fan))
                 for fan in self.world.settings.get('fans.hub_speed_fans')]

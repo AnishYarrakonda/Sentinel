@@ -28,7 +28,7 @@ Waiting isn't real: 20 pretend seconds take less than one.
 |---|---|
 | `world.py` | The clock, the cables and the radio, with delays and lost messages |
 | `wind.py` | The fans, the flaps and the gust |
-| `pretend_boards.py` | The Arduino (same replies as rig program 1.2) and the Picos |
+| `pretend_boards.py` | The Arduino (same replies as rig program 1.3) and the Picos |
 | `pretend_drones.py` | The scout and the follower |
 | `pretend_paths.py` | Line, circle, ellipse and helix |
 | `run_gust.py` | The computer, and the command you type |
