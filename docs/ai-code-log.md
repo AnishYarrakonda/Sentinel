@@ -13,7 +13,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lowest takeoff battery raised from 3.8 V to 4.1 V, with the test and README to match | Prompt 2 below |
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py` | Changed by Claude after a review: stops after a motor cut, measures drift in a straight line, cuts the motors on a broken position reading, plus 4 new tests | Prompt 3 below |
 | 28 Dec 2026 | `firmware/rig_controller/rig_controller.ino`, both READMEs | Changed by Claude after the same review: a gust is refused if the flap switch is already pressed (version 1.1), with notes to match | Prompt 3 below |
-| 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lands gently instead of cutting the motors when something goes wrong, lands at 0.3 m of drift instead of cutting at 0.5 m, and one drone's lost radio no longer makes the other one drop. 13 more tests | Prompt 4 below |
+| 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lands gently instead of cutting the motors when something goes wrong, lands at 0.3 m of drift instead of cutting at 0.5 m, and one drone's lost radio no longer makes the other one drop. 13 more tests | Prompt 5 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -41,6 +41,6 @@ The team captain asked for a different job to be done "before that". Claude took
 
 > Can you go ahead and review [teammate]'s code, and then if it's good, merge it. Even if there's fixes required, probably just merge it and then fix them yourself.
 
-**Prompt 4 (28 Dec 2026), the part of the message about this program.** "flyboat.py" means `fly_both.py`.
+**Prompt 5 (28 Dec 2026), the part of the message about this program.** "flyboat.py" means `fly_both.py`.
 
 > And flyboat.py. Don't cut the motors. Like make it land. Like if it emergencies lands every single time, that's like harmful for the drone. Because what if it lands on something like it's not supposed to land on? So use your brain a bit for that.
