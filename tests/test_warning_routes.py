@@ -72,11 +72,10 @@ class Gust:
     def warn(self, number=1):
         """The scout's own app, or the computer after the flap switch, sends a warning."""
         now = self.world.now_us() / 1000
-        data = pack(warning(number, now))
         if self.gust['warning'] == 'reference':
-            self.side.send_reference(data)
-        else:
-            self.scout.app.send_own(data)
+            self.side.send_reference(pack(warning(number, now)))
+        else:                       # the scout only knows its own clock and its own count
+            self.scout.app.send_own(pack(warning(77, self.scout.clock_us() / 1000)))
 
     def whole_gust(self, warn=True, during=None):
         self.take_off()
@@ -126,6 +125,7 @@ class BothRoutesTests(RouteCase):
                         self.assertGreaterEqual(trip, delay)
                         self.assertLess(trip, delay + 60)
                         self.assertEqual(heard.gust_number, 1)
+                        self.assertAlmostEqual(heard.hit_time_ms, start / 1000, delta=5)
                         # Bracing is only allowed while the gust is still on its way.
                         self.assertEqual(arrival.brace, arrival.time_ms > when / 1000)
                         if delay < 500:
@@ -172,7 +172,9 @@ class BothRoutesTests(RouteCase):
             g.take_off()
             g.side.scout_warns(pack(warning(99, g.world.now_us() / 1000)))
             g.wait(1)
-            self.assertEqual([w.gust_number for _, w, _ in g.got], [1])
+            (when, heard, _), = g.got
+            self.assertEqual(heard.gust_number, 1)
+            self.assertLess(abs(when / 1000 - heard.hit_time_ms), 60)
 
     def test_both_kinds_arrive_equally_fresh(self):
         """The scout's own warning is held back by one hop when it would have an advantage."""
@@ -206,6 +208,15 @@ class BothRoutesTests(RouteCase):
         g = self.gust('computer', 'scout')
         g.whole_gust(warn=False)
         self.assertIsNone(g.side.log_fields()['discard_reason'])
+
+    def test_a_garbled_warning_is_ignored(self):
+        g = self.gust('computer', 'scout')
+        g.take_off()
+        for data in (bytes(24), b'\xff' * 24, pack(warning(1, 5))):    # 5 ms: before the run
+            g.scout.app.send_own(data)
+            g.wait(0.3)
+        self.assertEqual(g.got, [])
+        self.assertTrue(g.side.still_ready())
 
     def test_second_gust_starts_clean(self):
         g = self.gust('computer', 'scout', 200)

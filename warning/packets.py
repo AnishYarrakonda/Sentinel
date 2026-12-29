@@ -3,6 +3,10 @@
 The first byte says what it is. The rest is a 24-byte warning from shared/warning.py,
 with the drone's own clock in front when the drone is the one talking. The app in
 warning/drone_app/ uses the same letters, and a test checks that both agree.
+
+The scout only knows its own clock. So on the radio, the times inside a scout warning
+are the scout's own milliseconds. flight/gust_side.py turns them into shared time
+before the follower's controller sees them.
 """
 
 import struct

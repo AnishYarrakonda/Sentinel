@@ -24,4 +24,4 @@ Then run the route test (see `../README.md`). It says so if a drone doesn't have
 
 ## For the wind estimate
 
-If the wind estimate runs on the scout, call `warningSendOwn(warning)` from `src/warning_app.h` once when it feels a gust. The warning is 24 bytes, packed as in `shared/warning.py`.
+If the wind estimate runs on the scout, call `warningSendOwn(warning)` from `src/warning_app.h` once when it feels a gust. The warning is 24 bytes, packed as in `shared/warning.py`, with the drone's own time in milliseconds. The computer turns that into shared time.

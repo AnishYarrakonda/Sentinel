@@ -101,7 +101,10 @@ class GustSide:
         self.wanted.append(('reference', data))
 
     def scout_warns(self, data):
-        """For a wind estimate that runs on the computer. The scout then sends it."""
+        """For a wind estimate that runs on the computer. The scout then sends it.
+
+        Its times are shared time, like in every message.
+        """
         if self.gust and self.gust['warning'] == 'scout':
             self.wanted.append(('scout', data))
 
@@ -149,7 +152,9 @@ class GustSide:
                 self.routes.set_up(*values)
             elif what == 'scout':
                 self.first.setdefault('asked', self.flight.now_us())
-                self.routes.scout_warns(self._numbered(values[0]))
+                warning = dataclasses.replace(unpack(values[0]),
+                                              gust_number=self.gust['gust_number'])
+                self.routes.scout_warns(self._new_times(warning, self._scout_clock().device_us))
             else:
                 now = self.flight.now_us()
                 self._note('sent', 'computer', None, now, values[0])
@@ -157,8 +162,13 @@ class GustSide:
         for data in self.queue.take_ready(self.flight.now_us() / 1000):
             self._release(data)
 
-    def _numbered(self, data):
-        return pack(dataclasses.replace(unpack(data), gust_number=self.gust['gust_number']))
+    def _scout_clock(self):
+        return self.flight.drones['scout'].clock
+
+    def _new_times(self, warning, change):
+        return pack(dataclasses.replace(
+            warning, hit_time_ms=change(warning.hit_time_ms * 1000) / 1000,
+            sent_time_ms=change(warning.sent_time_ms * 1000) / 1000))
 
     def _routed(self, name, role, clock_ms, data):
         """A step of a warning's trip, told to us by an app on a drone."""
@@ -167,6 +177,15 @@ class GustSide:
         d = self.flight.drones[role]
         when = d.clock.live_us(clock_ms * 1000)
         when = self.flight.now_us() if when is None else when
+        if self.gust['warning'] == 'scout':
+            # The scout only knows its own clock and its own count of gusts. From here
+            # on, a scout warning looks exactly like a reference warning.
+            try:
+                warning = dataclasses.replace(unpack(data), gust_number=self.gust['gust_number'])
+                data = self._new_times(warning, self._scout_clock().live_us)
+            except ValueError as why:       # a garbled message is no reason to land
+                self.flight.event('warning_broken', role, detail=str(why))
+                return
         if name == 'made':
             self._note('sent', d, clock_ms * 1000, when, data)
         elif name == 'arrived':

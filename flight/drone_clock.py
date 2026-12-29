@@ -59,6 +59,10 @@ class DroneClock:
         """Shared time right now. Uses the newest check only."""
         return device_us - self.checks[-1].offset_us if self.checks else None
 
+    def device_us(self, shared_us):
+        """The other way around: what the drone's own clock says at that moment."""
+        return shared_us + self.checks[-1].offset_us
+
     def logged_us(self, device_us):
         """Shared time for the log, using the checks before and after. Best done after a flight."""
         return self.match.to_shared_us(device_us) if self.checks else None
