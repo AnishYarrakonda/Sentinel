@@ -849,9 +849,12 @@ class WindMapTest(FolderTest):
             board = pretend.boards[ARDUINO]
             real = board._wind_counts
 
+            told = {}
+
             def counts():
-                calm = pretend.world.now_us % 8e6 > 1e6 and self.said
-                return (300, 180) if calm else real()
+                """Calm from 1 s after each "Recording" on the screen."""
+                started = told.setdefault(len(self.said), pretend.world.now_us)
+                return (300, 180) if self.said and pretend.world.now_us > started + 1e6 else real()
             board._wind_counts = counts
         self.assertEqual(self.do(prepare=prepare)[0], 'finished')
         self.assertNotIn('', {row['wind_m_s'] for row in self.wind})
