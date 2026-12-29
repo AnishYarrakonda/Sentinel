@@ -21,6 +21,27 @@ uv run --with cflib python -m flight.fly_path --path circle --drones both # prac
 uv run --with cflib python -m flight.fly_path --phase0 path --path circle --follower-battery B1
 ```
 
+A `--phase0` flight goes around two extra times. The first and last lap don't count, because the drone speeds up and slows down in them.
+
+## Phase 0 in front of the fans
+
+`phase0.py` flies the follower alone, on plain PID, with no warning. Leave out `--real` for a pretend run.
+
+```bash
+uv run --python 3.12 --with-requirements requirements.txt python -m flight.phase0 path --path circle --speed low
+uv run --with cflib --with pyserial python -m flight.phase0 path --path circle --speed low --battery B1 --real
+```
+
+| First word | Phase 0 page | What it does |
+|---|---|---|
+| `path` | Steps 4 and 6 | Takes off, starts the fans with the flaps open, waits for steady wind, then counts 5 full laps. `--pattern half_on` picks other fans |
+| `battery` | Step 3 | Hovers through G-med gusts until the battery is low |
+| `lean` | Before the 40 gusts | The three main gusts, to see how far the drone leans |
+| `spread` | The 40 gusts | G-med gusts on the path. One battery isn't enough, so it says how many are left |
+| `order` | Step 4 | Prints the 12 runs of one speed in shuffled order, with the random seed |
+
+The real mode has never run. It refuses while the fan wall is on its safety hold or before the Phase 0 page is approved. To rehearse every step in simulation: `python -m sim.calibration_day`.
+
 In the air: **ENTER or Ctrl+C once lands every drone gently. Either one a second time, however long after the first, cuts every motor, so the drones drop.** They count together, so one of each also cuts. Don't hold them down: the keys repeat, so it can count as two. `drones/fly_both.py` works the same way.
 
 The motors are locked after every flight. Turn each drone off and on before the next one.
@@ -70,6 +91,7 @@ If our own program keeps failing, it stops talking on purpose, so the drones lan
 | File | What it does |
 |---|---|
 | `fly_path.py` | The program a person runs for a path in still air |
+| `phase0.py` | The program a person runs for Phase 0 flights in wind: one drone |
 | `gust_session.py` | The program a person runs for gusts: fan wall, drones, warning and controller together |
 | `flight.py` | One flight, step by step |
 | `safety.py` | The rules in the table above |
@@ -93,7 +115,7 @@ One flight goes like this:
 
 1. It checks every setting, then connects to both drones, then asks for the fan power.
 2. A person types `go`. Both drones take off and start their path. Then the fans start.
-3. For each gust: steady fans, a random wait, the flaps open, 4 seconds of measuring, one row in the log.
+3. For each gust: steady fans, a random wait of 8 to 14 s that ends when the follower passes the same spot of its path, the flaps open, 4 seconds of measuring, one row in the log.
 4. After each gust the controller goes back to its starting numbers. The next test's controller takes over before the random wait, so nothing hints at when the flaps will open.
 5. It lands when the plan is done, less than 45 seconds of flying time is left, the batteries are low or the next gust needs the other spacing. The next flight goes on from there.
 

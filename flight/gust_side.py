@@ -1,6 +1,7 @@
 """The drones' side of a gust test. rig/ runs the fans and flaps and calls this.
 
     side.get_ready(gust)      before the random wait. Call again until it's True
+    side.next_spot()          when the follower passes the spot where every gust starts
     side.still_ready()        False as soon as anything lands: close the flaps, stop the fans
     side.send_reference(data) reference tests only
     side.gust_over(n, switch) after the 4 s window: cuts out the samples, applies the rules
@@ -91,6 +92,16 @@ class GustSide:
             return False
         self.batteries = {role: d.reading['battery_v'] for role, d in flight.drones.items()}
         return True
+
+    def next_spot(self):
+        """(seconds until the follower passes the chosen spot, seconds for one lap). None if it
+        hovers. Asked at the same moment before every gust, so it gives nothing away."""
+        plan = self.flight.drones['follower'].plan
+        if not plan.moves:
+            return None
+        lap = plan.path.lap_seconds
+        share = self.settings.get('gust_schedule.flaps_open_at_lap_share')
+        return (plan.seconds_to_lap_start(self.flight.seconds()) + share * lap) % lap, lap
 
     def still_ready(self):
         return self.flight.all_on_path()
