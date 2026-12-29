@@ -37,12 +37,12 @@ def conditions(settings, kind):
     if kind not in KINDS:
         raise SettingWrong('A plan is one of: ' + ', '.join(KINDS))
     if kind == 'spacing':
-        found = [(test, get('delay_sweep_gust'), 0, 'near') for test in ('T4', 'T5', 'T6')]
+        found = [(test, settings.get('analysis.delay_sweep_gust'), 0, 'near') for test in ('T4', 'T5', 'T6')]
     else:
         found = [(test, gust, 0, 'main') for test in settings.names('tests')
                  for gust in get('main_gusts')]
     if kind == 'main_with_delays':
-        gust = get('delay_sweep_gust')
+        gust = settings.get('analysis.delay_sweep_gust')
         found += [('T5', gust, delay, 'main') for delay in get('delay_sweep_scout_ms')]
         found += [('T6', gust, delay, 'main') for delay in get('delay_sweep_reference_ms')]
     if len(found) != get(KINDS[kind]) or len(set(found)) != len(found):

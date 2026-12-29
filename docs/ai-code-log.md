@@ -18,6 +18,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `shared/settings.py`, `shared/settings.toml`, `shared/clocks.py`, `shared/gust_log.py`, `sim/run_gust.py`, both test files for them, and the READMEs | Changed by Claude after a review: a run refuses to start if its warning settings or battery labels are unknown, a device that restarted is caught, each gust row is saved right away, a `flight_number` column, and blocks of 18 | Prompt 6 below |
 | 28 Dec 2026 | `rig/`, `firmware/fan_pico/`, `tests/test_rig.py`, `tests/arduino_on_pc/` | All written by Claude: the gust runner, the fan patterns, one stop for everything, the bench programs and checklist, the Pico program and its wiring table | Prompt 7 below |
 | 28 Dec 2026 | `firmware/rig_controller/` (version 1.2), `shared/settings.toml`, `shared/settings.py`, `shared/warning.py`, `sim/pretend_boards.py`, `sim/run_gust.py`, `tests/test_shared.py`, `tests/test_sim.py`, and the READMEs | Changed by Claude: the Arduino reports the flap switch during a gust, tells its time and stops itself after 1 quiet second. New settings for the fans and gust order. The warning with the shorter trip waits one radio hop | Prompt 7 below |
+| 28 Dec 2026 | `shared/settings.toml` | More `[analysis]` settings, and pretend values for them, added by Claude | Prompt 8 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -89,3 +90,22 @@ The team captain asked for a different job to be done "before that". Claude took
 > Warn clearly in the README that opening the Arduino's serial port restarts it and the fans can jump to full speed.
 >
 > Done means: a pull request where a full pretend session runs from start to stop, and every stop path is tested.
+
+**Prompt 8 (28 Dec 2026).** One team member's Claude wrote this prompt, and that team member asked for it to be run. The link to our private folder is left out.
+
+> You are the analysis agent for SENTINEL. First read "Rules for every agent" in this doc and everything it links to.
+>
+> Goal: finish the analysis before any data exists, so nobody can choose a method after seeing the results. Your folder is analysis/.
+>
+> Build:
+> 1. A log checker that runs right after each session: missing values, dropped gusts, clock problems, and valid gusts so far in each condition against the target of 80. It never edits or deletes raw files.
+> 2. The discard rules from the approved plan, applied by code without seeing which condition a gust belongs to. Log every discard and its reason.
+> 3. The main measure: average path deviation from 0 to 4 s after the flaps open. Show error along the path and across it separately as well. Check how the plan defines each measure, and flag anything that is unclear.
+> 4. The analysis in the plan: 95% bootstrap confidence intervals that resample whole gusts, equal weight for each gust type, the share of the reference warning's benefit that the scout captures, and benefit against delay. Read Agent 1's "Plan check" if it exists, because Addendum 1 dropped the paired followers. Where the October method no longer fits, propose a replacement and flag it for a person to approve.
+> 5. Handling for gusts from the same flight and battery.
+> 6. Phase 0 outputs: wind heat maps, travel time from the flaps to the follower, drift by fan pattern, and the usable battery range.
+> 7. Charts for each result, made from pretend data with "SIMULATED DATA" printed across them.
+>
+> Test the code by giving it pretend data with a known answer and checking that it finds that answer. Also give it data with no effect, and check that it doesn't find one.
+>
+> Done means: a pull request where one command goes from raw pretend logs to finished tables and charts.
