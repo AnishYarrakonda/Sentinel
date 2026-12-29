@@ -4,6 +4,9 @@ fly_both_log.txt
 fly_both_flights.csv
 cache/
 sim_runs/
+estimator/onboard/src/wind_numbers.h
+rig_runs/
+gust_plans/
 *.log
 
 # Python

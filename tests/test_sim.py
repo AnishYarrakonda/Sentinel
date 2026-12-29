@@ -194,8 +194,8 @@ class WarningRulesTest(FolderTest):
 
     def test_program_1_1_makes_the_reference_warning_late(self):
         """Version 1.1 only reports the switch when the gust ends."""
-        late = self.do(run__test='T3', run__gust_type='G-slow')
-        early = self.do(run__test='T3', run__gust_type='G-slow', sim__switch_sent_during_gust=True)
+        late = self.do(run__test='T3', run__gust_type='G-slow', sim__switch_sent_during_gust=False)
+        early = self.do(run__test='T3', run__gust_type='G-slow')
         wait = [r.time('warning_sent') - r.time('flap_switch') for r in (late, early)]
         self.assertGreater(wait[0], 600_000)
         self.assertLess(wait[1], 20_000)
@@ -219,6 +219,17 @@ class BrokenThingsTest(FolderTest):
                 self.assertEqual(run.gust['warning_released_shared_us'], '')
                 return
         self.fail('no run lost its warnings, so this tested nothing')
+
+
+class WindTest(unittest.TestCase):
+
+    def test_no_wind_before_the_flaps_open(self):
+        """The first second once had wind blowing backward."""
+        world = World(sim_settings(), 1)
+        wall = FanWall(world)
+        for fan in wall.percent:
+            wall.set_fan(*fan, 60)
+        self.assertEqual([wall.wind_at(d, 1.0) for d in (0, 0.75, 2.25)], [0, 0, 0])
 
 
 class BoardsTest(unittest.TestCase):
