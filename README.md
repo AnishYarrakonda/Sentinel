@@ -23,7 +23,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `shared/` | Settings, coordinates, clocks, the warning message and the log files. Every number lives in `shared/settings.toml`. |
 | `flight/` | Flies one or two drones along a path, with the safety rules and the log. |
 | `warning/` | Carries warnings to the follower by either of two routes, and tests both routes. |
-| `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. |
+| `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. `sim.fly_room` flies in a pretend copy of our room. |
 | `analysis/` | Checks the logs, applies the discard rules, and works out the answers and charts. Its README lists the choices a person has to approve. |
 | `control/` | The follower's controllers: PID, the learning controller, the response to a warning, and the freeze step. |
 | `estimator/` | How the scout works out the wind from its own motion, in Python and in C for the drone. |
@@ -44,7 +44,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `battery_test.py` | Yes, 10 tests with a pretend drone | No | **Not flown yet** |
 | `fly_both.py` (this version, 28 Dec) | Yes, 34 tests with pretend drones | Not recorded | **Not flown yet** |
 | `rig_controller.ino` | Version 1.3: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
-| `shared/` and `sim/` | Yes, 58 tests, and whole pretend gusts | No | No |
+| `shared/` and `sim/` | Yes, 68 tests, whole pretend gusts, and a flight in a pretend copy of the room | No | No |
 | `control/` and `estimator/` | Yes, 68 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
 | `analysis/` | Yes, 40 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
 | `rig/` and `fan_pico` | Yes, 110 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
