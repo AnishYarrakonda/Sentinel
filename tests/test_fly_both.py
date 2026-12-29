@@ -285,6 +285,31 @@ class PretendConnection:
         return self.drone.link
 
 
+class KeyboardTest(unittest.TestCase):
+    """The real reading code, on a pretend Terminal window."""
+
+    def press(self, text):
+        ours, theirs = os.openpty()
+        self.addCleanup(os.close, ours)
+        window = open(theirs)
+        self.addCleanup(window.close)
+        os.write(ours, text)
+        with mock.patch.object(sys, 'stdin', window), redirect_stdout(io.StringIO()), \
+                mock.patch.object(fly_both, 'LOG_FILE', os.devnull):
+            self.assertEqual(sys.stdin.readline(), 'go\n')     # how the program reads go
+            keys = {'enters': 0, 'gone': False}
+            for _ in range(3):
+                fly_both.watch_keyboard(keys)
+        return keys
+
+    def test_one_enter_is_counted_once(self):
+        self.assertEqual(self.press(b'go\n\n'), {'enters': 1, 'gone': False})
+
+    def test_two_quick_enters_are_both_seen(self):
+        with self.assertRaisesRegex(fly_both.StopNow, 'twice'):
+            self.press(b'go\n\n\n')
+
+
 class FlyBothTest(unittest.TestCase):
 
     def setUp(self):
@@ -312,6 +337,7 @@ class FlyBothTest(unittest.TestCase):
                 (fly_both, 'FLIGHT_FILE', self.csv_file),
                 (fly_both.cflib.crtp, 'init_drivers', lambda: None),
                 (sys, 'stdin', types.SimpleNamespace(readline=self.world.readline)),
+                (fly_both, 'typed', self.world.readline),
                 (sys, 'argv', ['fly_both.py', 'quick'])):
             patch = mock.patch.object(target, name, value)
             patch.start()
@@ -392,24 +418,73 @@ class FlyBothTest(unittest.TestCase):
                 self.run_script()
                 self.assert_never_flew()
 
-    def test_enter_cuts_both(self):
+    def test_one_enter_lands_both(self):
         self.type_at_prompt('go\n')
         self.type('\n', lambda: self.world.one.z > 0.4)
-        self.assertIn('MOTORS CUT: You pressed ENTER', self.run_script())
+        text = self.run_script()
+        self.assertIn('You pressed ENTER. Landing both.', text)
+        self.assertNotIn('MOTORS CUT', text)
+        self.assert_stopped_early(text)
+        for drone in (self.world.one, self.world.two):
+            self.assert_landed(drone)
+
+    def test_two_enters_cut_both_however_far_apart(self):
+        for gap in (0, 0.3, 1.0):
+            with self.subTest(gap=gap):
+                self.setUp()
+                first = []
+                self.type_at_prompt('go\n')
+                self.type('\n', lambda: self.world.one.z > 0.4 and (
+                    first or first.append(self.world.now) or True))
+                self.type('\n', lambda: self.world.now >= first[0] + gap)
+                self.assertIn('MOTORS CUT: You pressed ENTER twice', self.run_script())
+                self.assert_both_cut()
+                self.assertLess(self.world.one.stopped_at - first[0], gap + 0.3)
+
+    def test_two_enters_that_arrive_together_cut_both(self):
+        self.type_at_prompt('go\n')
+        self.type('\n\n', lambda: self.world.one.z > 0.4)
+        self.assertIn('MOTORS CUT: You pressed ENTER twice', self.run_script())
         self.assert_both_cut()
 
-    def test_enter_cuts_both_while_landing(self):
-        self.world.two.drift_speed = 0.1
+    def test_enter_during_a_landing_that_already_started(self):
+        for presses in (1, 2):
+            with self.subTest(presses=presses):
+                self.setUp()
+                self.world.two.drift_speed = 0.1
+                self.type_at_prompt('go\n')
+                for _ in range(presses):
+                    self.type('\n', lambda: self.world.one.mode == 'landing')
+                text = self.run_script()
+                self.assertIn('PROBLEM: Drone 2 drifted too far', text)
+                if presses == 1:
+                    self.assertNotIn('MOTORS CUT', text)
+                    self.assert_landed(self.world.one)
+                    self.assert_landed(self.world.two)
+                else:
+                    self.assertIn('MOTORS CUT: You pressed ENTER twice', text)
+                    self.assert_both_cut()
+
+    def test_enter_after_go_stops_the_takeoff(self):
         self.type_at_prompt('go\n')
-        self.type('\n', lambda: self.world.one.mode == 'landing')
-        self.assertIn('MOTORS CUT: You pressed ENTER', self.run_script())
-        self.assert_both_cut()
+        self.type('\n')
+        self.run_script()
+        self.assert_never_flew()
+
+    def test_lost_keyboard_lands_both(self):
+        self.type_at_prompt('go\n')
+        self.type('', lambda: self.world.one.z > 0.4)
+        text = self.run_script()
+        self.assertIn('the keyboard is gone', text)
+        self.assert_stopped_early(text)
+        for drone in (self.world.one, self.world.two):
+            self.assert_landed(drone)
 
     def test_enter_still_works_with_a_lost_radio(self):
         self.world.two.happens_at = {3: self.world.two.lose_radio}
         self.type_at_prompt('go\n')
         pressed = []
-        self.type('\n', lambda: not self.world.two.radio and (
+        self.type('\n\n', lambda: not self.world.two.radio and (
             pressed or pressed.append(self.world.now) or True))
         self.run_script()
         self.assertTrue(self.world.one.locked)

@@ -3,8 +3,8 @@
 #
 # The checks restart the drones by radio, so nobody has to walk over to them.
 # Nothing flies until you type go. If something goes wrong, both drones land
-# gently. ENTER is the emergency button: it cuts the motors on both at once, so
-# they drop. A drone that loses its radio also drops, because it can't be told
+# gently. ENTER once lands both gently. ENTER a second time, at any moment after
+# that, cuts the motors on both at once, so they drop. A drone that loses its radio also drops, because it can't be told
 # to land. It cuts its own motors after 1 second.
 # Everything printed is also saved in fly_both_log.txt next to this file, and
 # each flight's readings are saved in fly_both_flights.csv.
@@ -501,14 +501,41 @@ def steer(scf, info):
             info['doing'] = 'down'
 
 
-def look_after(drones, infos, finished):
-    """Fly both drones until finished() is true. ENTER always cuts the motors."""
+def typed():
+    """What was typed. Empty means the keyboard is gone.
+
+    This skips Python's own reading. That can put a second ENTER aside, where
+    select() doesn't see it, and then the motors wouldn't be cut.
+    """
+    return os.read(sys.stdin.fileno(), 1000).decode(errors='replace')
+
+
+def watch_keyboard(keys):
+    """Wait up to 0.1 s for ENTER. The first one lands, the second one cuts the motors."""
+    if keys['gone']:
+        time.sleep(0.1)
+        return
+    if not select.select([sys.stdin], [], [], 0.1)[0]:
+        return
+    text = typed()
+    if not text:
+        keys['gone'] = True
+        say('PROBLEM: the keyboard is gone. Landing both.')
+        return
+    before = keys['enters']
+    keys['enters'] += text.count('\n')
+    if keys['enters'] >= 2:
+        raise StopNow('You pressed ENTER twice')
+    if keys['enters'] > before:
+        say('You pressed ENTER. Landing both. Press it again to cut the motors.')
+
+
+def look_after(drones, infos, keys, finished):
+    """Fly both drones until finished() is true. A second ENTER always cuts the motors."""
     while not finished():
         for name, scf in drones.items():
             steer(scf, infos[name])
-        if select.select([sys.stdin], [], [], 0.1)[0]:
-            sys.stdin.readline()
-            raise StopNow('You pressed ENTER')
+        watch_keyboard(keys)
         for name, scf in drones.items():
             check(name, scf, infos[name])
 
@@ -529,16 +556,19 @@ def fly(drones, infos):
         info.update(far=0.0, top=0.0, low=info['battery'], began=time.time(), rows=[],
                     doing='waiting', want_down=False, problems=[])
         info.pop('give_up_at', None)
+    keys = {'enters': 0, 'gone': False}
 
     def trouble():
-        return any(info['problems'] for info in infos.values())
+        return (keys['enters'] or keys['gone']
+                or any(info['problems'] for info in infos.values()))
 
     def wait(seconds):
         end = time.time() + seconds
-        look_after(drones, infos, lambda: trouble() or time.time() >= end)
+        look_after(drones, infos, keys, lambda: trouble() or time.time() >= end)
 
     try:
-        say('TAKING OFF! Press ENTER only in an emergency: it cuts the motors and they drop.')
+        say('TAKING OFF! ENTER once: land. ENTER twice: cut the motors (they drop). '
+            "Don't hold it down.")
         wait(0.3)
         if not trouble():
             for name, scf in drones.items():
@@ -554,7 +584,7 @@ def fly(drones, infos):
             info['want_down'] = True
             if info['doing'] == 'waiting':   # it never took off
                 info['doing'] = 'off'
-        look_after(drones, infos,
+        look_after(drones, infos, keys,
                    lambda: all(info['doing'] in ('down', 'off') for info in infos.values()))
         if not trouble():
             say('DONE! Both landed.')
