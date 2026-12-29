@@ -78,6 +78,7 @@ class Flight:
         self._land_asked = None
         self._cut_asked = None
         self._errors = 0
+        self._enters = 0               # times someone pressed ENTER since go
 
     # ---------- what others may ask, from any thread ----------
 
@@ -285,13 +286,16 @@ class Flight:
             return None
 
     def _look_at_keys(self):
+        """The first ENTER lands every drone. The second one, whenever it comes, cuts."""
         for line in self.keys():
             if line is None:
                 self.land('the keyboard was disconnected')
-            elif line.strip().lower() == 'x':
-                self.cut('someone typed x')
-            else:
-                self.land('someone pressed ENTER')
+            elif line.endswith('\n'):        # not a half-typed line from a closed keyboard
+                self._enters += 1
+                if self._enters >= 2:
+                    self.cut('someone pressed ENTER twice')
+                else:
+                    self.land('someone pressed ENTER. Press it again to cut the motors')
 
     # ---------- telling a drone what to do ----------
 

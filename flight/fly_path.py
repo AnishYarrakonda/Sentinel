@@ -6,8 +6,8 @@
     python -m flight.fly_path --phase0 path --drones both  a Phase 0 flight that counts
 
 Nothing takes off until a person types go. In the air:
-    ENTER        lands every drone gently
-    x and ENTER  emergency only: cuts every motor, so the drones drop
+    ENTER once   lands every drone gently
+    ENTER twice  cuts every motor, so the drones drop. Any time after the first one counts
 """
 
 import argparse
@@ -124,7 +124,8 @@ def ask_to_fly(flight, sleep, keys):
         return False
     keys()                          # forget anything typed before the question
     say('Everything looks steady. Safety glasses on, supervisor here, everyone clear?')
-    say('Type go to fly. In the air, ENTER lands. x and ENTER cuts the motors (drones drop).')
+    say('Type go to fly.')
+    say("ENTER once: land. ENTER twice: cut the motors (they drop). Don't hold it down.")
     if hasattr(keys, 'asked'):
         keys.asked()
 
