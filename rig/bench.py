@@ -69,10 +69,11 @@ class Console:
                 self.settings.get('wind_sensor.pin_out'),
                 self.settings.get('wind_sensor.pin_temperature')))
             return
+        lowest, highest = min(out for out, _ in readings), max(out for out, _ in readings)
         out, temperature = (sum(column) / len(readings) for column in zip(*readings))
         if self.settings.is_unknown('wind_sensor.board_5v_v'):
-            self.say('Wind sensor: OUT %.1f, TMP %.1f of 1023. For volts, put board_5v_v in '
-                     'settings.toml.' % (out, temperature))
+            self.say('Wind sensor: OUT %.1f, TMP %.1f of 1023, OUT went from %d to %d. For volts, put board_5v_v in '
+                     'settings.toml.' % (out, temperature, lowest, highest))
             return
         per_count = self.settings.get('wind_sensor.board_5v_v') / 1023
         text = 'Wind sensor: OUT %.3f V, TMP %.3f V' % (out * per_count, temperature * per_count)
@@ -80,7 +81,7 @@ class Console:
                 and not self.settings.is_unknown('wind_sensor.zero_wind_v')):
             speed, problem = make_sensor(self.settings).speed(out, temperature)
             text += ', NO WIND SPEED: ' + problem if problem else ', about %.2f m/s' % speed
-        self.say(text)
+        self.say(text + '. OUT went from %d to %d of 1023' % (lowest, highest))
 
     def stop(self):
         missing = self.rig.stop_everything()

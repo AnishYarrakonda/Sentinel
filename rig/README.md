@@ -92,7 +92,10 @@ The Arduino reads the sensor 100 times a second, on the same clock as the flap t
 | `not connected` | A wire is off. The Arduino tests both pins for that at every reading |
 | `voltage below still air` | No power, or it is still heating up |
 | `voltage too high`, `temperature out of range` | A wrong wire or a broken sensor |
-| `stuck` | The same number for 3 seconds. Real air never does that |
+| `stuck` | The same number for 3 seconds or more, **and it didn't change when the gust came** |
+| `can't tell if stuck` | The same number, but no gust could reach the sensor. The flaps didn't open, or the sensor isn't in front of a running fan |
+
+Very calm air can also give the same number for a long time. So the gust is the test: if the number moves after the flaps open, the sensor works and the calm readings count.
 
 If most readings in the last second before a gust are bad, the screen says so right after that gust. The gust isn't thrown out here. The analysis decides.
 
