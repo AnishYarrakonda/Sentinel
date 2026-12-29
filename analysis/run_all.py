@@ -19,8 +19,8 @@ import numpy as np
 from analysis import phase0
 from analysis.charts import Charts
 from analysis.discard import blind, in_seconds, judge, off_spot_m, pre_gust_wind
-from analysis.logs import (changed_settings, check_run, condition_of, find_runs, load_run,
-                           number, wanted_conditions)
+from analysis.logs import (changed_settings, check_run, condition_of, find_runs, fingerprints,
+                           load_run, number, one_condition_flights, wanted_conditions)
 from analysis.measures import CM, measure
 from analysis.pretend_data import write_all
 from analysis.results import Analysis, battery_effect, headlines, in_words, second_looks
@@ -145,8 +145,11 @@ def check(runs, settings, out, stamp):
     rows = decide(runs, settings)
     counts = count_table(rows, settings)
     problems = [p._asdict() for run in runs for p in run.problems]
-    problems += [p._asdict() for p in changed_settings([r for r in runs
-                                                        if phase0.kind(r) is None])]
+    main_runs = [r for r in runs if phase0.kind(r) is None]
+    problems += [p._asdict() for p in changed_settings(main_runs)
+                 + one_condition_flights(main_runs, settings)]
+    problems += [{'run': file.split('/')[0], 'gust_number': '', 'what': '%s %s since an earlier '
+                  'check' % (file.split('/')[1], what)} for file, what in edited(runs, out)]
     save_table(out, 'problems', problems)
     save_table(out, 'valid_gusts', counts)
     save_table(out, 'discards', [
@@ -168,6 +171,19 @@ def check(runs, settings, out, stamp):
         if c['refly_whole_condition']:
             print('  REFLY: %s lost %.0f%% of its gusts' % (c['condition'], c['discarded_percent']))
     return rows, counts
+
+
+def edited(runs, out):
+    """Raw files that changed or went missing since an earlier check with the same --out."""
+    path, now = os.path.join(out, 'raw_fingerprints.json'), fingerprints(runs)
+    before = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            before = json.load(f)
+    with open(path, 'w') as f:
+        json.dump(now | before, f, indent=1)      # the first code stays, so an edit keeps showing
+    return [(file, 'changed' if file in now else 'is missing')
+            for file, code in before.items() if now.get(file) != code]
 
 
 def do_phase0(runs, rows, settings, out, stamp):
@@ -347,7 +363,7 @@ def results(rows, counts, settings, out, stamp):
     return lines
 
 
-def ready_for_results(counts, simulated, settings, early):
+def ready_for_results(counts, simulated, settings, early, changed=()):
     """Real results wait for approved rules and for all the gusts. This prevents peeking."""
     if simulated:
         return
@@ -356,6 +372,10 @@ def ready_for_results(counts, simulated, settings, early):
     except SettingUnknown as problem:
         raise Stop('No results yet. Someone has to approve the analysis choices before anyone '
                    'sees a result.\n%s' % problem)
+    if changed:
+        raise Stop('No results yet: settings that have to stay the same differ between runs. A '
+                   'person has to decide which runs to keep. %s: %s'
+                   % (changed[0].run, changed[0].what))
     short = [c for c in counts if 0 < c['tried'] and c['still_needed']]
     if short and not early:
         raise Stop('No results yet: %d conditions are short of %d valid gusts (see '
@@ -399,7 +419,8 @@ def main(words=None):
             lines += ['Made-up numbers for testing code. Never quote them.', '']
         lines += do_phase0(runs, rows, settings, args.out, stamp)
         if any(not r['phase0'] for r in rows):
-            ready_for_results(counts, simulated, settings, args.early)
+            ready_for_results(counts, simulated, settings, args.early,
+                              changed_settings([r for r in runs if phase0.kind(r) is None]))
             lines += results(rows, counts, settings, args.out, stamp)
         with open(os.path.join(args.out, 'summary.md'), 'w') as f:
             f.write('\n'.join(lines))

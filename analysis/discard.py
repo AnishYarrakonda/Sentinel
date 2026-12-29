@@ -111,6 +111,9 @@ def judge(gust, settings):
         discard('shuffle_failed', gust.wrong_condition)
     if gust.stopped:
         discard('stopped_early', 'the flight program ended it')
+        # Readings end when the drone lands. That isn't lost radio or tracking too.
+        if len(gust.follower['t']):
+            end = min(end, max(start, gust.follower['t'][-1]))
     if not gust.has_time_zero:
         discard('flap_switch_missing', 'no time zero')
         return Decision('discarded', reasons, details, unclear)

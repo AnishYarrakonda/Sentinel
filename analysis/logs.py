@@ -5,6 +5,7 @@ every problem it finds goes in run.problems in plain words.
 """
 
 import csv
+import hashlib
 import json
 import os
 from collections import Counter, defaultdict, namedtuple
@@ -245,10 +246,42 @@ def check_clocks(run, settings, drones):
     # Nothing can arrive before it was sent. Allow for how far off the clocks can be.
     slack = 2000 * limit
     for row in run.events:
+        if not row['event'].startswith('warning_'):
+            continue         # only messages travel. Other events just say when something happened
         early = number(row['sender_time_shared_us']) - number(row['arrival_time_shared_us'])
         if early > slack:
             run.problem('%s arrived %.0f ms before it was sent' % (row['event'], early / 1000),
                         row['gust_number'])
+
+
+def frozen_part(run, group):
+    """One group of a run's settings. Who approved the analysis isn't a setting to freeze."""
+    part = run.settings.get(group)
+    return {k: v for k, v in part.items() if k != 'approved_by'} if isinstance(part, dict) else part
+
+
+def fingerprints(runs):
+    """A code for every raw file. If one letter in a file changes, its code changes."""
+    codes = {}
+    for run in runs:
+        for name in sorted(os.listdir(run.folder)):
+            path = os.path.join(run.folder, name)
+            if os.path.isfile(path):
+                with open(path, 'rb') as f:
+                    codes['%s/%s' % (run.name, name)] = hashlib.file_digest(f, 'sha256').hexdigest()
+    return codes
+
+
+def one_condition_flights(runs, settings):
+    """Flights that flew only one condition. They can't be compared fairly."""
+    flown = {}
+    for run in runs:
+        for gust in run.gusts:
+            c = condition_of(gust, settings)._replace(gust='')
+            flown.setdefault((run.name, gust['flight_number']), []).append(c)
+    return [Problem(name, '', 'flight %s has only one condition. Every flight should mix them'
+                    % flight) for (name, flight), found in flown.items()
+            if len(found) > 1 and len(set(found)) == 1]
 
 
 def changed_settings(runs):
@@ -257,7 +290,7 @@ def changed_settings(runs):
     result = []
     for run in runs:
         different = [g for g in FROZEN if run.settings
-                     and run.settings.get(g) != first.settings.get(g)]
+                     and frozen_part(run, g) != frozen_part(first, g)]
         if different:
             result.append(Problem(run.name, '', 'settings changed since %s: %s'
                                   % (first.name, ', '.join(different))))

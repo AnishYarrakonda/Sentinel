@@ -36,6 +36,8 @@ A gust is **valid**, **discarded** (the reason is saved) or **undecided**. Undec
 
 **This matters now:** the plan throws out gusts with too much wind beforehand, and that needs a wind sensor. Without wind readings every gust stays undecided, so none would count.
 
+The checker also remembers a fingerprint of every raw file, so an edited file shows up as long as you use the same `--out`. It names flights that didn't mix conditions, and `results` stops if a frozen setting changed between real runs.
+
 Real runs with `run.purpose` set to practice or calibration never count. The checker lists them.
 
 ## The main ideas, to explain to a judge

@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -19,7 +20,8 @@ sys.path.insert(0, REPO)
 
 from analysis import phase0  # noqa: E402
 from analysis.discard import BlindGust, blind, judge  # noqa: E402
-from analysis.logs import (Condition, check_run, condition_of, load_run,  # noqa: E402
+from analysis.logs import (Condition, changed_settings, check_run,  # noqa: E402
+                           condition_of, load_run, one_condition_flights,
                            wanted_conditions)
 from analysis.measures import measure  # noqa: E402
 from analysis.pretend_data import (FAULTS, PretendRun, pretend_gusts,  # noqa: E402
@@ -137,8 +139,6 @@ class DiscardTest(FolderTest):
             with self.subTest(fault):
                 self.assertNotEqual(decision.state, 'undecided', decision.unclear)
                 expected = {fault} if fault else set()
-                if fault == 'stopped_early':       # its readings end too, so these also fire
-                    expected |= {'radio_packet_lost', 'tracking_lost'}
                 self.assertEqual(set(decision.reasons), expected)
 
     def test_the_rules_are_never_told_the_condition(self):
@@ -196,8 +196,9 @@ class DiscardTest(FolderTest):
 
     def test_an_unknown_limit_stops_instead_of_guessing(self):
         run = self.one_run((MEDIUM, 5, None))
+        limits = self.settings.changed({'limits.max_tilt_deg': 'unknown: a test'})
         with self.assertRaisesRegex(SettingUnknown, 'max_tilt_deg'):
-            judge(blind(run, run.gusts[0], load()), load())
+            judge(blind(run, run.gusts[0], limits), limits)
 
     def test_gusts_from_the_simulator_pass(self):
         """The real log writer and this reader have to agree."""
@@ -270,6 +271,25 @@ class CheckerTest(FolderTest):
             with self.assertRaisesRegex(SystemExit, 'inside the raw folder'):
                 self.run_main('check', self.folder, '--out', out)
 
+    def test_an_edited_raw_file_shows_up_every_time(self):
+        raw, out = os.path.join(self.folder, 'raw'), os.path.join(self.folder, 'out')
+        folder, self.folder = self.folder, raw
+        os.mkdir(raw)
+        run = self.two()
+        self.folder = folder
+        self.assertNotIn('earlier check', self.run_main('check', raw, '--out', out))
+        change_box(run.folder, 'gusts', 0, 'block_number', '9')
+        for _ in range(2):
+            self.assertIn('gusts.csv changed since', self.run_main('check', raw, '--out', out))
+        os.remove(os.path.join(run.folder, 'wind.csv'))
+        self.assertIn('wind.csv is missing since', self.run_main('check', raw, '--out', out))
+
+    def test_a_flight_with_one_condition_is_reported(self):
+        mixed = self.one_run((MEDIUM, 5, None), (SCOUT, 5, None))
+        self.assertEqual(one_condition_flights([mixed], self.settings), [])
+        shutil.rmtree(mixed.folder)
+        self.assertEqual(len(one_condition_flights([self.two()], self.settings)), 1)
+
     def test_the_same_run_twice_or_mixed_with_real_is_refused(self):
         raw = os.path.join(self.folder, 'raw')
         run = self.two()
@@ -309,6 +329,14 @@ class CheckerTest(FolderTest):
         with self.assertRaisesRegex(Stop, 'short of 80'):
             ready_for_results(short, False, approved, False)
         ready_for_results(short, False, approved, True)
+        run = self.two()
+        run.settings = {'limits': {'max_tilt_deg': 20}, 'analysis': {'approved_by': 'nobody'}}
+        same = SimpleNamespace(name='later', settings={
+            'limits': {'max_tilt_deg': 20}, 'analysis': {'approved_by': 'someone'}})
+        self.assertEqual(changed_settings([run, same]), [])
+        same.settings['limits'] = {'max_tilt_deg': 25}
+        with self.assertRaisesRegex(Stop, 'have to stay the same'):
+            ready_for_results(full, False, approved, True, changed_settings([run, same]))
         ready_for_results(full, False, approved, False)
 
 
