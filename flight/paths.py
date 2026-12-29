@@ -192,6 +192,12 @@ class Plan:
     def seconds_to_lap_start(self, seconds):
         return self.path.seconds_to_lap_start(seconds - self.path_start_s)
 
+    def second_lap_s(self):
+        """When the second lap begins, in seconds after takeoff. The first one starts from a
+        standstill, so it isn't like the others."""
+        moving = self.path_start_s + self.path.lap_seconds / 2     # at full speed by now
+        return moving + self.seconds_to_lap_start(moving)
+
     def spot(self, seconds):
         """Where the drone should be this many seconds after takeoff."""
         if seconds < self.climb.seconds:

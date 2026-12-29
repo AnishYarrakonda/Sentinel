@@ -233,6 +233,7 @@ travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot
 [wind]
 expected_m_s = 2.5             # estimate from the October spec, never measured
 sensor_beside_scout_m = 0.20   # plan
+scout_spot_at_least_m_s = 2.0  # plan, gate G0b: about this much wind or more at the scout spot
 
 [wind_sensor]                  # read by the Arduino, turned into m/s by rig/wind_sensor.py. Not wired yet
 kind = "none"                  # none or rev_p. We don't know if the team has the Rev P (F3)

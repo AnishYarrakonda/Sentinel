@@ -250,6 +250,14 @@ def do_phase0(runs, rows, settings, out, stamp):
         lines.append('- Test wind: ' + (
             'fans at %g%%, best path is the %s' % (best['fan_percent'], best['path']) if best else
             'no wind speed passed all three limits yet'))
+        at_scout = best and phase0.wind_at_scout(maps, best['fan_percent'], settings)
+        wanted = settings.get('wind.scout_spot_at_least_m_s')
+        if best and not at_scout:
+            lines.append('  - No wind check at the scout spot for this fan speed')
+        elif best:
+            lines.append('  - Wind at the scout spot at this speed: %.1f m/s%s' % (
+                at_scout, '' if at_scout >= wanted else
+                '. LESS THAN THE %g m/s THE PLAN WANTS. A person has to decide' % wanted))
     if window:
         lines.append('- Battery: usable from %.2f to %.2f V%s' % (
             window['min_usable_v'], window['max_usable_v'],

@@ -25,12 +25,16 @@ from shared.settings import load
 OTHER_PATTERNS = ('half_on', 'diagonals', 'top_rows', 'bottom_rows')
 
 
+LANDED = 'The drone landed early'
+
+
 class StepFailed(Exception):
     """A command of the rehearsal didn't work."""
 
 
-def run_command(main, *words):
-    """Run one command quietly. Its last words are shown only if it fails."""
+def run_command(main, *words, may_land=False):
+    """Run one command quietly. Its last words are shown only if it fails. may_land: a safety
+    rule may land the drone early. That is an answer, not a mistake."""
     heard = io.StringIO()
     try:
         with contextlib.redirect_stdout(heard):
@@ -39,7 +43,8 @@ def run_command(main, *words):
         code = why.code
     text = heard.getvalue()
     # The two sensor programs report a stop in words, not in their exit code.
-    if code or 'To go on later' in text:
+    landed_early = may_land and LANDED in text
+    if (code and not landed_early) or 'To go on later' in text:
         raise StepFailed('%s %s\n%s\n%s' % (main.__module__, ' '.join(map(str, words)),
                                             text[-1500:], code or ''))
     return text
@@ -55,9 +60,10 @@ def shuffled(settings, pattern, runs, seed):
 
 
 def in_wind(settings, raw, pattern, speed, runs, laps, seed):
-    for path in shuffled(settings, pattern, runs, seed):
-        run_command(phase0.main, 'path', '--path', path, '--pattern', pattern, *speed,
-                    '--laps', laps, '--out', raw)
+    """Returns how many flights landed early."""
+    return sum(LANDED in run_command(
+        phase0.main, 'path', '--path', path, '--pattern', pattern, *speed, '--laps', laps,
+        '--out', raw, may_land=True) for path in shuffled(settings, pattern, runs, seed))
 
 
 def sensor_maps(raw, quick):
@@ -72,13 +78,15 @@ def sensor_maps(raw, quick):
 
 
 def first_flights(settings, raw, runs, laps, seed):
-    """Steps 3, 1 and 4."""
+    """Steps 3, 1 and 4. Returns the first speed where a drone had to land early, or None."""
     run_command(phase0.main, 'battery', '--speed', 'medium', '--out', raw)
     for path in shuffled(settings, 'all_on', runs, seed):
         run_command(fly_path.main, '--pretend', '--phase0', 'path', '--path', path,
                     '--laps', laps, '--follower-battery', 'PRETEND-B1', '--out', raw)
     for speed in wind_map.SPEEDS:
-        in_wind(settings, raw, 'all_on', ('--speed', speed), runs, laps, seed)
+        if in_wind(settings, raw, 'all_on', ('--speed', speed), runs, laps, seed):
+            return speed         # the page: go up only if the last speed caused no stop
+    return None
 
 
 def other_patterns(settings, raw, percent, runs, laps, seed):
@@ -116,9 +124,11 @@ def rehearse(out, quick=False, say=print):
     settings = load()
     with ProcessPoolExecutor() as pool:
         say('Steps 1 to 5: wind check, battery, still air, steady wind and wind maps')
-        for job in [pool.submit(sensor_maps, raw, quick),
-                    pool.submit(first_flights, settings, raw, runs, laps, seed)]:
-            job.result()
+        maps = pool.submit(sensor_maps, raw, quick)
+        stopped = pool.submit(first_flights, settings, raw, runs, laps, seed).result()
+        maps.result()
+        if stopped:
+            say('  A drone had to land early at %s speed, so no faster speed was flown' % stopped)
         best = answers.test_wind(answers.drift(
             [run for run in map(load_run, find_runs(raw)) if answers.kind(run) == 'path'],
             settings))

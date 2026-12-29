@@ -151,6 +151,9 @@ def laps(drone):
             for a, b in zip(ends, ends[1:])]
 
 
+AFTER_LAST_LAP_US = 200_000     # a lap is only seen to end once the next one has begun
+
+
 def on_path(run, drone_name):
     """The readings between path_start and path_end, so takeoff and landing don't count.
 
@@ -163,9 +166,9 @@ def on_path(run, drone_name):
     whole = {k: v[order] for k, v in whole.items()}
     counted = any(e['event'] == 'counted_laps_start' for e in run.events)
     names = ('counted_laps_start', 'counted_laps_end') if counted else ('path_start', 'path_end')
-    if not counted and setup(run)[1] != 0 and not run.simulated:
-        run.problem('no counted_laps_start event, so laps from before the wind was steady may '
-                    'be in here')
+    if not counted and not run.simulated:
+        run.problem('no counted_laps_start event, so laps that are not like the others may be in '
+                    'here')
     marks = {name: [] for name in names}
     for event in run.events:
         if event['event'] in marks and event['sender'] == drone_name:
@@ -177,6 +180,7 @@ def on_path(run, drone_name):
     result = []
     for i, start in enumerate(starts):
         end = stops[i] if i < len(stops) else np.inf
+        end += AFTER_LAST_LAP_US if counted else 0
         inside = (whole['t_us'] >= start) & (whole['t_us'] <= end)
         if inside.any():
             result.append(in_seconds({k: v[inside] for k, v in whole.items()}, start))
@@ -233,6 +237,16 @@ def test_wind(rows):
     slowest = min(r['fan_percent'] for r in passed)
     return min((r for r in passed if r['fan_percent'] == slowest),
                key=lambda r: r['spread_over_added'])
+
+
+def wind_at_scout(maps, percent, settings):
+    """Average wind at the scout spot with every fan at this speed, or None."""
+    spot = [settings.get('positions.scout_' + name)
+            for name in ('from_flaps_m', 'y_m', 'height_m')]
+    found = [r['wind_m_s'] for r in maps
+             if (r['fan_pattern'], r['fan_percent']) == ('all_on', percent)
+             and np.allclose([r['from_flaps_m'], r['y_m'], r['z_m']], spot, atol=0.02)]
+    return float(np.mean(found)) if found else None
 
 
 # ---------- battery ----------
