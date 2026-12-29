@@ -20,8 +20,10 @@ STATIONS = (1, 2)
 Box = namedtuple('Box', 'name kind low high')       # low and high are opposite corners (x, y, z)
 
 
-def room_boxes(settings):
-    """Everything a drone could hit or that could block a base station."""
+def room_boxes(settings, as_it_is=False):
+    """Everything a drone could hit or that could block a base station.
+
+    as_it_is=True also puts back what should be moved out before a flight."""
     get = settings.get
 
     def box(name, kind, from_flaps, y, height):
@@ -48,10 +50,11 @@ def room_boxes(settings):
               get('fans.center_height_m') + get('fans.grid_height_m') / 2)
     boxes.append(box('fan wall', 'fan wall', (-get('fan_wall.side_plate_depth_m'), 0.0),
                      (-half, half), top))
-    for name in settings.names('sim.furniture'):
-        boxes.append(box(name, 'furniture',
-                         *(get('sim.furniture.%s.%s' % (name, size))
-                           for size in ('from_flaps_m', 'y_m', 'height_m'))))
+    for group in ['sim.furniture'] + ['sim.furniture_to_move'] * as_it_is:
+        for name in settings.names(group):
+            boxes.append(box(name, 'furniture',
+                             *(get('%s.%s.%s' % (group, name, size))
+                               for size in ('from_flaps_m', 'y_m', 'height_m'))))
     for one in boxes:
         if not all(a < b for a, b in zip(one.low, one.high)):
             raise ValueError('the sizes of the %s are the wrong way around' % one.name)
@@ -111,17 +114,22 @@ def parts_of(plan):
     return parts
 
 
-def look_at(settings, plan):
+def half_size(settings):
+    """From the middle of a drone to its corners. It can point any way."""
+    return math.hypot(settings.get('drone_body.width_m'),
+                      settings.get('drone_body.length_m')) / 2
+
+
+def look_at(settings, plan, as_it_is=False):
     """What one drone's flight looks like in this room.
 
     Returns the thing it comes nearest to, how much room is left if it is already at its
     0.30 m limit, and for each base station what blocks the view, how often, in each part.
     """
-    get, boxes = settings.get, room_boxes(settings)
-    limit = get('limits.land_if_off_spot_m')
-    half_size = math.hypot(get('drone_body.width_m'), get('drone_body.length_m')) / 2
+    boxes = room_boxes(settings, as_it_is)
+    limit = settings.get('limits.land_if_off_spot_m')
     parts = parts_of(plan)
-    left, thing = min((gap_to(box, spot) - limit - half_size, box.name)
+    left, thing = min((gap_to(box, spot) - limit - half_size(settings), box.name)
                       for spots in parts.values() for spot in spots for box in boxes)
     views = {}
     for number in STATIONS:
@@ -138,11 +146,11 @@ def look_at(settings, plan):
     return {'room_left_m': left, 'nearest': thing, 'views': views}
 
 
-def move_needed(settings, plans, number, axis):
+def move_needed(settings, plans, number, axis, as_it_is=False):
     """How far this base station has to move before it sees both drones everywhere, even at
     their 0.30 m limit. axis is 'up', or 'middle' for toward the middle of the fan wall.
     In 5 cm steps. None if no spot that way works."""
-    boxes = room_boxes(settings)
+    boxes = room_boxes(settings, as_it_is)
     limit = settings.get('limits.land_if_off_spot_m')
     spots = [s for plan in plans.values() for part in parts_of(plan).values()
              for spot in part[::4] + part[-1:] for s in around(spot, limit)]

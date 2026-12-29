@@ -34,6 +34,7 @@ Waiting isn't real: 20 pretend seconds take less than one.
 | `run_gust.py` | The computer, and the command you type |
 | `room.py` | The walls, the furniture and what each base station can see |
 | `fly_room.py` | A flight in that room, and a picture of it from above |
+| `trouble.py` | Where a drone ends up in that room when something goes wrong |
 
 ## A flight in the real room
 
@@ -45,7 +46,9 @@ It checks all four paths against the room, flies one pretend gust with the real 
 
 For each path it says how much room is left if a drone is already at its 0.30 m limit, and what blocks each base station's view.
 
-**The furniture, the room's length and the shape past the cooler are guesses.** They are in `shared/settings.toml`, marked GUESS, under `[sim.furniture]`, `[sim.room_shape]` and `[sim.stands_in_for]`. After measuring something, put the real number there and run it again. The height of the white cabinet matters most, because it decides if base station 2 can see over the edge.
+**The furniture, the room's length and the shape past the cooler are guesses.** They are in `shared/settings.toml`, marked GUESS, under `[sim.furniture]`, `[sim.room_shape]` and `[sim.stands_in_for]`. After measuring something, put the real number there and run it again. The white cabinet matters most: its height and front edge decide if base station 2 can see the drones.
+
+A floor lamp stands beside the follower's spot and should be moved. `--as-it-is` checks the room with the lamp still there.
 
 What it leaves out:
 
@@ -53,7 +56,20 @@ What it leaves out:
 - A base station is a point that sees in every direction. The real one has a limited angle, so it also has to be aimed. The range is checked by `flight/room_check.py`.
 - One drone never blocks the view of the other. People and cables don't exist.
 - The flight itself doesn't bump into anything, and wind goes through furniture.
-- It doesn't show yet where a drone ends up if it lands early, drifts or loses the radio.
+
+## When something goes wrong
+
+```bash
+uv run --python 3.12 --with-requirements requirements.txt python -m sim.trouble --path ellipse
+```
+
+Two pretend drones fly with the real safety code. One of them lands early, gets pushed, loses its radio (with and without our landing app) or loses Lighthouse, at 6 moments of a lap. It prints how far each one ends up from where the trouble began and what it touches first, and saves a picture. It takes about 40 seconds.
+
+Each case runs in still air, and in a gust that never stops. The second is the worst case, because normally the flaps close and the fans stop.
+
+- The size of the push and how far a drone slides are made up. The list shows what can go wrong, not how likely it is.
+- A drone that touches something stops there. What happens after a crash isn't simulated.
+- A drone whose motors stop falls straight down.
 
 ## What is too simple
 
