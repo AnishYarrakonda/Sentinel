@@ -1,6 +1,6 @@
 """Pretend Arduino and pretend Picos. No USB port is opened.
 
-Both copy the replies of the real programs in firmware/ (rig_controller 1.2 and
+Both copy the replies of the real programs in firmware/ (rig_controller 1.3 and
 fan_pico 1), so code that talks to one can talk to the other. A Pico understands:
 
     f R1C1 40    set one fan to 40 percent     ->  OK,FAN,R1C1,40
@@ -14,7 +14,7 @@ from sim.world import DeviceClock, Link
 
 
 class PretendArduino:
-    """The rig program, version 1.2: flaps, flap switch and hub speeds."""
+    """The rig program, version 1.3: flaps, flap switch, hub speeds and wind sensor."""
 
     def __init__(self, world, wall, reply_to):
         get = world.settings.get
@@ -29,8 +29,10 @@ class PretendArduino:
         self.opened_at = 0
         self.waiting_for_switch = False
         self.heard_us = world.now_us
+        self.wind_on, self.wind_readings = False, []
         world.every(1000, self._check)
-        self.reply('INFO,SENTINEL rig_controller v1.2 ready')
+        world.every(1_000_000 // get('wind_sensor.readings_per_s'), self._read_wind)
+        self.reply('INFO,SENTINEL rig_controller v1.3 ready')
 
     def _switch_pressed(self):
         return self.wall.flaps_open(self.world.now_us) >= 1.0
@@ -78,6 +80,26 @@ class PretendArduino:
             if was_gust:
                 self._gust_line(close_us)
 
+    def _wind_counts(self):
+        return -1, -1                     # no wind sensor is connected
+
+    def _read_wind(self):
+        if not self.wind_on:
+            return
+        self.wind_readings.append((self.clock.now_us(), *self._wind_counts()))
+        del self.wind_readings[:-64]
+        if not self.waiting_for_switch:   # nothing may stand in front of the switch message
+            for reading in self.wind_readings:
+                self.reply('WIND,%d,%d,%d' % reading)
+            self.wind_readings = []
+
+    def _wind(self, on):
+        if on not in (0, 1):
+            self.reply('ERR,RANGE')
+            return
+        self.wind_on, self.wind_readings = on == 1, []
+        self.reply('OK,WIND,%d' % on)
+
     def _hub_rpms(self):
         return [self.wall.rpm()] * 3      # every hub shows the average of the whole wall
 
@@ -91,13 +113,15 @@ class PretendArduino:
             self.reply('OK,STOP')
             if was_gust:
                 self._gust_line(close_us)
-        elif command in ('f', 'g'):
+        elif command in ('f', 'g', 'w'):
             if not value:
                 self.reply('ERR,MISSING_VALUE')
             elif not value.strip().lstrip('+-').isdigit():
                 self.reply('ERR,BAD_NUMBER')
             elif command == 'f':
                 self._set_fans(int(value))
+            elif command == 'w':
+                self._wind(int(value))
             else:
                 self._gust(int(value))
         elif command not in ('o', 'c', 's', 't', 'k'):

@@ -43,10 +43,10 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 |---|---|---|---|
 | `battery_test.py` | Yes, 10 tests with a pretend drone | No | **Not flown yet** |
 | `fly_both.py` (this version, 28 Dec) | Yes, 34 tests with pretend drones | Not recorded | **Not flown yet** |
-| `rig_controller.ino` | Version 1.2: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
+| `rig_controller.ino` | Version 1.3: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 58 tests, and whole pretend gusts | No | No |
 | `control/` and `estimator/` | Yes, 68 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
-| `rig/` and `fan_pico` | Yes, 67 tests (with the rig program), and whole pretend sessions | No | No |
+| `rig/` and `fan_pico` | Yes, 110 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
 | `analysis/` | Yes, 38 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
 | `flight/` | Yes, 58 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The app for the drones isn't built yet | No |

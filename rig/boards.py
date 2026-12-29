@@ -44,6 +44,7 @@ class Rig:
         self.asked, self.answers = [], []
         self.gust_running = False
         self.gust_line = None           # (id, ms, open, switch, close) of the last gust
+        self.on_wind = None             # gets every wind sensor reading, for the log only
         self.on_switch = None           # set ONLY for a reference gust, see session.py
         time.every(settings.get('picos.keep_alive_every_ms') * 1000, self.beat)
 
@@ -86,6 +87,9 @@ class Rig:
         """Every line from every board ends up here."""
         board = self.boards[name]
         board.heard_us = self.time.now_us
+        if line.startswith('WIND,'):
+            self.wind_line(line)
+            return
         self.on_line(name, line)
         tag, *rest = line.split(',')
         if line == 'OK,STOP':
@@ -108,6 +112,15 @@ class Rig:
             raise StopNow('the %s said %s' % (name, line))
         elif tag == 'INFO' and line.endswith('ready') and self.watching:
             raise StopNow('the %s restarted' % name)
+
+    def wind_line(self, line):
+        """100 a second. A damaged one is skipped: a lost reading is no reason to stop."""
+        try:
+            device_us, out, temperature = (int(value) for value in line.split(',')[1:])
+        except ValueError:
+            return
+        if self.on_wind:
+            self.on_wind(device_us, out, temperature, self.time.now_us)
 
     # ---------- stop ----------
 
