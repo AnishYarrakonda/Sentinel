@@ -69,7 +69,10 @@ class PretendDrone:
         self.world = world
         self.battery = 4.1
         self.flow_deck = 1
-        self.drift_speed = 0.0      # sideways, in meters per second, while flying
+        self.drift_speed = 0.0      # in x, in meters per second, while flying
+        self.drift_speed_y = 0.0
+        self.broken_in_air = None   # a reading that turns into NaN once it is up
+        self.restarts = -1          # the first restart() below is just the setup
         self.silent_in_air = False  # stops sending readings once it is up
         self.takeoffs = 0
         self.landed_normally = False
@@ -78,7 +81,8 @@ class PretendDrone:
         self.restart()
 
     def restart(self):
-        self.x = self.z = 0.0
+        self.restarts += 1
+        self.x = self.y = self.z = 0.0
         self.flying = False
         self.target = 0.0
         self.climb = 0.0
@@ -95,12 +99,15 @@ class PretendDrone:
             step = self.climb * 0.05
             self.z = min(self.target, self.z + step) if step > 0 else max(self.target, self.z + step)
             self.x += self.drift_speed * 0.05
+            self.y += self.drift_speed_y * 0.05
             self.highest = max(self.highest, self.z)
         if not self.link or (self.silent_in_air and self.z > 0.3):
             return
         for log in self.logs:
-            values = {'stateEstimate.x': self.x, 'stateEstimate.z': self.z,
-                      'pm.vbat': self.battery}
+            values = {'stateEstimate.x': self.x, 'stateEstimate.y': self.y,
+                      'stateEstimate.z': self.z, 'pm.vbat': self.battery}
+            if self.broken_in_air and self.z > 0.3:
+                values[self.broken_in_air] = float('nan')
             log.data_received_cb.call(now, {n: values.get(n, 0) for n in log.names}, log)
 
     def cut(self):
@@ -259,23 +266,49 @@ class FlyBothTest(unittest.TestCase):
     def test_enter_cuts_both(self):
         self.type_at_prompt('go\n')
         self.type('\n', lambda: self.world.one.z > 0.4)
-        self.type_at_prompt('q\n')
         self.assertIn('MOTORS CUT: You pressed ENTER', self.run_script())
         self.assert_both_cut()
 
     def test_drift_cuts_both(self):
         self.world.two.drift_speed = 0.2
         self.type_at_prompt('go\n')
-        self.type_at_prompt('q\n')
         self.assertIn('MOTORS CUT: Drone 2 drifted too far', self.run_script())
         self.assert_both_cut()
 
     def test_lost_readings_cut_both(self):
         self.world.two.silent_in_air = True
         self.type_at_prompt('go\n')
-        self.type_at_prompt('q\n')
         self.assertIn('MOTORS CUT: Drone 2 stopped sending readings', self.run_script())
         self.assert_both_cut()
+
+    def test_diagonal_drift_cuts_both(self):
+        # 0.42 m in x and 0.42 m in y is 0.6 m away, though neither is over 0.5 m.
+        self.world.two.drift_speed = self.world.two.drift_speed_y = 0.06
+        self.type_at_prompt('go\n')
+        self.assertIn('MOTORS CUT: Drone 2 drifted too far', self.run_script())
+        self.assert_both_cut()
+
+    def test_broken_position_cuts_both(self):
+        for reading in ('stateEstimate.x', 'stateEstimate.y', 'stateEstimate.z'):
+            with self.subTest(reading=reading):
+                self.setUp()
+                self.world.two.broken_in_air = reading
+                self.type_at_prompt('go\n')
+                self.assertIn('MOTORS CUT: Drone 2 sent a broken position reading',
+                              self.run_script())
+                self.assert_both_cut()
+
+    def test_no_restart_after_a_cut(self):
+        # Someone may be reaching for a drone, and a restart can twitch the props.
+        self.world.two.drift_speed = 0.2
+        self.type_at_prompt('go\n')
+        self.assertIn('Stopping here. Check both drones', self.run_script())
+        self.assertEqual([self.world.one.restarts, self.world.two.restarts], [1, 1])
+
+    def test_broken_battery_reading_does_not_fly(self):
+        self.world.two.battery = float('nan')
+        self.assertIn('Drone 2: battery too low', self.run_script())
+        self.assert_never_flew()
 
     def test_low_battery_does_not_fly(self):
         self.world.two.battery = 4.05   # just under the team's 4.1 V limit

@@ -9,6 +9,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 - **Never run anything here that can spin a motor, fan or servo unless someone is in the room and everyone is clear.** Our adult supervisor has to be there for every flight.
 - Indoors only.
 - `fly_both.py` waits for a person to type `go`. While the drones fly, ENTER cuts both motors.
+- **Don't run the full fan wall yet.** The team has it on hold until the fan power supply and fuse question is settled.
 - Turn fan power on only after the Arduino is running. The fans jump to full speed whenever it restarts.
 - No data or calibration flights until the team's Phase 0 rule page is approved.
 
@@ -28,10 +29,12 @@ New code goes in the folder it fits: `drones/` for anything that talks to a dron
 
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
-| `fly_both.py` (this version, 28 Dec) | Yes, 9 tests with pretend drones | Not recorded | **Not flown yet** |
-| `rig_controller.ino` | No | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. | Not used with a flight yet |
+| `fly_both.py` (this version, 28 Dec) | Yes, 13 tests with pretend drones | Not recorded | **Not flown yet** |
+| `rig_controller.ino` | Version 1.1: gust commands only | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.1 (28 Dec) compiles and passed a pretend-board check, but isn't on the Arduino yet. | Not used with a flight yet |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
+
+**After a motor cut:** the program now stops. Check both drones, then run it again. It used to restart the drones by itself, which can twitch the props while someone is reaching for one.
 
 **Battery limit:** `fly_both.py` won't take off if either drone is below 4.1 V. That's our working limit until we do a battery test, not a measured one.
 
