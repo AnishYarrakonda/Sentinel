@@ -35,6 +35,9 @@ GUST_COLUMNS = [
     # the first warning the follower got
     'warning_sent_shared_us', 'warning_arrived_shared_us', 'warning_released_shared_us',
     'predicted_arrival_shared_us',
+    # the learning part, empty in PID tests. Off means the drone flew on plain PID from then on.
+    # Moved is how far the learned numbers were from their saved start when the switch closed
+    'learning_off_reason', 'learning_off_shared_us', 'learned_moved_at_gust',
     # does it count
     'valid', 'discard_reason',
 ]

@@ -51,6 +51,7 @@ class Session:
         self.asked = []             # when each clock question to the Arduino went out
         self.answers = []           # (sent, device time, received) for the current check
         self.samples, self.events, self.wind_rows = [], [], []
+        self.learning_notes = {}    # what our own controller says about this gust
         self.flaps = None           # the numbers in the Arduino's GUST line
         self.reference_sent = False
         self.first = {}             # times of the first warning
@@ -289,6 +290,8 @@ class Session:
             'warning_arrived_shared_us': self.first.get('arrived'),
             'warning_released_shared_us': self.first.get('released'),
             'predicted_arrival_shared_us': self.first.get('predicted'),
+            **dict.fromkeys(('learning_off_reason', 'learning_off_shared_us',
+                             'learned_moved_at_gust')), **self.learning_notes,
             # The full discard rules belong in analysis/. This only catches a missing time zero.
             'valid': int(found), 'discard_reason': None if found else 'flap_switch_missing'})
         for name, when in (('flap_command', command), ('flap_switch', switch),

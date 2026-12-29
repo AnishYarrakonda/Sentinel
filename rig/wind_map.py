@@ -53,11 +53,7 @@ def check_before_start(settings, simulated):
             raise SettingWrong('SAFETY HOLD: the full fan wall may not run until the fan power '
                                'question is settled. Only a person may lift it, in settings.toml '
                                '(fans.full_wall_allowed).')
-        try:
-            approved = settings.get('flight.phase_0_page_approved') is True
-        except SettingWrong:            # the setting comes with flight/
-            approved = False
-        if not approved:
+        if settings.get('flight.phase_0_page_approved') is not True:
             raise SettingWrong('The Phase 0 page is not approved, so no calibration run may '
                                'start (flight.phase_0_page_approved). Only a person changes that.')
         if settings.get('run.purpose') != 'calibration':

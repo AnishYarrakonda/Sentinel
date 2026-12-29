@@ -7,7 +7,7 @@ The drones belong to flight/. This file only knows an object with these methods
     still_ready()        False as soon as a drone has to land
     send_reference(data) carry the reference warning to the follower
     gust_over(gust_number, switch_shared_us)   after the 4 s window
-    log_fields()         battery and warning columns, and maybe a discard_reason
+    log_fields()         battery, warning and learning columns, and maybe a discard_reason
 
 WHO MAY KNOW WHEN THE FLAPS OPEN. Only the reference warning. The flight side is
 never told the wait, the next gust or the moment the flaps move. It gets the
@@ -262,7 +262,8 @@ class GustRunner:
             'wait_s', 'scout_battery_v', 'follower_battery_v', 'flap_command_shared_us',
             'flap_switch_shared_us', 'flap_close_shared_us', 'flap_opening_ms', 'hub1_rpm',
             'hub2_rpm', 'hub3_rpm', 'warning_sent_shared_us', 'warning_arrived_shared_us',
-            'warning_released_shared_us', 'predicted_arrival_shared_us'))
+            'warning_released_shared_us', 'predicted_arrival_shared_us',
+            'learning_off_reason', 'learning_off_shared_us', 'learned_moved_at_gust'))
         return nothing | batteries | {
             'run_name': self.log.run_name, 'simulated': int(self.simulated),
             'flight_number': self.flight_number, 'gust_number': self.gust_number,

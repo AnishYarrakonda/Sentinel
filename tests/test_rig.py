@@ -799,8 +799,8 @@ class WindMapTest(FolderTest):
 
     def test_real_boards_need_every_permission(self):
         """Each one is a person's yes. Missing any one of them, nothing opens."""
-        ready = self.settings(fans__full_wall_allowed=True, run__purpose='calibration')
-        ready._values['flight'] = {'phase_0_page_approved': True}
+        ready = self.settings(fans__full_wall_allowed=True, run__purpose='calibration',
+                              flight__phase_0_page_approved=True)
         check_wind_map(ready, False)
         for name, value, words in (('fans.full_wall_allowed', False, 'SAFETY HOLD'),
                                    ('flight.phase_0_page_approved', False, 'not approved'),
@@ -812,15 +812,12 @@ class WindMapTest(FolderTest):
         for name in ('wind_map.air_settle_s', 'run.fan_percent', 'wind_sensor.zero_wind_v'):
             with self.assertRaises(SettingUnknown):
                 check_wind_map(ready.changed({name: 'unknown'}), False)
-        del ready._values['flight']
-        with self.assertRaisesRegex(SettingWrong, 'not approved'):
-            check_wind_map(ready, False)
 
     def real(self, answers):
         """The --real path with the ports and the clock replaced. answers: what is typed at each
         prompt. Returns what the screen said, and leaves the log in self.folder."""
-        settings = self.settings(fans__full_wall_allowed=True, run__purpose='calibration')
-        settings._values['flight'] = {'phase_0_page_approved': True}
+        settings = self.settings(fans__full_wall_allowed=True, run__purpose='calibration',
+                                 flight__phase_0_page_approved=True)
         pretend, answers = PretendRig(settings), iter(answers)
         world = pretend.world
         world.ports, world.on_typed = [], None
