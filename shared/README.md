@@ -69,6 +69,8 @@ If a device restarts between two checks, its clock starts over. The next check s
 
     arrival = hit time + distance still to go / travel speed
 
+**Equally fresh?** One kind of warning makes one radio trip less than the other. `hold_before_sending_ms()` says how long that one has to wait first.
+
 ## Log files
 
 One folder per run, such as `2027-01-02_T5_run01`. It refuses to write into a folder that exists, so raw data can't be overwritten. Raw logs go in the team's Drive, not in this repo.

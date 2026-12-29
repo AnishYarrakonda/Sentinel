@@ -15,9 +15,14 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `firmware/rig_controller/rig_controller.ino`, both READMEs | Changed by Claude after the same review: a gust is refused if the flap switch is already pressed (version 1.1), with notes to match | Prompt 3 below |
 | 28 Dec 2026 | `shared/` (settings, coordinates, clocks, warning message, log files), `sim/` (the simulator), `tests/test_shared.py`, `tests/test_sim.py`, `.github/workflows/tests.yml`, `requirements.txt`, and the new parts of `README.md` and `.gitignore` | All written by Claude. The numbers in `shared/settings.toml` come from the approved plan and the team's measurements, except the `[sim]` ones, which Claude made up for testing | Prompt 4 below |
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lands gently instead of cutting the motors when something goes wrong, lands at 0.3 m of drift instead of cutting at 0.5 m, and one drone's lost radio no longer makes the other one drop. 13 more tests | Prompt 5 below |
+| 28 Dec 2026 | `shared/settings.toml` | Changed by Claude: the two base station spots were swapped, so station 2 is on the cabinet. A team member gave the right spots | Part of the message: "base station mix-up, yeah, I actually put 2 on the cabinet. Just fix it." |
 | 28 Dec 2026 | `shared/settings.py`, `shared/settings.toml`, `shared/clocks.py`, `shared/gust_log.py`, `sim/run_gust.py`, both test files for them, and the READMEs | Changed by Claude after a review: a run refuses to start if its warning settings or battery labels are unknown, a device that restarted is caught, each gust row is saved right away, a `flight_number` column, and blocks of 18 | Prompt 6 below |
-| 28 Dec 2026 | `shared/settings.toml` | More `[analysis]` settings, and pretend values for them, added by Claude | Prompt 7 below |
-| 28 Dec 2026 | `analysis/` (log checker, discard rules, measures, statistics, Phase 0 outputs, charts, pretend data), `tests/test_analysis.py`, the new `[analysis]` and `[pretend]` settings in `shared/settings.toml`, and small additions to `requirements.txt`, `.gitignore` and `README.md` | All written by Claude. The names of most `[analysis]` settings come from another team member's Claude, in pull request 7. The `[pretend]` numbers are made up | Prompt 7 below. The same prompt was also run by a second team member's Claude, which wrote this part |
+| 28 Dec 2026 | `rig/`, `firmware/fan_pico/`, `tests/test_rig.py`, `tests/arduino_on_pc/` | All written by Claude: the gust runner, the fan patterns, one stop for everything, the bench programs and checklist, the Pico program and its wiring table | Prompt 7 below |
+| 28 Dec 2026 | `firmware/rig_controller/` (version 1.2), `shared/settings.toml`, `shared/settings.py`, `shared/warning.py`, `sim/pretend_boards.py`, `sim/run_gust.py`, `tests/test_shared.py`, `tests/test_sim.py`, and the READMEs | Changed by Claude: the Arduino reports the flap switch during a gust, tells its time and stops itself after 1 quiet second. New settings for the fans and gust order. The warning with the shorter trip waits one radio hop | Prompt 7 below |
+| 28 Dec 2026 | `shared/settings.toml` | More `[analysis]` settings, and pretend values for them, added by Claude | Prompt 8 below |
+| 28 Dec 2026 | `control/`, `estimator/`, `tests/test_control.py`, `tests/test_estimator.py`, `docs/controller-design-note.md`, the new groups in `shared/settings.toml`, a one-line fix in `sim/wind.py` with its test, and small changes to the READMEs, `requirements.txt` and `.gitignore` | All written by Claude. The PID numbers come from Bitcraze's firmware, release 2026.08. The learning idea comes from Lamb et al., arXiv 2310.09502 | Prompt 9 below |
+| 28 Dec 2026 | `control/follower.py`, `control/warning_response.py`, `control/freeze.py`, `tests/test_control.py`, `rig/BENCH-CHECKLIST.md`, `firmware/rig_controller/README.md`, `README.md` | Changed by Claude after a review: a reset also forgets the last warning, the freeze covers the gust types, the radio delay, the path, the fans and the warning route, and a warning to keep hands off the flaps while the servo has power | Prompt 10 below |
+| 28 Dec 2026 | `analysis/` (log checker, discard rules, measures, statistics, Phase 0 outputs, charts, pretend data), `tests/test_analysis.py`, the new `[analysis]` and `[pretend]` settings in `shared/settings.toml`, and small additions to `requirements.txt`, `.gitignore` and `README.md` | All written by Claude. The names of most `[analysis]` settings come from another team member's Claude, in pull request 7. The `[pretend]` numbers are made up | Prompt 8 below. The same prompt was also run by a second team member's Claude, which wrote this part |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -71,7 +76,26 @@ The team captain asked for a different job to be done "before that". Claude took
 
 > Okay, I want you to Review that PR yourself and then merge it. Fix any problems and merge it.
 
-**Prompt 7 (28 Dec 2026).** One team member's Claude wrote this prompt, and that team member asked for it to be run. The link to our private folder is left out.
+**Prompt 7 (28 Dec 2026).** One team member's Claude wrote this prompt, and the team captain asked for it to be run.
+
+> You are the fan wall agent for SENTINEL. First read "Rules for every agent" in this doc and everything it links to.
+>
+> Check the Notes Channel first. [Teammate] may have taken the Pico program. If so, don't write a second one: do the other parts and agree on the message format with his Claude.
+>
+> Goal: finish the code that runs the fans and flaps. Your folders are firmware/ and rig/.
+>
+> Build:
+> 1. The Pico program for separate fan speeds: 3 Picos, 35 fans named R1C1 to R5C7, plain text lines over USB. Choose pins that don't share a speed signal, and give the wiring table. The level shifters go between the Pico pins and the fans. Check whether they invert the signal, and what the fans do while a Pico is starting up or unplugged.
+> 2. The fan patterns: all on, half on, diagonals, top rows, bottom rows, and the lopsided gust. A one-fan check that shows whether 0% really stops a fan.
+> 3. One stop for everything: the computer sends stop to the Arduino and every Pico, and each board also stops by itself if it hears nothing for 1 second. The Arduino's stop must close the flaps safely.
+> 4. The gust runner on the computer: random 8 to 14 s waits, balanced shuffled blocks of 18 (3 warnings x 2 controllers x 3 gust types, or 9 if a flight can hold only one controller) with the seed saved, gust types from 1-scope.md, and the flap switch time as time zero. Throw out any gust with a switch time of -1. Only the reference warning may see the switch time. Add a test that proves the other conditions can't.
+> 5. A bench checklist, in order, that a person can follow with the fan power off first. Include uploading rig program 1.1, checking the servo's closed and open angles, and measuring the flap opening time.
+>
+> Warn clearly in the README that opening the Arduino's serial port restarts it and the fans can jump to full speed.
+>
+> Done means: a pull request where a full pretend session runs from start to stop, and every stop path is tested.
+
+**Prompt 8 (28 Dec 2026).** One team member's Claude wrote this prompt, and that team member asked for it to be run. The link to our private folder is left out.
 
 > You are the analysis agent for SENTINEL. First read "Rules for every agent" in this doc and everything it links to.
 >
@@ -89,3 +113,19 @@ The team captain asked for a different job to be done "before that". Claude took
 > Test the code by giving it pretend data with a known answer and checking that it finds that answer. Also give it data with no effect, and check that it doesn't find one.
 >
 > Done means: a pull request where one command goes from raw pretend logs to finished tables and charts.
+
+**Prompt 9 (28 Dec 2026), written by a teammate's Claude and run by the captain.** Shortened. The full text is in the team's "Agent prompts" doc.
+
+> Goal: build the learning controller, the response to a warning, and the scout's wind estimate. Your folders are control/ and estimator/.
+>
+> First write a one-page design note. Cover what the paper (arXiv 2310.09502) does, which parts we use, which we simplify, and what is new. Where each piece runs. What each drone has room for.
+>
+> Then build: 1. PID as the baseline, using the drone's standard controller, with its settings recorded. 2. The learning controller, with hard limits on how much it can add, and a fallback to plain PID if anything looks wrong. 3. The warning response as a separate, limited term that fades out. It must be exactly the same for PID and the learning controller. With no warning, it must add exactly zero. 4. The wind estimate on the scout: the physics formula first, then a small network of about 10,000 numbers that uses the last 100 ms at 100 Hz. Split the data by whole flights. Tune on G-med only. 5. A freeze step: save all settings with a version number before the main trials, and refuse to run a main trial with unfrozen settings. The learning controller may adapt during a gust, but it must go back to the same saved starting state before every gust. Log each reset.
+>
+> There is no real flight data yet. Test in the simulator, and never describe that as performance. List exactly which recordings you need from Phase 0.
+
+**Prompt 10 (28 Dec 2026), the parts about this work.**
+
+> Okay, I want you to Review that PR yourself and then merge it. Fix any problems and merge it.
+
+> And then just run all your tests, run all the code tests, make the PRs, merge everything, do all of that without any human input.

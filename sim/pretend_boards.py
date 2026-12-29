@@ -1,10 +1,10 @@
 """Pretend Arduino and pretend Picos. No USB port is opened.
 
-The Arduino copies the replies of the real program, version 1.1, so code that
-talks to one can talk to the other. The Pico program doesn't exist yet, so its
-messages are only a proposal:
+Both copy the replies of the real programs in firmware/ (rig_controller 1.2 and
+fan_pico 1), so code that talks to one can talk to the other. A Pico understands:
 
     f R1C1 40    set one fan to 40 percent     ->  OK,FAN,R1C1,40
+    s            status                        ->  STATUS,<board number>,<fans on>
     k            keep going, I'm still here    ->  (no reply)
     x            stop: all its fans to 0       ->  OK,STOP
     (nothing heard for 1 second)               ->  fans to 0, FAULT,QUIET
@@ -14,7 +14,7 @@ from sim.world import DeviceClock, Link
 
 
 class PretendArduino:
-    """The rig program, version 1.1: flaps, flap switch and hub speeds."""
+    """The rig program, version 1.2: flaps, flap switch and hub speeds."""
 
     def __init__(self, world, wall, reply_to):
         get = world.settings.get
@@ -28,8 +28,9 @@ class PretendArduino:
         self.open_us = self.switch_us = None
         self.opened_at = 0
         self.waiting_for_switch = False
+        self.heard_us = world.now_us
         world.every(1000, self._check)
-        self.reply('INFO,SENTINEL rig_controller v1.1 ready')
+        self.reply('INFO,SENTINEL rig_controller v1.2 ready')
 
     def _switch_pressed(self):
         return self.wall.flaps_open(self.world.now_us) >= 1.0
@@ -56,7 +57,7 @@ class PretendArduino:
         if self.waiting_for_switch and self._switch_pressed():
             self.waiting_for_switch = False
             self.switch_us = self.clock.now_us()
-            # Version 1.1 stays silent during a gust. See the sim README.
+            # The old version 1.1 stayed silent during a gust. See the sim README.
             if self.mode == 'held' or self.world.settings.get('sim.switch_sent_during_gust'):
                 self.reply('EVT,SWITCH,%d' % self.switch_us)
         elif (self.waiting_for_switch
@@ -68,9 +69,21 @@ class PretendArduino:
                 self._gust_line(close_us)
         if self.mode == 'gust' and open_for_ms >= self.gust_ms:
             self._gust_line(self._close()[0])
+        quiet_ms = (self.world.now_us - self.heard_us) / 1000
+        if ((self.fan_percent > 0 or self.mode != 'closed')
+                and quiet_ms > self.world.settings.get('arduino.stop_if_quiet_ms')):
+            self.fan_percent = 0
+            close_us, was_gust = self._close()
+            self.reply('FAULT,QUIET')
+            if was_gust:
+                self._gust_line(close_us)
+
+    def _hub_rpms(self):
+        return [self.wall.rpm()] * 3      # every hub shows the average of the whole wall
 
     def receive(self, line):
         """One command, the same letters as the real program."""
+        self.heard_us = self.world.now_us
         command, _, value = line.strip().lower().partition(' ')
         if command == 'x':
             self.fan_percent = 0
@@ -87,7 +100,7 @@ class PretendArduino:
                 self._set_fans(int(value))
             else:
                 self._gust(int(value))
-        elif command not in ('o', 'c', 's'):
+        elif command not in ('o', 'c', 's', 't', 'k'):
             self.reply('ERR,UNKNOWN_COMMAND')
         elif value:
             self.reply('ERR,UNEXPECTED_VALUE')
@@ -103,10 +116,11 @@ class PretendArduino:
             self.reply('OK,CLOSE,%d' % close_us)
             if was_gust:
                 self._gust_line(close_us)
+        elif command == 't':
+            self.reply('OK,TIME,%d' % self.clock.now_us())
         elif command == 's':
-            rpm = '%d' % self.wall.rpm()
-            self.reply('STATUS,%d,%s,%s,%s,%d,%s,%d' % (
-                self.fan_percent, rpm, rpm, rpm,
+            self.reply('STATUS,%d,%d,%d,%d,%d,%s,%d' % (
+                self.fan_percent, *self._hub_rpms(),
                 self.fan_percent > 0 and self.wall.settled(),
                 'CLOSED' if self.mode == 'closed' else 'OPEN', self._switch_pressed()))
 
@@ -139,8 +153,9 @@ class PretendArduino:
 class PretendPico:
     """Runs some of the fans. Stops them by itself if the computer goes quiet."""
 
-    def __init__(self, world, wall, fans, reply_to):
+    def __init__(self, world, wall, fans, reply_to, number=1):
         self.world, self.wall, self.fans = world, wall, fans   # fans: [(row, column), ...]
+        self.number = number
         self.reply = Link(world, 'usb', reply_to).send
         self.heard_us = 0
         world.every(10_000, self._check)
@@ -160,6 +175,10 @@ class PretendPico:
         self.heard_us = self.world.now_us
         words = line.split()
         if words == ['k']:
+            return
+        if words == ['s']:
+            on = sum(1 for fan in self.fans if self.wall.percent[fan])
+            self.reply('STATUS,%d,%d' % (self.number, on))
             return
         if words == ['x']:
             self._stop()
