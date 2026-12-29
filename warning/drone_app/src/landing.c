@@ -2,7 +2,8 @@
 //
 // The computer says "still here" 5 times a second. If that stops while the drone is
 // flying, this comes down gently on the spot, stops the motors on the floor and locks
-// them. It never stops the motors in the air.
+// them. It only stops the motors when it reads as down, or 3 seconds after it should
+// have been.
 //
 // It does nothing until the first "still here", and it can't start a motor: it only
 // sends a flying command while the drone is already in the air. The computer's emergency

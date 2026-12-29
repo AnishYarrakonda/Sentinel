@@ -50,7 +50,7 @@ The motors are locked after every flight. Turn each drone off and on before the 
 The drone lands by itself. The maker's software can't do that, so it needs our app on the drone (`warning/drone_app/src/landing.c`). The computer tells the drone "I'm still here" 5 times a second. When the drone hears nothing:
 
 1. After 0.4 seconds it stays on its spot.
-2. After 1 second it comes down at 0.3 m/s, turns its motors off on the floor and locks them. If it doesn't know its sideways position, it comes down level and may slide.
+2. After 1 second it comes down at 0.3 m/s, turns its motors off and locks them. It only does that when it reads as down (under 0.10 m), or 3 seconds after it should have been, for example if it came down on a bed. So a wrong height reading could stop them too early. If it doesn't know its sideways position, it comes down level and may slide.
 
 Once it starts landing it ignores flying commands, even if the radio comes back. The emergency stop (ENTER twice) still works, **but only if the drone can hear it. With the radio gone, nobody can stop it, so stay clear.**
 
