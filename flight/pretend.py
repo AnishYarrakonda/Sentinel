@@ -36,6 +36,25 @@ class PretendTime:
                 thing.tick()
 
 
+class WorldTime:
+    """The same as PretendTime, but following the clock of sim/world.py, so pretend
+    drones can fly in front of the pretend fan wall."""
+
+    def __init__(self, world):
+        self.world, self.random, self.things = world, world.random, []
+        world.every(TICK_US, self._tick)
+
+    def _tick(self):
+        for thing in self.things:
+            thing.tick()
+
+    def now_us(self):
+        return self.world.now_us
+
+    def sleep(self, seconds):
+        self.world.run_for(seconds * 1e6)
+
+
 class PretendDrone:
     def __init__(self, time, name, spot, clock_start_us=5_000_000, clock_rate=1.00002,
                  delay_ms=(2, 5), app=None):
@@ -47,6 +66,8 @@ class PretendDrone:
         self.readings, self.packets, self.echoes = deque(), deque(), deque()
         self.battery_v, self.battery_drop = 4.15, 0.002      # volts, and volts per second
         self.wind = lambda position: 0.0                      # along x, in m/s
+        self.wind_estimate = None      # what its wind app would say. None: no such app
+        self.settings_on_board = {}    # for read_setting()
         self.yaw = 0.0
         self.deck, self.kp = True, POSITION_KP
         # Things a test can break
@@ -105,6 +126,9 @@ class PretendDrone:
     def facts(self):
         return {'lighthouse_deck': self.deck, 'controller': 1.0, 'estimator': 2.0,
                 'position_kp': self.kp}
+
+    def read_setting(self, name):
+        return float(self.settings_on_board[name])
 
     def is_open(self):
         return self.link_open
@@ -232,6 +256,8 @@ class PretendDrone:
             'acc_x_g': 0.0, 'acc_y_g': 0.0, 'acc_z_g': 1.0,
             'motor1': 0, 'motor2': 0, 'motor3': 0, 'motor4': 0,
             'battery_v': self.battery_v, 'flags': flags, 'angles': (self.angle, self.angle + 1)}
+        if self.wind_estimate is not None:
+            reading['wind_estimate_m_s'] = self.wind_estimate
         for name in self.broken:
             reading[name] = math.nan
         return reading

@@ -67,6 +67,7 @@ class Flight:
         self.on_reading = on_reading
         self.on_packet = None          # gust_side.py: on_packet(role, data) from the warning app
         self.on_step = None            # gust_side.py: called at the end of every step
+        self.more_checks = []          # functions that return more reasons not to fly
         self.drones = {role: DroneState(settings, role, link.name, link, plans[role])
                        for role, link in links.items()}
         self.took_off_us = None
@@ -159,6 +160,8 @@ class Flight:
                 add('its position is wandering')
             if not d.clock.ready:
                 add('no clock check yet')
+        for check in self.more_checks:
+            found += check()
         return found
 
     def take_off(self):
@@ -266,7 +269,7 @@ class Flight:
         row = {name: value for name, value in reading.items() if name not in ('flags', 'angles')}
         row |= {'gust_number': None, 'drone': d.role, 'arrival_time_shared_us': arrived,
                 'command_x_m': goal[0], 'command_y_m': goal[1], 'command_z_m': goal[2],
-                'wind_estimate_m_s': None}
+                'wind_estimate_m_s': reading.get('wind_estimate_m_s')}
         self.samples.append(row)
         if self.on_reading:
             self._outside(self.on_reading, d.role, row | {'sender_time_shared_us': when})

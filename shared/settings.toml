@@ -175,6 +175,7 @@ max_command_shift_m = 0.45     # lands if a controller asks for a spot farther t
 climb_speed_m_s = 0.3
 land_speed_m_s = 0.25          # same as fly_both.py
 level_land_speed_m_s = 0.4     # faster, because a drone that only stays level can slide
+last_gust_needs_s = 45         # a gust session lands instead of starting a gust with less flying time left than this
 max_flight_s = 240             # lands by itself after this long, whatever the battery says
 listen_s = 5                   # how long both drones must be steady before anyone can type go
 start_spot_ok_m = 0.15         # won't fly if a drone sits farther than this from its start spot
