@@ -278,7 +278,7 @@ class FlyBothTest(unittest.TestCase):
         self.assert_both_cut()
 
     def test_low_battery_does_not_fly(self):
-        self.world.two.battery = fly_both.MIN_BATTERY - 0.1
+        self.world.two.battery = 4.05   # just under the team's 4.1 V limit
         self.assertIn('Drone 2: battery too low', self.run_script())
         self.assert_never_flew()
 

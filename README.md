@@ -28,12 +28,12 @@ New code goes in the folder it fits: `drones/` for anything that talks to a dron
 
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
-| `fly_both.py` (this version, 27 Dec) | Yes, 9 tests with pretend drones | Not recorded | **Not flown yet** |
+| `fly_both.py` (this version, 28 Dec) | Yes, 9 tests with pretend drones | Not recorded | **Not flown yet** |
 | `rig_controller.ino` | No | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. | Not used with a flight yet |
 
-The version of `fly_both.py` just before this one made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
+An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
 
-**Known issue:** `fly_both.py` allows takeoff at 3.8 V. Our working limit is 4.1 V, so check the voltage it shows before typing `go`.
+**Battery limit:** `fly_both.py` won't take off if either drone is below 4.1 V. That's our working limit until we do a battery test, not a measured one.
 
 ## Run the tests (safe, nothing moves)
 

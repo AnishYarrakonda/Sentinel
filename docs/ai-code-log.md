@@ -10,6 +10,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 26 Dec 2026 | `drones/fly_both.py` | First version, written by Claude | Unknown (in an older chat) |
 | 27 Dec 2026 | `drones/fly_both.py` | Rewritten by Claude after the first tries: sets position to zero before takeoff, restarts the drones by radio, tests the Flow decks, checks the radio link and tries again by itself. After the first flight: a crash fix, and more readings saved | Unknown (in an older chat) |
 | 28 Dec 2026 | `README.md`, `.gitignore`, `docs/ai-code-log.md`, `tests/test_fly_both.py`, and the "Update, 28 Dec" note in the rig README | All written by Claude | Prompt 1 below |
+| 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lowest takeoff battery raised from 3.8 V to 4.1 V, with the test and README to match | Prompt 2 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -26,3 +27,9 @@ Our notes don't record a team member editing any of these files by hand. If you 
 > Say how each thing was tested: simulation, bench or flight.
 >
 > Fair rule: AI can write starting code only if we say which parts AI wrote and keep a log of the prompts. So keep docs/ai-code-log.md in the repo with the date, file, what you wrote and the prompt.
+
+**Prompt 2 (28 Dec 2026).** Claude suggested this fix and asked:
+
+> fly_both.py allows takeoff at 3.8 V, but your limit is 4.1 V. Should I fix that?
+
+The team captain asked for a different job to be done "before that". Claude took that as a yes.
