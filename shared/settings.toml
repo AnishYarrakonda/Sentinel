@@ -232,6 +232,33 @@ travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot
 expected_m_s = 2.5             # estimate from the October spec, never measured
 sensor_beside_scout_m = 0.20   # plan
 
+[wind_sensor]                  # read by the Arduino, turned into m/s by rig/wind_sensor.py. Not wired yet
+kind = "none"                  # none or rev_p. We don't know if the team has the Rev P (F3)
+spot = "beside_scout"          # or its own place: [meters from the flaps, y, height], such as [2.25, 0.0, 1.20]
+readings_per_s = 100           # program: rig_controller 1.3
+pin_out = "A0"                 # proposed
+pin_temperature = "A1"         # proposed
+board_5v_v = "unknown: measure 5V to GND on the Arduino with a multimeter, sensor connected and USB in"
+zero_wind_v = "unknown: the sensor's OUT voltage in still air, with a glass over its tip. Type w in python -m rig.bench console"
+max_out_v = 3.3                # maker
+below_zero_ok_v = 0.10         # proposed: a little under the still-air voltage is calm. More means it isn't heated or has no power
+temperature_ok_c = [5, 45]     # proposed: outside this the thermometer is wrong
+stuck_after_s = 3.0            # proposed: the same number for this long is suspicious. If the gust then changes it, it was only calm air
+stuck_within_counts = 1        # proposed: the same number, give or take this
+
+[wind_map]                     # rig/wind_map.py. All proposed, from steps 2 and 5 of the draft Phase 0 page
+from_flaps_start_m = 0.75
+from_flaps_end_m = 2.75
+to_each_side_m = 0.40
+grid_step_m = 0.20             # 55 points
+grid_height_m = 1.20
+low_step_m = 0.40              # 18 points, for the all-on pattern
+low_height_m = 0.90
+heights_m = [0.80, 0.90, 1.00, 1.10, 1.20, 1.30]   # at the follower spot
+record_s = 30
+air_settle_s = 5               # chosen 28 Dec (TD75): wait this long after the fans are steady. Check it at the first real point
+low_medium_high_percent = [40, 60, 80]   # chosen 28 Dec (TD76). STARTING GUESSES to try in step 2, not measured
+
 [estimator]                    # see estimator/README.md
 history_ms = 100               # plan
 rate_hz = 100                  # plan
@@ -291,7 +318,7 @@ fade_ms = 300                  # time to fade from the full limit to zero
 # but each check brings back one message and we need 300 a second from each drone. Test this first.
 drone_to_drone_rate_limit = 500
 
-[arduino]                      # program (firmware/rig_controller, version 1.2)
+[arduino]                      # program (firmware/rig_controller, version 1.3)
 baud = 115200
 pin_fan = 11
 pin_servo = 8
@@ -347,7 +374,7 @@ hub_speed_fans = ["R5C1", "R5C3", "R5C6"]   # build notes: each hub reports one 
 one_fan_check_percent = 50     # proposed
 one_fan_check_s = 10           # proposed
 
-[fan_patterns]                 # proposed (F11): the plan names them but doesn't say which fans. Seen from the front, # is on
+[fan_patterns]                 # chosen 28 Dec (TD21, F11). The plan only names them. Seen from the front, # is on
 all_on      = ["#######", "#######", "#######", "#######", "#######"]
 half_on     = ["#.#.#.#", ".#.#.#.", "#.#.#.#", ".#.#.#.", "#.#.#.#"]
 diagonals   = ["##..##.", ".##..##", "..##..#", "#..##..", "##..##."]
@@ -472,6 +499,8 @@ acc_noise_g = 0.01
 "gusts.G-asym.reference_strength_m_s" = 1.4
 "fans.stops_at_zero" = true
 "fans.settle_s" = 4
+"wind_sensor.board_5v_v" = 5.02
+"wind_sensor.zero_wind_v" = 1.35
 "battery.min_usable_v" = 3.6
 "battery.max_usable_v" = 4.25
 "analysis.approved_by" = "nobody, this is pretend data"

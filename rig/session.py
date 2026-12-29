@@ -19,10 +19,11 @@ import traceback
 from shared.clocks import ClockMatch
 from shared.settings import SettingWrong, check_run, controller_and_warning
 from shared.coordinates import spacing_m
-from rig.boards import StopNow, opening_ms
+from rig.boards import ARDUINO, StopNow, opening_ms
 from rig.patterns import fan_speeds
 from rig.plan import wait_s
 from rig.reference import ReferenceWarning
+from rig.wind_sensor import WindLog, gust_reaches, make_sensor
 
 LOOK_US = 50_000             # how often the wait looks if the drones are still fine
 AFTER_WINDOW_US = 500_000    # a little extra after the 4 s window
@@ -68,6 +69,7 @@ def check_before_start(settings, plan, flight, simulated):
                            'count gusts that never happened.' % (plan.used_for, used_for))
     for name in ('fans.settle_s', 'run.fan_percent'):
         settings.get(name)
+    make_sensor(settings)        # stops here if there is a sensor without a calibration
     kinds = {(gust['test'], gust['gust_type'], gust['added_delay_ms'], gust['spacing']): gust
              for gust in plan.gusts}
     for gust in kinds.values():
@@ -96,6 +98,7 @@ class GustRunner:
         self.clock = ClockMatch(settings.get('arduino.clock_wraps_at_us'))
         self.gust_number = 0
         self.good = 0
+        self.wind = WindLog(settings, self.clock, log)
         rig.on_line = self.log_line
 
     # ---------- the session ----------
@@ -111,19 +114,20 @@ class GustRunner:
             for _ in range(2):          # two checks show how fast the Arduino's clock runs
                 self.check_clock()
                 self.time.run_for(1_100_000)
+            self.start_wind_sensor()
             failed = 0
             while self.good < how_many:
                 gust = self.plan.next()
                 if gust is None:
                     reason = 'the whole plan is done'
                     break
-                if self.one_gust(gust):
-                    self.good += 1
-                    failed = 0
-                else:
-                    failed += 1
-                    if failed >= self.settings.get('gust_schedule.failed_gusts_in_a_row'):
-                        raise StopNow('%d gusts in a row did not count' % failed)
+                reason_not = self.one_gust(gust)
+                self.good += reason_not is None
+                # Only a rig problem ends the session. A drone a little off its spot doesn't.
+                # Any other board fault never gets here: it raises StopNow right away.
+                failed = failed + 1 if reason_not == 'flap_switch_missing' else 0
+                if failed >= self.settings.get('gust_schedule.failed_gusts_in_a_row'):
+                    raise StopNow('%d gusts in a row had no flap switch time' % failed)
         except StopNow as why:
             reason = str(why)
         except KeyboardInterrupt:
@@ -136,7 +140,7 @@ class GustRunner:
         return reason, missing
 
     def one_gust(self, gust):
-        """One gust from fans to log. Returns True if it counts so far."""
+        """One gust from fans to log. Returns None if it counts so far, or why not."""
         own = settings_for(self.settings, gust)
         self.gust_number += 1
         controller, warning = controller_and_warning(own)
@@ -154,6 +158,7 @@ class GustRunner:
 
             wait = wait_s(own, self.plan.seed, gust['planned_number'], self.plan.attempt(gust))
             row['wait_s'] = wait
+            self.wind.start(self.gust_number)
             self.watch_drones(wait * 1e6)
 
             if warning == 'reference' and getattr(self.flight, 'has_drones', True):
@@ -167,10 +172,29 @@ class GustRunner:
             raise
         finally:
             self.rig.on_switch = None
+            self.finish_wind(own)
             reason = self.finish_row(row, reason, reference)
             self.log.write('gusts', row)
             self.plan.note(gust['planned_number'], self.log.run_name, self.gust_number, reason)
-        return reason is None
+        return reason
+
+    def start_wind_sensor(self):
+        if self.wind.sensor is None:
+            self.say('WARNING: no wind sensor (wind_sensor.kind in settings.toml). Nobody can '
+                     'check the wind before a gust, so none of these gusts can count as data.')
+            return
+        self.rig.on_wind = self.wind.heard
+        self.rig.tell(ARDUINO, 'w 1')
+
+    def finish_wind(self, own):
+        if self.wind.sensor is None:
+            return
+        line = self.rig.gust_line
+        came = bool(line) and line[3] != -1 and gust_reaches(own, fans_for(own), self.wind.spot)
+        problem = self.wind.finish(self.clock.to_shared_us(line[2]) if line else None, came)
+        if problem:
+            self.say('WARNING: gust %d has no wind reading right before it (%s), so it can not '
+                     'count as data. Check the sensor.' % (self.gust_number, problem))
 
     # ---------- the steps of one gust ----------
 
