@@ -25,6 +25,8 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: in the air, ENTER once lands both drones and ENTER a second time cuts the motors. A lost keyboard lands both. Tests for all of it. Simulation only | Prompt 12 below |
 | 28 Dec 2026 | `analysis/` (log checker, discard rules, measures, statistics, Phase 0 outputs, charts, pretend data), `tests/test_analysis.py`, the new `[analysis]` and `[pretend]` settings in `shared/settings.toml`, and small additions to `requirements.txt`, `.gitignore` and `README.md` | All written by Claude. The names of most `[analysis]` settings come from another team member's Claude, in pull request 7. The `[pretend]` numbers are made up | Prompt 8 below. The same prompt was also run by a second team member's Claude, which wrote this part |
 | 28 Dec 2026 | `control/`, `shared/gust_log.py`, `rig/session.py`, `sim/run_gust.py`, `tests/test_control.py`, `docs/controller-design-note.md` | Changed by Claude after a review: three new columns in `gusts.csv` say if and when the learning part switched off, and how far its numbers had moved when the gust started | Same work as Prompt 9 below, plus a review by a teammate's Claude |
+| 28 Dec 2026 | `flight/`, `warning/` (with the C code in `warning/drone_app/`), `tests/test_flight.py`, `tests/test_warning_routes.py`, the new groups in `shared/settings.toml`, and the new parts of `README.md`, `.gitignore` and the test workflow | All written by Claude. The limits come from the approved plan. The other new numbers are Claude's proposals and say so | Prompt 11 below |
+| 28 Dec 2026 | `flight/flight.py`, `flight/fly_path.py`, `flight/README.md`, `README.md`, `tests/test_flight.py` | Changed by Claude: ENTER once lands every drone, ENTER twice cuts every motor. The old `x` key is gone | Prompt 12 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -131,6 +133,24 @@ The team captain asked for a different job to be done "before that". Claude took
 > Okay, I want you to Review that PR yourself and then merge it. Fix any problems and merge it.
 
 > And then just run all your tests, run all the code tests, make the PRs, merge everything, do all of that without any human input.
+
+**Prompt 11 (28 Dec 2026).** One team member's Claude wrote this prompt, and the team captain asked for it to be run. The link to our private folder is left out.
+
+> You are the flight agent for SENTINEL. First read "Rules for every agent" in this doc and everything it links to.
+>
+> Goal: finish the code that flies the paths and carries the warning. Your folders are flight/ and warning/. Leave drones/fly_both.py as it is. It is the practice program.
+>
+> Build:
+> 1. Paths: line, circle, ellipse and helix, with size, speed and position from settings. Before takeoff, check that the path plus the 0.30 m limit fits the room, stays clear of the fan wall and stays inside the tracking area. Refuse to fly if it doesn't.
+> 2. Safety, matching the approved plan: land if a drone is more than 0.30 m from its commanded spot, or if the radio is lost for 1 second. Refuse takeoff below 4.1 V. Handle broken position readings and a Lighthouse dropout. A person types go for every flight, and one key lands everything. Say what happens if the computer itself freezes.
+> 3. One-drone Phase 0 flights first, then scout and follower together at 1.5 m and 0.75 m, with the scout 0.3 m lower.
+> 4. Warnings: drone to drone, and through the computer, behind one switchable setting. The same delay queue for scout and reference warnings, 0 to 600 ms in steps of 100. Measure the delay and jitter of each route, and give a short test a person can run to choose one.
+> 5. The arrival estimate from Addendum 1 Section 3: remaining distance along the wind divided by estimated wind speed. Handle a very low or missing wind speed safely.
+> 6. Full logs in Agent 2's format, and automatic marking of gusts that break the discard rules.
+>
+> Read the Bitcraze documentation for the current firmware and Python library instead of relying on memory. Link the pages you used.
+>
+> Done means: a pull request where every path, every abort rule and both warning routes pass with pretend drones.
 
 **Prompt 12 (28 Dec 2026).** The team captain, about what ENTER does in the air.
 
