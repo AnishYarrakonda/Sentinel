@@ -22,7 +22,7 @@
 [run]
 test = "T1"                    # T1 to T6, see [tests] below
 gust_type = "G-med"            # a name from [gusts]
-path = "line"                  # line, circle, ellipse, helix. The main-test path isn't picked yet (F4)
+path = "line"                  # line, circle, ellipse, helix. Phase 0 flies all four, then the most repeatable one is used (F4)
 spacing = "main"               # main (1.50 m) or near (0.75 m)
 added_delay_ms = 0             # must be in warning.allowed_added_delays_ms
 warning_route = "computer"     # computer or drone_to_drone. Proposed: start here, measure both, then choose
@@ -123,7 +123,7 @@ circle_width_m = 0.25
 ellipse_length_m = 0.40        # that the long side points downwind is assumed
 ellipse_width_m = 0.20
 helix_width_m = 0.25
-helix_rise_m = 0.30
+helix_rise_m = 0.30             # ends at the spot height, so the follower goes from 0.90 to 1.20 m
 
 
 # ---------- Warning ----------

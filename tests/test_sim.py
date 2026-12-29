@@ -284,6 +284,7 @@ class BoardsTest(unittest.TestCase):
                            ('ellipse', (0.4, 0.2, 0)), ('helix', (0.25, 0.25, 0.3))):
             settings = sim_settings({'run.path': path})
             spots = [spot_on_path(settings, (1.5, 0, 1.2), i / 100) for i in range(3000)]
+            self.assertAlmostEqual(max(z for _, _, z in spots), 1.2, delta=0.005)
             for axis, wanted in zip(zip(*spots), size):
                 self.assertAlmostEqual(max(axis) - min(axis), wanted, delta=0.005)
             steps = [sum((b - a) ** 2 for a, b in zip(p, q)) ** 0.5 for p, q in zip(spots, spots[1:])]

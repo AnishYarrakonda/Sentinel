@@ -25,8 +25,8 @@ def spot_on_path(settings, center, seconds):
     # only right on average, which is close enough for testing code.
     around = 2 * math.pi * math.sqrt((long ** 2 + wide ** 2) / 2)
     angle = 2 * math.pi * speed * seconds / around
-    if kind == 'helix':             # up for half of the time, then back down
+    if kind == 'helix':             # up to the spot's height, then back down
         rise = get('paths.helix_rise_m')
         turns = (angle / (2 * math.pi) / 3) % 2
-        z += rise * ((turns if turns <= 1 else 2 - turns) - 0.5)
+        z += rise * ((turns if turns <= 1 else 2 - turns) - 1)
     return (x + long * math.cos(angle), y + wide * math.sin(angle), z)
