@@ -9,6 +9,7 @@ import contextlib
 import glob
 import importlib.util
 import io
+import json
 import os
 import re
 import shutil
@@ -30,8 +31,11 @@ from rig.plan import GustPlan, conditions, make_plan, wait_s  # noqa: E402
 from rig.pretend import PretendFlight, PretendRig, sim_settings  # noqa: E402
 from rig.run import main, person_says, pretend_session  # noqa: E402
 from rig.session import GustRunner, NoDrones, check_before_start  # noqa: E402
+from rig.wind_map import WindMap, points  # noqa: E402
+from rig.wind_map import check_before_start as check_wind_map, main as wind_map_main  # noqa: E402
+from rig.wind_map import real_map as real_wind_map  # noqa: E402
 from rig.wind_sensor import RevP, sensor_spot, stuck  # noqa: E402
-from shared.gust_log import RunLog, read  # noqa: E402
+from shared.gust_log import RunLog, next_run_name, read  # noqa: E402
 from shared.settings import SettingUnknown, SettingWrong, load  # noqa: E402
 from shared.warning import hold_before_sending_ms, unpack  # noqa: E402
 
@@ -648,6 +652,208 @@ class WindSensorTest(FolderTest):
     def test_sensor_can_stand_somewhere_else(self):
         self.assertEqual(sensor_spot(load().changed({'wind_sensor.spot': [2.25, 0.1, 1.2]})),
                          (1.5, 0.1, 1.2))
+
+
+class WindMapTest(FolderTest):
+    """Records wind with the flaps held open. Nobody is near while the fans run."""
+    PLACES = [(0.75, 0.0, 0.9), (2.25, 0.2, 1.2)]
+
+    def settings(self, **changes):
+        return sim_settings({'wind_sensor.kind': 'rev_p', 'wind_map.record_s': 5} | {
+            k.replace('__', '.'): v for k, v in changes.items()})
+
+    def do(self, places=None, ask=None, first=1, prepare=None, **changes):
+        """Returns (reason, missing, next point), and keeps pretend, asked and the log."""
+        settings, self.asked = self.settings(**changes), []
+        self.pretend = pretend = PretendRig(settings)
+        if prepare:
+            prepare(pretend)
+
+        def person(question, place):
+            self.asked.append((question, place, pretend.wall.running(), pretend.flaps_open()))
+            if place:
+                pretend.boards[ARDUINO].sensor_at = place
+            answer = ask(len(self.asked)) if ask else None
+            return answer if answer is not None else 'go' if 'Type go' in question else 'off'
+
+        log = RunLog(self.folder, next_run_name(self.folder, 'SIM-Phase0-map'), settings)
+        self.addCleanup(log.close)
+        self.said = []
+        answer = WindMap(settings, pretend.rig, pretend.world, log, person, True,
+                         self.said.append).run(places or self.PLACES, first)
+        log.close()
+        self.wind, self.raw, self.events = (read(log.folder, n)
+                                            for n in ('wind', 'wind_raw', 'events'))
+        pretend.world.run_for(200_000)
+        self.assertEqual((pretend.wall.running(), pretend.flaps_open()), (0, 0))
+        return answer
+
+    def test_points_match_the_phase_0_page(self):
+        settings = load()
+        grid, low = points(settings, 'grid'), points(settings, 'low')
+        self.assertEqual((len(grid), len(set(grid)), len(low)), (55, 55, 18))
+        self.assertEqual((grid[0], grid[-1]), ((0.75, -0.4, 1.2), (2.75, 0.4, 1.2)))
+        self.assertEqual((low[0], low[-1]), ((0.75, -0.4, 0.9), (2.75, 0.4, 0.9)))
+        self.assertEqual(points(settings, 'check'), [(0.75, 0.0, 0.9), (2.25, 0.0, 1.2)])
+        self.assertEqual([p[2] for p in points(settings, 'heights')],
+                         [0.8, 0.9, 1.0, 1.1, 1.2, 1.3])
+        with self.assertRaises(SettingWrong):
+            points(settings, 'everywhere')
+
+    def test_a_whole_run(self):
+        self.assertEqual(self.do(), ('finished', [], None))
+        self.assertEqual({row['gust_number'] for row in self.wind}, {''})
+        for x, y, z in (('0.0', '0.0', '0.9'), ('1.5', '0.2', '1.2')):
+            speeds = [float(r['wind_m_s']) for r in self.wind
+                      if (r['x_m'], r['y_m'], r['z_m']) == (x, y, z)]
+            self.assertAlmostEqual(len(speeds), 500, delta=3)
+            self.assertGreater(min(speeds), 1.0)          # only steady wind, no build-up
+        self.assertEqual(len(self.wind), len(self.raw))
+        self.assertEqual([e['detail'].split(': ')[1] for e in self.events
+                          if e['event'] == 'wind_point'], ['good', 'good'])
+
+    def test_waits_for_the_air_before_recording(self):
+        first = []
+        for seconds in (0, 5):
+            self.do(wind_map__air_settle_s=seconds)
+            first.append(int(self.wind[0]['arrival_time_shared_us']))
+        self.assertAlmostEqual(first[1] - first[0], 5e6, delta=1e5)
+
+    def test_fans_and_flaps_are_off_whenever_the_program_talks_to_a_person(self):
+        self.do()
+        self.assertEqual(['off' if 'type off' in q else 'go' for q, *_ in self.asked],
+                         ['off', 'go'] * 2)
+        for question, _, running, _ in self.asked:
+            self.assertEqual(running, 0, question)
+        self.assertEqual([flaps for *_, flaps in self.asked], [0] * 4)
+
+    def test_only_the_exact_word_goes_on(self):
+        for answers in ({1: ''}, {1: 'go'}, {2: ''}, {2: 'yes'}, {2: 'q'}):
+            reason, missing, following = self.do(ask=answers.get)
+            self.assertIn('nobody typed', reason)
+            self.assertEqual((missing, following, self.wind), ([], 1, []))
+
+    def stop_while_recording(self, action):
+        def prepare(pretend):
+            def look():
+                if any('Recording' in line for line in self.said):
+                    pretend.world.after(2e6, lambda: action(pretend))
+                else:
+                    pretend.world.after(1e5, look)
+            pretend.world.after(1e5, look)
+        self.said = []
+        answer = self.do(prepare=prepare)
+        self.assertGreater(len(self.raw), 100)
+        self.assertEqual({row['wind_m_s'] for row in self.wind}, {''})    # kept, never counted
+        self.assertEqual({row['problem'] for row in self.raw}, {'stopped early'})
+        return answer
+
+    def test_enter_stops_everything(self):
+        self.assertEqual(self.stop_while_recording(lambda p: p.rig.person_stops()),
+                         ('someone pressed ENTER', [], 1))
+
+    def test_ctrl_c_stops_everything(self):
+        def press(_):
+            raise KeyboardInterrupt
+        self.assertEqual(self.stop_while_recording(press), ('someone pressed Ctrl-C', [], 1))
+
+    def test_unplugged_pico_stops_everything_and_is_reported(self):
+        reason, missing, _ = self.stop_while_recording(lambda p: p.unplugged.add('pico 2'))
+        self.assertIn('pico 2 stopped answering', reason)
+        self.assertEqual(missing, ['pico 2'])
+
+    def test_a_mistake_in_our_code_still_stops_everything(self):
+        def break_it(_):
+            raise ZeroDivisionError
+        with self.assertRaises(ZeroDivisionError):
+            self.stop_while_recording(break_it)
+        self.pretend.world.run_for(200_000)
+        self.assertEqual((self.pretend.wall.running(), self.pretend.flaps_open()), (0, 0))
+
+    def test_stuck_flaps_stop_everything(self):
+        self.assertIn('SWITCH_TIMEOUT', self.do(sim__flaps_stuck=True)[0])
+
+    def test_dead_sensor_is_never_calm_and_ends_after_two_tries(self):
+        for state in ('unplugged', 'unpowered', 'stuck'):
+            reason, _, following = self.do(
+                prepare=lambda p: setattr(p.boards[ARDUINO], 'wind_sensor', state))
+            self.assertIn('gave nothing 2 times at point 1', reason)
+            self.assertEqual(following, 1)
+            self.assertEqual({row['wind_m_s'] for row in self.wind}, {''})
+
+    def test_goes_on_where_it_stopped(self):
+        self.assertEqual(self.do(ask={3: ''}.get)[2], 2)
+        self.assertEqual(self.do(first=2), ('finished', [], None))
+        self.assertEqual({row['x_m'] for row in self.wind}, {'1.5'})
+
+    def test_pattern_and_speed_are_in_the_log(self):
+        main_folder = os.path.join(self.folder, 'out')
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            wind_map_main(['--pattern', 'top_rows', '--percent', '45', '--out', main_folder])
+        self.assertIn('SIMULATED', said.getvalue())
+        run, = os.listdir(main_folder)
+        self.assertRegex(run, r'_SIM-Phase0-map_run01$')
+        with open(os.path.join(main_folder, run, 'settings_used.json')) as f:
+            used = json.load(f)['run']
+        self.assertEqual((used['fan_pattern'], used['fan_percent']), ('top_rows', 45))
+
+    def test_real_boards_need_every_permission(self):
+        """Each one is a person's yes. Missing any one of them, nothing opens."""
+        ready = self.settings(fans__full_wall_allowed=True, run__purpose='calibration')
+        ready._values['flight'] = {'phase_0_page_approved': True}
+        check_wind_map(ready, False)
+        for name, value, words in (('fans.full_wall_allowed', False, 'SAFETY HOLD'),
+                                   ('flight.phase_0_page_approved', False, 'not approved'),
+                                   ('run.purpose', 'practice', 'calibration run'),
+                                   ('run.purpose', 'main', 'calibration run'),
+                                   ('wind_sensor.kind', 'none', 'no wind sensor')):
+            with self.assertRaisesRegex(SettingWrong, words):
+                check_wind_map(ready.changed({name: value}), False)
+        del ready._values['flight']
+        with self.assertRaisesRegex(SettingWrong, 'not approved'):
+            check_wind_map(ready, False)
+
+    def real(self, answers):
+        """The --real path with the ports and the clock replaced. answers: what is typed at each
+        prompt. Returns what the screen said, and leaves the log in self.folder."""
+        settings = self.settings(fans__full_wall_allowed=True, run__purpose='calibration')
+        settings._values['flight'] = {'phase_0_page_approved': True}
+        pretend, answers = PretendRig(settings), iter(answers)
+        world = pretend.world
+        world.ports, world.on_typed = [], None
+
+        def look():
+            """Types the next answer 1 s after a question, or ENTER during a recording."""
+            if world.on_typed and world.on_typed != pretend.rig.person_stops:
+                world.on_typed(next(answers))
+            world.after(1e6, look)
+        world.after(1e6, look)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), mock.patch('rig.real_ports.connect'), \
+                mock.patch('rig.real_ports.RealTime', return_value=world), \
+                mock.patch('rig.wind_map.Rig', return_value=pretend.rig), \
+                mock.patch('rig.run.person_says', return_value=True):
+            real_wind_map(settings, self.PLACES, self.folder, 1)
+        world.run_for(200_000)
+        self.assertEqual((pretend.wall.running(), pretend.flaps_open()), (0, 0))
+        return said.getvalue()
+
+    def test_the_real_path_with_pretend_boards(self):
+        said = self.real(['off', 'GO ', 'off', 'go'])
+        self.assertIn('Run over: finished', said)
+        self.assertIn('Turn the FAN POWER OFF now', said)
+        run, = os.listdir(self.folder)
+        self.assertRegex(run, r'\d_Phase0-map_run01$')
+
+    def test_enter_at_a_real_prompt_stops_everything(self):
+        said = self.real(['off', 'go', ''])
+        self.assertIn('nobody typed off', said)
+        self.assertIn('--from 2', said)
+
+    def test_real_command_refuses_today(self):
+        with mock.patch('rig.real_ports.connect', side_effect=AssertionError('opened a port')):
+            with self.assertRaisesRegex(SystemExit, 'SAFETY HOLD'):
+                wind_map_main(['--real'])
 
 
 class BenchTest(unittest.TestCase):

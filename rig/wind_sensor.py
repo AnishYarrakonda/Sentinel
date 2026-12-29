@@ -108,6 +108,26 @@ class WindLog:
         if self.gust_number is not None:
             self.readings.append((device_us, out_count, temperature_count, arrival_us))
 
+    def write(self, gust_number, spot, readings, spoiled=None):
+        """Write readings to both files. spoiled is a reason why none of them count.
+        Returns (shared time, what is wrong or None) for each one."""
+        x, y, z = spot
+        rows = []
+        for (device_us, out, temperature, arrival), same in zip(
+                readings, stuck(self.settings, [r[1] for r in readings])):
+            wind, problem = self.sensor.speed(out, temperature)
+            problem = problem or spoiled or ('stuck' if same else None)
+            shared_us = self.clock.to_shared_us(device_us)
+            self.log.write('wind', {
+                'gust_number': gust_number, 'sensor_time_us': device_us,
+                'sensor_time_shared_us': shared_us, 'arrival_time_shared_us': arrival,
+                'x_m': x, 'y_m': y, 'z_m': z, 'wind_m_s': None if problem else wind})
+            self.log.write('wind_raw', {
+                'gust_number': gust_number, 'sensor_time_us': device_us, 'out_count': out,
+                'temperature_count': temperature, 'problem': problem})
+            rows.append((shared_us, problem))
+        return rows
+
     def finish(self, flaps_told_us):
         """Write this gust's readings. Returns what is wrong with the second before the
         flaps were told to open (shared time), or None if the wind is known there."""
@@ -115,30 +135,15 @@ class WindLog:
         self.gust_number, self.readings = None, []
         if number is None or not self.clock.checks:
             return 'no readings'
-        x, y, z = self.spot
-        before_us = self.settings.get('analysis.before_gust_s') * 1e6
-        early, problems = 0, []
-        for (device_us, out, temperature, arrival), same in zip(
-                readings, stuck(self.settings, [r[1] for r in readings])):
-            wind, problem = self.sensor.speed(out, temperature)
-            if same and problem is None:
-                wind, problem = None, 'stuck'
-            shared_us = self.clock.to_shared_us(device_us)
-            self.log.write('wind', {
-                'gust_number': number, 'sensor_time_us': device_us,
-                'sensor_time_shared_us': shared_us, 'arrival_time_shared_us': arrival,
-                'x_m': x, 'y_m': y, 'z_m': z, 'wind_m_s': wind})
-            self.log.write('wind_raw', {
-                'gust_number': number, 'sensor_time_us': device_us, 'out_count': out,
-                'temperature_count': temperature, 'problem': problem})
-            if flaps_told_us is not None and -before_us <= shared_us - flaps_told_us < 0:
-                early += 1
-                if problem:
-                    problems.append(problem)
+        rows = self.write(number, self.spot, readings)
         if flaps_told_us is None:
             return None
+        before_us = self.settings.get('analysis.before_gust_s') * 1e6
+        early = [problem for shared_us, problem in rows
+                 if -before_us <= shared_us - flaps_told_us < 0]
+        problems = [problem for problem in early if problem]
         wanted = before_us / 1e6 * self.settings.get('wind_sensor.readings_per_s')
-        if early < wanted / 2:
-            return 'only %d of %d readings' % (early, wanted)
+        if len(early) < wanted / 2:
+            return 'only %d of %d readings' % (len(early), wanted)
         # The analysis averages the good ones, so a few bad ones are fine. Half isn't.
-        return max(set(problems), key=problems.count) if len(problems) > early / 2 else None
+        return max(set(problems), key=problems.count) if len(problems) > len(early) / 2 else None

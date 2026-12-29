@@ -24,6 +24,7 @@ This runs a pretend session of 18 gusts and writes a log in `sim_runs/`. Its num
 | `reference.py` | Turns the flap switch into the reference warning |
 | `session.py` | The gust runner: fans, random wait, flaps, log |
 | `wind_sensor.py` | Turns the wind sensor's numbers into m/s and logs them |
+| `wind_map.py` | Records the wind with no gusts and no drones, for Phase 0 |
 | `run.py` | The command that starts a session |
 | `bench.py` | Two small programs for the workbench |
 | `real_ports.py` | Real time and real USB ports. The only file that can reach hardware |
@@ -111,6 +112,35 @@ The speed formula is [the maker's](https://moderndevice.com/blogs/documentation/
 
 The readings go to the log and nowhere else. The sensor feels every gust, so the flight side never sees them.
 
+## Phase 0 wind maps
+
+**Simulation only. The Phase 0 page is a draft, and several numbers below aren't decided.** The steps come from steps 2 and 5 of that page. Nothing moves with this:
+
+```bash
+uv run --python 3.12 python -m rig.wind_map --points grid --pattern all_on --percent 60
+```
+
+| `--points` | Where the sensor goes | Points |
+|---|---|---|
+| `check` | The scout's spot and the follower's spot (step 2) | 2 |
+| `grid` | 0.75 to 2.75 m from the flaps, 0.4 m to each side, every 20 cm, 1.20 m high | 55 |
+| `low` | The same area every 40 cm, 0.90 m high. For the all-on pattern | 18 |
+| `heights` | The follower's spot, 0.80 to 1.30 m high | 6 |
+
+At every point:
+
+1. Fan power off, blades still. A person types `off`.
+2. The person moves the sensor. Everyone out, glasses on, fan power on. The person types `go`.
+3. The flaps open and stay open, and the fans go up. It waits until they are steady, then `air_settle_s` more.
+4. It records for 30 seconds, with the sensor's position in every row. `gust_number` stays empty.
+5. The fans go to 0 and the flaps close. The point is saved right away.
+
+- **One run is one pattern at one speed.** The run is called `..._Phase0-map_run##`, which is the name `analysis/` looks for. Use a new run for every pattern and speed.
+- **ENTER, Ctrl-C, or anything but the exact word stops everything.** So does everything in the list above. A half-recorded point is kept but never counts.
+- It says how to go on later, such as `--from 12`. The analysis puts runs with the same pattern and speed together.
+- If the sensor gives nothing, it asks for the point again, once. Then it stops.
+- `--real` refuses until all of these are true in the settings: the fan hold is lifted, the Phase 0 page is approved (`flight.phase_0_page_approved`), and `run.purpose` is `calibration`. Only a person changes those.
+
 ## Flying with it
 
 The flight program makes a `GustRunner` and gives it an object with the 5 methods at the top of `session.py`. `NoDrones` is the smallest example.
@@ -125,5 +155,6 @@ The flight program has to ask a person for `go` first. `GustRunner` doesn't ask.
 ## Not done yet
 
 - Real boards, a real fan, real flaps.
-- A real wind sensor. Phase 0 wind maps also need a small program that records with no gusts.
+- A real wind sensor, and a real wind map.
+- For the maps, not on the Phase 0 page yet: how long to wait for the air (`air_settle_s`), the fan speeds, and which fans are on in each pattern.
 - The hubs show the speed of only one fan each, from the bottom row. In the lopsided gust those are off, so the waiting time is the only check on the other fans.

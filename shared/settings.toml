@@ -194,6 +194,18 @@ temperature_ok_c = [5, 45]     # proposed: outside this the thermometer is wrong
 stuck_after_s = 3.0            # proposed: real air never gives the same number for this long
 stuck_within_counts = 1        # proposed: the same number, give or take this
 
+[wind_map]                     # rig/wind_map.py. All proposed, from steps 2 and 5 of the draft Phase 0 page
+from_flaps_start_m = 0.75
+from_flaps_end_m = 2.75
+to_each_side_m = 0.40
+grid_step_m = 0.20             # 55 points
+grid_height_m = 1.20
+low_step_m = 0.40              # 18 points, for the all-on pattern
+low_height_m = 0.90
+heights_m = [0.80, 0.90, 1.00, 1.10, 1.20, 1.30]   # at the follower spot
+record_s = 30
+air_settle_s = 5               # NOT on the page: wait this long after the fans are steady
+
 [estimator]                    # see estimator/README.md
 history_ms = 100               # plan
 rate_hz = 100                  # plan

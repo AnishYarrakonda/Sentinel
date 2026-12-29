@@ -120,8 +120,11 @@ class RunLog:
                 raise ValueError('%r is not an allowed discard reason' % reason)
         self._writers[name].writerow(row)
         if name == 'gusts':        # a crash later must not lose this gust
-            for f in self._open:
-                f.flush()
+            self.flush()
+
+    def flush(self):
+        for f in self._open:
+            f.flush()
 
     def close(self):
         for f in self._open:
