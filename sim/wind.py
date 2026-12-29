@@ -36,7 +36,8 @@ class FanWall:
             return 0.0
         when, start, target = next((change for change in reversed(self.flap_changes)
                                     if change[0] <= at_us), self.flap_changes[0])
-        moved = (at_us - when) / (get('sim.flap_opening_ms') * 1000)
+        # Air that left before the run began left shut flaps, so never less than 0.
+        moved = max(0.0, (at_us - when) / (get('sim.flap_opening_ms') * 1000))
         return max(target, start - moved) if target < start else min(target, start + moved)
 
     def rpm(self):

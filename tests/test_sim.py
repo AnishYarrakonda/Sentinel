@@ -221,6 +221,17 @@ class BrokenThingsTest(FolderTest):
         self.fail('no run lost its warnings, so this tested nothing')
 
 
+class WindTest(unittest.TestCase):
+
+    def test_no_wind_before_the_flaps_open(self):
+        """The first second once had wind blowing backward."""
+        world = World(sim_settings(), 1)
+        wall = FanWall(world)
+        for fan in wall.percent:
+            wall.set_fan(*fan, 60)
+        self.assertEqual([wall.wind_at(d, 1.0) for d in (0, 0.75, 2.25)], [0, 0, 0])
+
+
 class BoardsTest(unittest.TestCase):
 
     def setUp(self):

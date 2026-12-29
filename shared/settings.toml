@@ -35,6 +35,8 @@ random_seed = 1                # decides the random waits. Saved with every gust
 block_number = 1               # which block this gust belongs to, see gust_schedule
 scout_battery_id = "unknown: read the label on the scout's battery"
 follower_battery_id = "unknown: read the label on the follower's battery"
+purpose = "practice"           # practice, calibration or main. main covers every gust that counts, and needs frozen settings
+frozen_file = "none"           # for purpose = "main": the file control/freeze.py made, such as "frozen/v1.json"
 
 [tests]                        # plan, Addendum 1 section 2. T1 to T6 are only our labels
 T1 = { controller = "pid",      warning = "none" }
@@ -165,10 +167,57 @@ strength_m_s = "unknown: Phase 0 step 7, peak wind at the follower spot for this
 expected_m_s = 2.5             # estimate from the October spec, never measured
 sensor_beside_scout_m = 0.20   # plan
 
-[estimator]                    # plan
-history_ms = 100
-rate_hz = 100
-model_parameters = 10000
+[estimator]                    # see estimator/README.md
+history_ms = 100               # plan
+rate_hz = 100                  # plan
+model_parameters = 10000       # plan: about this many
+kind = "physics"               # physics or network. The network falls back to the physics formula
+hidden_sizes = [56, 28]        # proposed: with 150 inputs this makes 10,081 numbers
+average_readings = 5           # proposed: the physics formula averages this many readings to calm the noise
+fitted_file = "none"           # the file estimator/train.py made
+training_flights = 20          # plan. All G-med, split by whole flights
+checking_flights = 5           # plan
+final_test_flights = 5         # plan
+max_gap_ms = 50                # plan: leave out data where readings stopped for longer than this
+
+
+# ---------- Controllers, see control/README.md ----------
+[pid]                          # maker: the drone's standard controller, firmware 2026.08, platform_defaults_cf2.h
+firmware = "2026.08"
+position_kp = 2.0
+position_ki = 0.0
+position_kd = 0.0
+speed_kp = 25.0                # degrees of lean for each m/s of speed error
+speed_ki = 1.0
+speed_kd = 0.0
+max_speed_m_s = 1.0
+max_lean_deg = 20.0
+
+[controller]                   # the same for PID and the learning controller. Proposed
+lead_the_path = true           # aim ahead, because the standard PID ignores path speed and flies 15 cm behind at 0.3 m/s
+max_reading_age_ms = 50        # older readings than this turn the learning part off
+
+[learning]                     # the learning controller. The limits are proposed
+fitted_file = "none"           # the file control/train.py made. It holds the starting numbers
+layer_sizes = [3, 4, 8]        # paper: the sizes of its three small layers
+max_lean_deg = 5.0             # the most it can ever add
+learn_rate = "unknown: tune on G-med in Phase 0, start low"
+speed_pull = "unknown: tune on G-med in Phase 0. How fast the speed guess follows the real speed"
+ignore_below_m_s = "unknown: from still-air path flights, so that normal wobble teaches it nothing"
+forget_per_s = "unknown: tune on G-med in Phase 0. How fast it drifts back to its starting numbers"
+max_push_m_s2 = 5.0            # a learned push stronger than this means something is wrong
+max_time_at_limit_ms = 2000    # longer at the limit than this means something is wrong
+fade_ms = 300                  # how gently it turns off or resets
+settle_after_reset_s = 3.0     # shortest time from a reset to the next gust
+
+[warning_response]             # exactly the same for PID and the learning controller. The limits are proposed
+max_lean_deg = 5.0             # the most a warning can ever add
+lean_deg_per_m_s = "unknown: tune on G-med in Phase 0, start low. Degrees of lean for each m/s of wind"
+start_early_ms = "unknown: tune on G-med in Phase 0. How long before the gust arrives it starts to lean"
+hold_ms = 300                  # how long it leans if the warning doesn't say how long the gust lasts
+max_hold_ms = 1000             # never longer than this, whatever the warning says
+rise_ms = 100                  # time to reach the full limit
+fade_ms = 300                  # time to fade from the full limit to zero
 
 
 # ---------- Boards and radio ----------
@@ -300,7 +349,17 @@ follower_clock_start_us = 90000000
 follower_clock_rate = 0.99998
 switch_sent_during_gust = false   # false matches rig program 1.1: the switch time only comes when the gust ends
 
+control_loop_delay_ms = 20     # how old a drone reading is when the computer uses it
+gyro_noise_deg_s = 1.0
+acc_noise_g = 0.01
+
 [sim.stands_in_for]            # pretend values for settings that are still unknown
+"learning.learn_rate" = 40
+"learning.speed_pull" = 10
+"learning.ignore_below_m_s" = 0.005
+"learning.forget_per_s" = 0.3
+"warning_response.lean_deg_per_m_s" = 2.0
+"warning_response.start_early_ms" = 150
 "run.fan_percent" = 60
 "run.scout_battery_id" = "PRETEND-A"
 "run.follower_battery_id" = "PRETEND-B"
