@@ -3,10 +3,10 @@
 #
 # The checks restart the drones by radio, so nobody has to walk over to them.
 # Nothing flies until you type go. If something goes wrong, both drones land
-# gently. ENTER once lands both gently. ENTER a second time, at any moment after
-# that, cuts the motors on both at once, so they drop. A drone that loses its
-# radio also drops, because it can't be told to land. It cuts its own motors
-# after 1 second.
+# gently. ENTER or Ctrl+C once lands both gently. Either one a second time, at
+# any moment after that, cuts the motors on both at once, so they drop. A drone
+# that loses its radio also drops, because it can't be told to land. It cuts its
+# own motors after 1 second.
 # Everything printed is also saved in fly_both_log.txt next to this file, and
 # each flight's readings are saved in fly_both_flights.csv.
 #
@@ -17,6 +17,7 @@ import csv
 import math
 import os
 import select
+import signal
 import sys
 import threading
 import time
@@ -515,8 +516,13 @@ def typed():
 
 
 def watch_keyboard(keys):
-    """Wait up to 0.1 s for ENTER. The first one lands, the second one cuts the motors."""
-    if not select.select([sys.stdin], [], [], 0.1)[0]:
+    """Wait up to 0.1 s for a key. ENTER and Ctrl+C count together.
+
+    The first one lands, the second one cuts the motors.
+    """
+    ready = select.select([sys.stdin], [], [], 0.1)[0]
+    count_presses(keys)              # Ctrl+C doesn't come through the keyboard's text
+    if not ready:
         return
     text = typed()
     if not text:
@@ -525,16 +531,22 @@ def watch_keyboard(keys):
             say('PROBLEM: the keyboard is gone. Landing both.')
         time.sleep(0.1)
         return                     # Ctrl+D looks the same, so keep listening for ENTER
-    before = keys['enters']
     keys['enters'] += text.count('\n')
-    if keys['enters'] >= 2:
-        raise StopNow('You pressed ENTER twice')
-    if keys['enters'] > before:
-        say('You pressed ENTER. Landing both. Press it again to cut the motors.')
+    count_presses(keys)
+
+
+def count_presses(keys):
+    pressed = keys['enters'] + keys['ctrl_c']
+    if pressed >= 2:
+        raise StopNow('You pressed ENTER or Ctrl+C twice')
+    if pressed and not keys['said']:
+        keys['said'] = True
+        say('You pressed %s. Landing both. Press it again to cut the motors.'
+            % ('ENTER' if keys['enters'] else 'Ctrl+C'))
 
 
 def look_after(drones, infos, keys, finished):
-    """Fly both drones until finished() is true. A second ENTER always cuts the motors."""
+    """Fly both drones until finished() is true. A second press always cuts the motors."""
     while not finished():
         for name, scf in drones.items():
             steer(scf, infos[name])
@@ -555,14 +567,26 @@ def cut_motors(drones, tries=5):
 
 def fly(drones, infos):
     """Hover and land. Returns True only if nothing went wrong."""
+    keys = {'enters': 0, 'ctrl_c': 0, 'said': False, 'gone': False}
+
+    def pressed_ctrl_c(*_):          # only counts it, so nothing gets interrupted halfway
+        keys['ctrl_c'] += 1
+
+    before = signal.signal(signal.SIGINT, pressed_ctrl_c)
+    try:
+        return hover(drones, infos, keys) and not keys['ctrl_c']
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
+def hover(drones, infos, keys):
     for info in infos.values():
         info.update(far=0.0, top=0.0, low=info['battery'], began=time.time(), rows=[],
                     doing='waiting', want_down=False, problems=[])
         info.pop('give_up_at', None)
-    keys = {'enters': 0, 'gone': False}
 
     def trouble():
-        return (keys['enters'] or keys['gone']
+        return (keys['enters'] or keys['ctrl_c'] or keys['gone']
                 or any(info['problems'] for info in infos.values()))
 
     def wait(seconds):
@@ -570,7 +594,7 @@ def fly(drones, infos):
         look_after(drones, infos, keys, lambda: trouble() or time.time() >= end)
 
     try:
-        say('TAKING OFF! ENTER once: land. ENTER twice: cut the motors (they drop). '
+        say('TAKING OFF! ENTER or Ctrl+C once: land. Twice: cut the motors (they drop). '
             "Don't hold it down.")
         wait(0.3)
         if not trouble():

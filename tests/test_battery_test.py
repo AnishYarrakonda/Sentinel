@@ -16,6 +16,7 @@ import fly_both  # noqa: E402
 
 class BatteryFlightTest(unittest.TestCase):
     type = pretend.FlyBothTest.type
+    ctrl_c = pretend.FlyBothTest.ctrl_c
 
     def setUp(self):
         # battery_test.py changes these, so put them back after each test.
@@ -94,12 +95,20 @@ class BatteryFlightTest(unittest.TestCase):
         self.assertLess(self.world.one.stopped_height, 0.02)
         self.assertEqual(self.saved()[0]['finished'], 'no')
 
+    def test_ctrl_c_lands_and_still_saves_the_flight(self):
+        self.at('Type go', 'go\n')
+        self.ctrl_c(lambda: self.world.one.z > 0.4)
+        self.at('Measure from', '5\n')
+        self.assertNotIn('MOTORS CUT', self.run_script('W2'))
+        self.assertLess(self.world.one.stopped_height, 0.02)
+        self.assertEqual(self.saved()[0]['finished'], 'no')
+
     def test_two_enters_cut_the_motors(self):
         self.at('Type go', 'go\n')
         self.type('\n', lambda: self.world.one.z > 0.4)
         self.type('\n', lambda: self.world.one.z > 0.3)
         self.at('Measure from', '0\n')
-        self.assertIn('MOTORS CUT: You pressed ENTER twice', self.run_script('W2'))
+        self.assertIn('MOTORS CUT: You pressed ENTER or Ctrl+C twice', self.run_script('W2'))
         self.assertGreater(self.world.one.stopped_height, 0.3)
         self.assertEqual(self.saved()[0]['finished'], 'no')
 

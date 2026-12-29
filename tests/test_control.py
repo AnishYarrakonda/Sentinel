@@ -1,6 +1,8 @@
 """Tests the controllers, the warning response and the freeze step. Nothing here can move hardware."""
 
+import contextlib
 import glob
+import io
 import json
 import math
 import os
@@ -8,6 +10,7 @@ import random
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, REPO)
@@ -18,6 +21,7 @@ from control.freeze import NotFrozen, check_ready_to_fly, freeze  # noqa: E402
 from control.learning import LearningPart, world_lean  # noqa: E402
 from control.pid import (DRONE_NAMES, PidCopy, check_drone_pid, command_to_send,  # noqa: E402
                          push_from_lean)
+from control import pretend_gust  # noqa: E402
 from control.pretend_gust import fly  # noqa: E402
 from control.warning_response import WarningResponse  # noqa: E402
 from estimator.small_net import SmallNet  # noqa: E402
@@ -501,6 +505,22 @@ class SafetyTest(unittest.TestCase):
         for file in glob.glob(os.path.join(REPO, 'estimator', 'onboard', 'src', '*.c')):
             with open(file) as f:
                 self.assertNotRegex(f.read(), r'(?i)commander|setpoint|motorsSet|paramSet|supervisor')
+
+
+class PretendTrainingTests(unittest.TestCase):
+    def test_makes_only_the_missing_file(self):
+        """A gust session leaves learning.json there without wind.json."""
+        with tempfile.TemporaryDirectory() as out:
+            os.mkdir(os.path.join(out, 'fitted'))
+            files = [os.path.join(out, 'fitted', n + '.json') for n in ('learning', 'wind')]
+            with open(files[0], 'w') as f:
+                json.dump('from the session', f)
+            with mock.patch.object(pretend_gust, 'pretend_training',
+                                   return_value=({'new': 1}, {'wind': 1})), \
+                    mock.patch.object(pretend_gust, 'fly', return_value=('x', 0, 0)) as flown, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                pretend_gust.main(['--out', out])
+            self.assertEqual(flown.call_args.args[2:], ('from the session', {'wind': 1}))
 
 
 if __name__ == '__main__':

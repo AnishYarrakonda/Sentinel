@@ -4,6 +4,7 @@ import contextlib
 import io
 import math
 import os
+import signal
 import tempfile
 import time
 import unittest
@@ -532,6 +533,48 @@ class ProgramTests(unittest.TestCase):
             self.assertTrue(all(d.modes == [] for d in links.values()))
         links, flight = self.fly(Typed('go\n'))
         self.assertIsNone(flight.stopped_early)
+
+    def press_in_the_air(self, *presses):
+        """presses: (seconds after takeoff, 'C' for a real Ctrl+C signal, or 'ENTER')."""
+        keys, waiting, real = Typed('go\n'), list(presses), fly_path.run
+
+        def run_and_press(flight, until=None, sleep=None):
+            def pressing_sleep(seconds):
+                while waiting and flight.took_off_us is not None and (
+                        flight.seconds() >= waiting[0][0]):
+                    if waiting.pop(0)[1] == 'C':
+                        signal.raise_signal(signal.SIGINT)
+                    else:
+                        keys.now.append('\n')
+                sleep(seconds)
+            real(flight, until, pressing_sleep)
+        with mock.patch.object(fly_path, 'run', run_and_press):
+            return self.fly(keys)
+
+    def test_ctrl_c_once_lands(self):
+        before = signal.getsignal(signal.SIGINT)
+        links, flight = self.press_in_the_air((8, 'C'))
+        self.assertIn('pressed Ctrl+C', flight.stopped_early)
+        for link in links.values():
+            self.assertTrue(link.landed_softly)
+            self.assertIsNone(link.dropped_from)
+        self.assertIs(signal.getsignal(signal.SIGINT), before)
+
+    def test_a_second_press_cuts_whichever_keys(self):
+        for keys in (('C', 'C'), ('C', 'ENTER'), ('ENTER', 'C')):
+            for gap in (0, 1):
+                with self.subTest(keys=keys, gap=gap):
+                    links, flight = self.press_in_the_air((8, keys[0]), (8 + gap, keys[1]))
+                    self.assertIn('MOTORS CUT', flight.stopped_early)
+                    for link in links.values():
+                        self.assertIsNotNone(link.dropped_from)
+
+    def test_ctrl_c_before_takeoff_stops_the_program(self):
+        class Interrupted(Typed):
+            def asked(self):
+                signal.raise_signal(signal.SIGINT)
+        with self.assertRaises(KeyboardInterrupt):
+            self.fly(Interrupted())
 
     def run_main(self, *words):
         out = io.StringIO()
