@@ -275,6 +275,20 @@ def thrown_out_but_seen(rows, settings):
     return tilted, stopped
 
 
+def tilt_by_test(rows, settings):
+    """For T1 to T6: (test, controller, warning, thrown out for tilt, tried).
+
+    If one test loses more gusts than another, the comparison may not be fair.
+    """
+    main, result = set(wanted_conditions(settings)['main']), []
+    for test in sorted(settings.names('tests')):
+        side = tuple(settings.get('tests.%s.%s' % (test, k)) for k in ('controller', 'warning'))
+        mine = [r for r in rows if not r['phase0'] and r['condition'] in main
+                and r['condition'][:2] == side]
+        result.append((test, *side, sum('tilt_limit' in r['reasons'] for r in mine), len(mine)))
+    return result
+
+
 def results(rows, counts, settings, out, stamp):
     """The answers. Only for when every gust is in."""
     planned = {c for group in wanted_conditions(settings).values() for c in group}
@@ -330,6 +344,13 @@ def results(rows, counts, settings, out, stamp):
              'Benefit means error removed. Above zero is better.', '']
     lines += ['- ' + in_words(e) for e in first.main() if e.name.endswith(('percent', 'pid',
                                                                           'learning'))]
+    lines += ['', 'Gusts thrown out for the tilt limit, in each main test. If the numbers differ a '
+              'lot, the comparison may not be fair. second_looks.csv has the answers with these '
+              'gusts put back in.', '']
+    lines += ['- %s (%s, %s): %d of %d tried%s' % (
+        test, controller, 'no warning' if warning == 'none' else warning + ' warning', thrown, tried,
+        ', %.1f%%' % (100 * thrown / tried) if tried else '')
+        for test, controller, warning, thrown, tried in tilt_by_test(main, settings)]
     lines += ['', '## Same answers, drawing whole flights (proposed, needs approval)', '']
     lines += ['- ' + in_words(e) for e in
               headlines(valid, settings, resample='flight').values()]

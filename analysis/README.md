@@ -61,7 +61,7 @@ Real runs with `run.purpose` set to practice or calibration never count. The che
 
 **When a warning is too old.** We find the delay where the benefit crosses zero. If it never does, we say "no crossing within the tested range" and don't guess past it.
 
-**Second looks.** `second_looks.csv` shows the main answers again with other choices: peak error, whole flights, each battery left out, gusts where the learning part switched itself off left out, and thrown-out gusts put back. A switched-off gust still counts in the main answer, because the plan doesn't throw it out. Gusts with no warning push the drone hardest, so they may be thrown out most often. That could make the scout look less useful than it is. A gust that ended in a landing because the drone went too far is scored at the landing limit.
+**Second looks.** `second_looks.csv` shows the main answers again with other choices: peak error, whole flights, each battery left out, gusts where the learning part switched itself off left out, and thrown-out gusts put back. A switched-off gust still counts in the main answer, because the plan doesn't throw it out. Gusts with no warning push the drone hardest, so they may be thrown out most often. That could make the scout look less useful than it is. So the number thrown out for tilt in each test stands right under the main result. A gust that ended in a landing because the drone went too far is scored at the landing limit.
 
 ## Choices a person has to approve
 
