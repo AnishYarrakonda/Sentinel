@@ -19,9 +19,9 @@ from flight.gust_marks import broken_rules, in_window
 from flight.safety import distance
 from shared.coordinates import follower_spot
 from shared.settings import SettingWrong, check_run
-from shared.warning import DelayQueue, pack, unpack
+from shared.warning import DelayQueue, hold_before_sending_ms, pack, unpack
 from warning.arrival import estimate
-from warning.routes import Routes, scout_hold_ms
+from warning.routes import Routes
 
 SET_UP_AGAIN_US = 500_000
 
@@ -79,8 +79,8 @@ class GustSide:
                                         and now - self._set_up_us > SET_UP_AGAIN_US):
             self._set_up_us = now
             by_scout = gust['warning'] == 'scout'
-            self.wanted.append(('set_up', by_scout, scout_hold_ms(
-                self.settings, self.routes.route) if by_scout else 0))
+            self.wanted.append(('set_up', by_scout, hold_before_sending_ms(
+                self.settings, 'scout') if by_scout else 0))
         if not apps_ready:
             return False
         if not flight.all_on_path():

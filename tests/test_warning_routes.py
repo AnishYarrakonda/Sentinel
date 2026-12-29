@@ -16,12 +16,12 @@ from flight.pretend import PretendDrone, PretendTime
 from shared.gust_log import DISCARD_REASONS, RunLog, read
 from shared.settings import SettingUnknown, SettingWrong
 from shared.coordinates import follower_spot, scout_spot
-from shared.warning import GustWarning, pack, unpack
+from shared.warning import GustWarning, hold_before_sending_ms, pack, unpack
 from sim.run_gust import sim_settings
 from warning import packets, route_test
 from warning.arrival import estimate
 from warning.pretend_app import connect_apps
-from warning.routes import Routes, scout_hold_ms
+from warning.routes import Routes
 
 ROUTES = ('computer', 'drone_to_drone')
 DELAYS = (0, 100, 200, 300, 400, 500, 600)
@@ -176,9 +176,9 @@ class BothRoutesTests(RouteCase):
 
     def test_both_kinds_arrive_equally_fresh(self):
         """The scout's own warning is held back by one hop when it would have an advantage."""
-        settings = sim_settings()
-        self.assertEqual(scout_hold_ms(settings, 'computer'), 0)
-        self.assertEqual(scout_hold_ms(settings, 'drone_to_drone'), 9)
+        g = self.gust('computer', 'scout')
+        g.take_off()
+        self.assertEqual(g.scout.app.hold_ms, 0)
         g = self.gust('drone_to_drone', 'scout')
         g.take_off()
         self.assertEqual(g.scout.app.hold_ms, 9)

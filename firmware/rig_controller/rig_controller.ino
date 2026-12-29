@@ -1,6 +1,6 @@
 /*
   ===========================================================================
-  SENTINEL  -  rig_controller.ino   (version 1.1)
+  SENTINEL  -  rig_controller.ino   (version 1.2)
   Board: Arduino Mega 2560
   ===========================================================================
 
@@ -29,6 +29,8 @@
         c            close flaps
         g <ms>       one gust: open, wait <ms> milliseconds, close
         s            status (fan %, 3 RPMs, settled, flaps, switch)
+        t            what time is it? (this board's own clock, microseconds)
+        k            "keep going, I'm still here" (no reply)
         x            STOP: flaps closed, fans 0 %
   - Every reply starts with a tag (OK, ERR, INFO, STATUS, EVT, GUST,
     FAULT) so a computer program can read it too.
@@ -38,6 +40,17 @@
   Only the block marked "CHANGE THESE AFTER BENCH CALIBRATION" below.
   The servo angles there are placeholders - find the real ones on the bench
   (servo connected, NO belts) before connecting the flaps.
+
+  NEW IN VERSION 1.2 (28 Dec 2026)
+  --------------------------------
+  - During a gust, EVT,SWITCH is sent the moment the flaps are fully open.
+    Version 1.1 kept it until the gust was over, which made the reference
+    warning late.
+  - t answers with the time, so the computer can line up the clocks.
+  - If the fans are on or the flaps are open and no command comes for
+    1 second, everything stops by itself (FAULT,QUIET). So in the Serial
+    Monitor  f 30  only runs for 1 second. Use  python -m rig.bench console
+    instead. It keeps telling this board that someone is there.
 
   SAFETY (project rules)
   ----------------------
@@ -61,6 +74,8 @@ const unsigned long SWITCH_TIMEOUT_MS = 500;   // open command -> switch must cl
 const unsigned int  GUST_MIN_MS = 50;          // shortest gust allowed
 const unsigned int  GUST_MAX_MS = 2000;        // longest gust allowed
 const int           FAN_PCT_MAX = 100;         // highest fan speed allowed (percent)
+
+const unsigned long QUIET_STOP_MS = 1000;      // no command for this long -> stop everything
 
 const unsigned long TACH_STABLE_WINDOW_MS     = 2000;  // RPMs must stay steady this long ...
 const unsigned long TACH_STABLE_TOLERANCE_PCT = 3;     // ... within this % of their average
@@ -165,6 +180,7 @@ unsigned long gustHoldUs = 0;            // same, in microseconds
 char    lineBuffer[LINE_BUFFER_SIZE];
 uint8_t lineLength   = 0;
 bool    lineOverflow = false;
+unsigned long lastHeardMs = 0;    // millis() when the last whole line came in
 
 // ===========================================================================
 //  Tach interrupts - keep these tiny
@@ -357,10 +373,10 @@ void updateFlaps() {
       waitingForSwitch = false;
       switchSeen = true;
       switchUs = now;
-      if (flapMode == MODE_HELD_OPEN) {      // during a gust the time goes in the GUST line
-        Serial.print(F("EVT,SWITCH,"));
-        Serial.println(switchUs);
-      }
+      // Say it right away, also during a gust. This is time zero, and the
+      // reference warning needs it while the gust is still on its way.
+      Serial.print(F("EVT,SWITCH,"));
+      Serial.println(switchUs);
     } else if (now - openCmdUs >= SWITCH_TIMEOUT_MS * US_PER_MS) {
       // Flaps did not reach fully open in time: something is stuck or broken.
       // Project rule 5: on any fault, flaps closed and fans off.
@@ -376,6 +392,17 @@ void updateFlaps() {
     unsigned long closeUs = commandFlapsClosed();
     printGustSummary(closeUs);
   }
+}
+
+// Called every loop(). If the computer froze or the cable came out, nobody can
+// send 'x' any more, so stop by ourselves. When all is already off, stay quiet.
+void updateQuietStop() {
+  bool somethingIsOn = fanPercent > 0 || flapMode != MODE_CLOSED;
+  if (!somethingIsOn || millis() - lastHeardMs <= QUIET_STOP_MS) return;
+  bool wasGust = (flapMode == MODE_GUST);
+  unsigned long closeUs = stopEverything();  // stop first, talk after
+  Serial.println(F("FAULT,QUIET"));
+  if (wasGust) printGustSummary(closeUs);
 }
 
 // ===========================================================================
@@ -416,6 +443,8 @@ void printHelp() {
   Serial.print(GUST_MIN_MS);  Serial.print('-');  Serial.print(GUST_MAX_MS);
   Serial.println(F(" ms)"));
   Serial.println(F("INFO,s          status"));
+  Serial.println(F("INFO,t          this board's time in microseconds"));
+  Serial.println(F("INFO,k          keep going (no reply)"));
   Serial.println(F("INFO,x          STOP: flaps closed and fans 0"));
 }
 
@@ -502,6 +531,11 @@ void handleLine(char *line) {
     case 's': if (onlySpaces(rest)) printStatus(); else Serial.println(F("ERR,UNEXPECTED_VALUE")); break;
     case 'o': if (onlySpaces(rest)) cmdOpen();     else Serial.println(F("ERR,UNEXPECTED_VALUE")); break;
     case 'c': if (onlySpaces(rest)) cmdClose();    else Serial.println(F("ERR,UNEXPECTED_VALUE")); break;
+    case 't':
+      if (onlySpaces(rest)) { Serial.print(F("OK,TIME,")); Serial.println(micros()); }
+      else Serial.println(F("ERR,UNEXPECTED_VALUE"));
+      break;
+    case 'k': break;                         // hearing it is enough, see readSerial()
     case 'x': cmdStop(); break;              // always stop, even if extra text was typed
     case 'f': cmdFan(rest);  break;
     case 'g': cmdGust(rest); break;
@@ -515,6 +549,7 @@ void readSerial() {
     char ch = (char)Serial.read();
 
     if (ch == '\n' || ch == '\r') {          // end of a line (either ending works)
+      lastHeardMs = millis();
       if (lineOverflow) {
         Serial.println(F("ERR,TOO_LONG"));
       } else {
@@ -566,12 +601,13 @@ void setup() {
 
   // 4. Say hello.
   Serial.begin(SERIAL_BAUD);
-  Serial.println(F("INFO,SENTINEL rig_controller v1.1 ready"));
+  Serial.println(F("INFO,SENTINEL rig_controller v1.2 ready"));
 }
 
 void loop() {
   // No delay() anywhere: each of these returns quickly, so 'x' always works.
   readSerial();
   updateFlaps();
+  updateQuietStop();
   updateTach();
 }

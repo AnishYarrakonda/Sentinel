@@ -10,16 +10,12 @@ same last link:
     drone_to_drone:  computer -> scout -> follower   one hop more than the scout's
 
 Whichever would be fresher is held back by one measured hop (warning.radio_hop_ms).
+hold_before_sending_ms() in shared/warning.py says which.
 rig/ holds the reference back. The scout's app holds the scout's own warning back.
 """
 
 from warning import packets
 from warning.packets import ARRIVED, DELIVER, MADE, OWN, PASS_ON, PASSED_ON, SET_UP_DONE
-
-
-def scout_hold_ms(settings, route):
-    """How long the scout waits before it sends its own warning."""
-    return settings.get('warning.radio_hop_ms') if route == 'drone_to_drone' else 0
 
 
 class Routes:
