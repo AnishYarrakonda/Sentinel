@@ -16,14 +16,16 @@ from collections import deque
 
 from flight.drone_clock import DroneClock
 from flight.safety import STEPS, WHAT_HAPPENS, TrackingWatch, distance, find_trouble
+from warning import packets
 
 PING_EVERY_US = 200_000
-STILL_HERE_EVERY_US = 200_000      # the drone cuts its motors after 1 s without one
-FIRST_STILL_HERE_US = 300_000      # sent for this long before the first takeoff command
+STILL_HERE_EVERY_US = 200_000      # the drone lands by itself after 1 s without one
+BEFORE_TAKEOFF_US = 300_000
 KEEP_STOPPED_US = 3_000_000        # the firmware needs about 2 s to notice it has landed
+ALONE_EXTRA_S = 4                  # landing.c may take up to 3.5 s longer
 SKIP_STUCK_US = 100_000            # leave a drone alone this long after a message got stuck
 CUT_TRIES = 5
-ERRORS_BEFORE_CUT = 25             # about half a second of our own program failing
+ERRORS_BEFORE_SILENCE = 25         # about half a second of our own program failing
 PID, KALMAN = 1, 2                 # what the firmware calls its standard controller and estimator
 
 
@@ -43,6 +45,8 @@ class DroneState:
         self.low_since_us = None
         self.skip_until_us = 0
         self.still_here_us = None
+        self.app = None            # what the landing app on the drone last said
+        self.app_us = 0
         self.cuts = 0
         self.problems = []
         self.farthest_m = 0.0
@@ -75,9 +79,11 @@ class Flight:
         self.over = False
         self.samples, self.events = deque(), deque()
         self._last_step_us = self._ping_us = None
+        self._still_here = packets.still_here(settings)
         self._land_asked = None
         self._cut_asked = None
         self._errors = 0
+        self._quiet_until_us = None    # set once our own program has given up
         self._enters = 0               # times someone pressed ENTER since go
 
     # ---------- what others may ask, from any thread ----------
@@ -135,6 +141,13 @@ class Flight:
             while d.recent and d.recent[0][0] < now - listened_us:
                 d.recent.popleft()
             wanted = listened_us / 1e6 * get('logging.drone_rate_hz')
+            if d.app is None or now - d.app_us > 1_000_000:
+                add('has no answer from our landing app. Without it, it drops if it loses '
+                    'its radio (see warning/drone_app)')
+            elif d.app[1:] != packets.STILL_HERE_LAYOUT.unpack(self._still_here)[1:]:
+                add('its landing app did not take our settings')
+            elif d.app[0] != packets.WATCHING:
+                add('its landing app already stopped it. Turn it off and on')
             if d.reading is None or now - d.heard_us > 200_000:
                 add('is not sending readings')
                 continue
@@ -167,7 +180,7 @@ class Flight:
 
     def take_off(self):
         """Call this only after a person typed go."""
-        self.took_off_us = self.now_us() + FIRST_STILL_HERE_US
+        self.took_off_us = self.now_us() + BEFORE_TAKEOFF_US
         self._last_step_us = None
         for d in self.drones.values():
             d.doing = 'flying'
@@ -177,16 +190,48 @@ class Flight:
 
     def step(self):
         try:
-            self._step()
+            if self._quiet_until_us is None:
+                self._step()
+            elif self.now_us() > self._quiet_until_us:
+                self.over = True
+            else:
+                self._stay_quiet()
         except Exception as why:
             # A mistake in our own code shouldn't drop the drones. Try to land first.
             self._errors += 1
             if self._errors == 1:
                 self.say('PROGRAM ERROR: %s: %s' % (type(why).__name__, why))
             self.land('program error')
-            if self._errors >= ERRORS_BEFORE_CUT:
-                self.cut('the program keeps failing')
-                self._cut_all()
+            if self._errors >= ERRORS_BEFORE_SILENCE and self._quiet_until_us is None:
+                self._go_quiet()
+
+    def _go_quiet(self):
+        """Say nothing more, so the drones land by themselves.
+
+        This waits until they must be down, because closing the radio also sends
+        "no thrust", which would drop a drone that is still in the air.
+        """
+        if not self.flying:
+            self.over = True
+            return
+        self.stopped_early = self.stopped_early or 'program error'
+        heights = [d.place()[2] if d.reading else math.nan for d in self.drones.values()]
+        highest = max(h if math.isfinite(h) else self.settings.get('room.ceiling_m')
+                      for h in heights)
+        self._quiet_until_us = self.now_us() + self._alone_us(highest)
+        self.say('THE PROGRAM KEEPS FAILING, so it stopped talking to the drones. They should '
+                 'land by themselves. Stay clear. ENTER twice still cuts the motors.')
+
+    def _stay_quiet(self):
+        self._look_at_keys()
+        if self._cut_asked:
+            self._cut_all()
+
+    def _alone_us(self, height):
+        """The longest a drone can take to land by itself, from its last message on."""
+        get = self.settings.get
+        return 1e6 * (get('limits.land_if_radio_lost_s') + ALONE_EXTRA_S
+                      + max(height, 0.0) / get('flight.land_speed_m_s'))
 
     def _step(self):
         now = self.now_us()
@@ -196,6 +241,11 @@ class Flight:
             self._ping_us = now
             for d in self.drones.values():
                 self.send(d, d.link.ping)
+        if not self.over:
+            for d in self.drones.values():
+                if d.still_here_us is None or now - d.still_here_us >= STILL_HERE_EVERY_US:
+                    if self.send(d, d.link.send_packet, self._still_here):
+                        d.still_here_us = now
         if self.flying:
             self._fly(now)
         if self.on_step:
@@ -235,8 +285,11 @@ class Flight:
         while d.link.echoes:
             d.clock.saw_ping(d.link.echoes.popleft())
         while d.link.packets:
-            _, data = d.link.packets.popleft()
-            if self.on_packet:
+            arrived, data = d.link.packets.popleft()
+            landing = packets.read_landing(data)
+            if landing:
+                d.app, d.app_us = landing, arrived
+            elif self.on_packet:
                 self._outside(self.on_packet, d.role, data)
         while d.link.readings:
             arrived, reading = d.link.readings.popleft()
@@ -305,9 +358,8 @@ class Flight:
             if d.cuts < CUT_TRIES and self.send(d, d.link.cut):
                 d.cuts += 1
             return
-        if d.still_here_us is None or now - d.still_here_us >= STILL_HERE_EVERY_US:
-            if self.send(d, d.link.still_here):
-                d.still_here_us = now
+        if d.doing == 'alone':
+            return
         seconds = self.seconds()
         if d.doing == 'flying':
             if seconds < 0:
@@ -392,7 +444,7 @@ class Flight:
             self.send(d, d.link.cut)
 
     def _check(self, d):
-        if d.doing in ('down', 'off'):
+        if d.doing in ('down', 'off', 'alone'):
             return
         trouble = find_trouble(self.settings, d, self.now_us())
         if not trouble:
@@ -415,7 +467,12 @@ class Flight:
     def _finished(self, d):
         if d.doing == 'off':
             return d.cuts >= CUT_TRIES or self.now_us() - d.since_us > KEEP_STOPPED_US
-        return d.doing == 'down' and self.now_us() - d.since_us > KEEP_STOPPED_US
+        gone_us = self.now_us() - d.since_us
+        if d.doing == 'alone':             # nobody can see it, so give it time to come down
+            return gone_us > self._alone_us(d.hold[2])
+        if d.app and d.app[0] == packets.LANDING and self.now_us() - d.app_us < 1_000_000:
+            return False                   # still coming down by itself, so don't cut it
+        return d.doing == 'down' and gone_us > KEEP_STOPPED_US
 
     def _end(self):
         """Lock the motors, so they can't spin while someone picks a drone up."""
@@ -425,7 +482,9 @@ class Flight:
         self.over = True
         for d in self.drones.values():
             self.say('  %s: %s, farthest from its spot %.2f m' % (
-                d.name, 'landed' if d.doing == 'down' else 'motors off', d.farthest_m))
+                d.name, {'down': 'landed', 'alone': 'LOST CONTACT. It should have landed by '
+                         'itself. Look before you walk up to it'}.get(d.doing, 'motors off'),
+                d.farthest_m))
 
     # ---------- the log ----------
 

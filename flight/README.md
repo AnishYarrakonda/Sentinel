@@ -29,7 +29,7 @@ The motors are locked after every flight. Turn each drone off and on before the 
 
 **Before it connects:** the path, plus 0.30 m of error, plus the drone's own size, has to fit between the flaps, the walls, the ceiling, the floor, the other drone and the edge of tracking.
 
-**Before `go`, and again right after:** battery at least 4.1 V, steady Lighthouse tracking, readings arriving, the drone on its start spot and facing downwind, not locked or tipped over, and the standard controller.
+**Before `go`, and again right after:** battery at least 4.1 V, steady Lighthouse tracking, readings arriving, the drone on its start spot and facing downwind, not locked or tipped over, our landing app answering, and the standard controller.
 
 **In the air:**
 
@@ -41,18 +41,24 @@ The motors are locked after every flight. Turn each drone off and on before the 
 | Battery under 3.6 V for 1 second | Lands gently | Lands gently |
 | Broken height or tilt reading | Motors cut. It can't land without them | Lands gently |
 | Flipped, 1 m off its spot, or nearly at the ceiling | Motors cut | Lands gently |
-| Radio gone completely | **Drops.** See below | Lands gently |
+| Radio gone completely | Lands by itself, with our app on it. See below | Lands gently |
 | ENTER twice, or Ctrl+C twice | Motors cut, drops | Motors cut, drops |
 | ENTER once, Ctrl+C once, a closed window, a program error, or a flight that is too long | Lands gently | Lands gently |
 
 ## If the computer freezes, or the radio is lost
 
-The drone decides by itself, because it hears nothing from us:
+The drone lands by itself. The maker's software can't do that, so it needs our app on the drone (`warning/drone_app/src/landing.c`). The computer tells the drone "I'm still here" 5 times a second. When the drone hears nothing:
 
-1. After 0.5 seconds it holds itself level.
-2. After 1 second it cuts its motors and **drops**.
+1. After 0.4 seconds it stays on its spot.
+2. After 1 second it comes down at 0.3 m/s, turns its motors off and locks them. It only does that when it reads as down (under 0.10 m), or 3 seconds after it should have been, for example if it came down on a bed. So a wrong height reading could stop them too early. If it doesn't know its sideways position, it comes down level and may slide.
 
-The approved plan says a drone lands if its radio is lost for 1 second. When only its readings stop, it does land. When it can't hear us at all, the maker's software can't land by itself, so it drops. Landing would need our own code on the drone. That is an open question for the team.
+Once it starts landing it ignores flying commands, even if the radio comes back. The emergency stop (ENTER twice) still works, **but only if the drone can hear it. With the radio gone, nobody can stop it, so stay clear.**
+
+**It still drops if** our app isn't on it, the battery dies, or it doesn't know its own height. These programs check for the app before `go` and refuse to fly without it.
+
+If our own program keeps failing, it stops talking on purpose, so the drones land by themselves. It keeps the radio open until they must be down, because closing the radio sends "no thrust".
+
+**Tested in simulation only. Until the app is built, put on both drones and tested for real, don't count on it.**
 
 ## How it works, simply
 
@@ -72,6 +78,7 @@ The approved plan says a drone lands if its radio is lost for 1 second. When onl
 | `drone_clock.py` | Drone time to shared time |
 | `gust_side.py`, `gust_marks.py` | The drones' side of a gust test, and marking gusts that break a rule |
 | `pretend.py` | Pretend drones for the tests |
+| `pretend_landing.py` | A pretend copy of the drones' own landing code. A test checks it does the same |
 
 ## A whole gust session
 

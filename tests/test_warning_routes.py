@@ -355,7 +355,7 @@ class RouteTestTests(unittest.TestCase):
         self.assertTrue(4 <= results['computer']['median_ms'] <= 13)
         self.assertTrue(0 <= results['drone_to_drone']['median_ms'] <= 5)
         for link in links.values():        # the motors never got a single command
-            self.assertEqual((link.modes, link.heard_us, link.still_here_us), ([], None, None))
+            self.assertEqual((link.modes, link.heard_us), ([], None))
 
     def test_all_drone_to_drone_messages_lost(self):
         settings = sim_settings({'route_test.messages': 20})
@@ -442,6 +442,8 @@ int xQueueReceive(QueueHandle_t q, void *item, int w) {
 static void show(char who, const uint8_t *d, size_t n) {
   printf("%c %u ", who, (unsigned)now); for (size_t i = 0; i < n; i++) printf("%02x", d[i]);
   printf("\n"); }
+void landingHear(const uint8_t *d, size_t n) { show('L', d, n); }   // see test_landing.py
+void landingStep(void) {}
 int appchannelSendDataPacket(void *d, size_t n) { show('U', d, n); return 1; }
 size_t appchannelReceiveDataPacket(void *d, size_t max, int w) {
   (void)w; size_t n = inSize < max ? inSize : max; memcpy(d, in, n); inSize = 0; return n; }
@@ -481,6 +483,7 @@ class DroneAppTests(unittest.TestCase):
                            ('D', start + 40, one),
                            ('X', start + 42, one),                 # someone else's port
                            ('C', start + 44, b'W' + one[:10])]     # cut short
+        script.append(('C', script[-1][1] + 5, packets.still_here(sim_settings())))
         script.append(('T', script[-1][1] + 50, b'\0'))
         c, pretend = self.run_c(script), self.run_pretend(script)
         self.assertEqual(c, pretend)
@@ -519,7 +522,9 @@ class DroneAppTests(unittest.TestCase):
             while clock[0] < at:
                 clock[0] += 1
                 app.tick()
-            if kind == 'C':
+            if kind == 'C' and data[:1] == packets.STILL_HERE:
+                sent.append(('L', clock[0], data))     # it only goes to landing.c
+            elif kind == 'C':
                 app.hear_computer(data)
             elif kind == 'D':
                 app.hear_drone(data)

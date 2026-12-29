@@ -16,7 +16,7 @@ Pick one with `run.warning_route` in `shared/settings.toml`.
 
 Both kinds of warning end on the same last link and wait in the same delay queue (0 to 600 ms, in steps of 100). One kind would still have one less hop to travel, so that one is held back by one hop (`warning.radio_hop_ms`). That way neither kind arrives fresher just because of its route.
 
-Both routes need the app in `drone_app/`, because it writes down when each message was sent and received.
+Both routes need the app in `drone_app/`, because it writes down when each message was sent and received. The same app also lands a drone that lost its radio (see its README).
 
 `drone_to_drone` only makes sense if the scout works out the wind by itself, on board. If the computer does it, the reading has already gone through the computer.
 

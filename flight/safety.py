@@ -8,16 +8,21 @@ Each drone is always doing one of these, and can only move down the list:
   level     coming down gently and level, because it doesn't know where it is
             sideways. It can slide.
   down      landed, being told to keep its motors off
-  off       motors cut, or no radio
+  off       motors cut
+  alone     no radio link. Our app on the drone lands it, and we can't do anything
 """
 
 import math
 
-STEPS = {'waiting': 0, 'flying': 0, 'landing': 1, 'level': 2, 'down': 3, 'off': 3}
+from warning.packets import LANDING
+
+STEPS = {'waiting': 0, 'flying': 0, 'landing': 1, 'level': 2, 'down': 3, 'off': 3,
+         'alone': 3}
 FLIPPED = 0b11100000       # the drone's own flags for tumbled, locked and crashed
 
 WHAT_HAPPENS = {'landing': 'Landing.', 'level': 'It comes down level and may slide.',
-                'off': 'Its motors go off.'}
+                'off': 'Its motors go off.',
+                'alone': "It can't hear us, not even ENTER. It should land by itself."}
 
 
 class TrackingWatch:
@@ -66,7 +71,7 @@ def find_trouble(settings, state, now_us):
     get = settings.get
     reading = state.reading
     if not state.link.is_open():
-        return 'lost its radio link', 'off'
+        return 'lost its radio link', 'alone'
     if now_us - state.heard_us > get('limits.land_if_radio_lost_s') * 1e6:
         return 'stopped sending readings', 'landing'
     if reading['flags'] & FLIPPED:
@@ -76,6 +81,9 @@ def find_trouble(settings, state, now_us):
         return 'does not know its height or tilt', 'off'
     if reading['z_m'] > get('room.ceiling_m') - get('flight.cut_if_above_ceiling_gap_m'):
         return 'kept going up', 'off'
+    # From here on our app decides, not us. It's not going where we ask any more.
+    if state.app and state.app[0] >= LANDING:
+        return 'did not hear us for a while, so it is landing by itself', 'landing'
     if not all(math.isfinite(reading[n]) for n in ('x_m', 'y_m')):
         return 'does not know its sideways position', 'level'
     if state.tracking.gone_ms(reading['sender_time_us']) > get('flight.land_if_tracking_lost_ms'):

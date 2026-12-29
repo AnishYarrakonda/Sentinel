@@ -114,9 +114,9 @@ class WholeSessionTests(SessionCase):
                 self.assertEqual(len(self.events('warning_arrived')), 2)
                 made = float(sent[0]['sender_time_shared_us'])
                 self.assertAlmostEqual(float(row['warning_sent_shared_us']), made,
-                                       delta=100)       # a warning keeps tenths of a ms
+                                       delta=501)       # a warning keeps whole ms
                 self.assertAlmostEqual(float(ready[0]['sender_time_shared_us']), made,
-                                       delta=100)
+                                       delta=501)
                 held_ms = (float(sent[0]['arrival_time_shared_us']) - made) / 1000
                 least = sim_settings().get('warning.radio_hop_ms') if hold else 0
                 self.assertTrue(least <= held_ms <= least + 25, held_ms)      # one 20 ms step

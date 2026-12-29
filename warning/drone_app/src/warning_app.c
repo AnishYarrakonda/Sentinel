@@ -1,6 +1,7 @@
 // Carries gust warnings between the two drones and the computer.
 //
-// It never touches the motors. It only passes messages along and writes down when.
+// This file never touches the motors. It only passes messages along and writes down
+// when. landing.c, in the same app, lands the drone if the computer goes quiet.
 // Both drones run the same app. The letters match warning/packets.py.
 //
 // Times are the drone's own milliseconds since it turned on, the same clock the drone
@@ -15,6 +16,7 @@
 #include "radiolink.h"
 #include "task.h"
 
+#include "landing.h"
 #include "warning_app.h"
 
 #define OUR_PORT 7          // so other drone to drone messages don't get mixed in
@@ -108,6 +110,10 @@ static void handleOwn(const Note *note) {
 }
 
 static void handleComputer(const uint8_t *data, size_t length) {
+  if (data[0] == 'L') {
+    landingHear(data, length);
+    return;
+  }
   if (data[0] == 'C' && length == sizeof(SetUp)) {
     SetUp setUp;
     memcpy(&setUp, data, sizeof(setUp));
@@ -161,6 +167,7 @@ void warningStart(void) {
 void appMain(void) {
   warningStart();
   while (1) {
+    landingStep();
     warningStep();
     vTaskDelay(M2T(1));
   }
