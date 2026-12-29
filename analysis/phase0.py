@@ -311,8 +311,8 @@ def suggested_settings(travel, battery, calm_winds, settings):
                 suggest('reference.travel_time_%s_ms' % spot, round(r['travel_ms']),
                         '%s, %d gusts' % (r['gust_type'], r['gusts']))
                 if spot == 'main':
-                    suggest('reference.strength_m_s', round(r['peak_m_s'], 2),
-                            '%s, average peak' % r['gust_type'])
+                    suggest('gusts.%s.reference_strength_m_s' % r['gust_type'],
+                            round(r['peak_m_s'], 2), 'average peak')
     if battery:
         why = battery['note'] or 'the drone changes below %.2f V' % battery['bend_v']
         suggest('battery.min_usable_v', battery['min_usable_v'], why)

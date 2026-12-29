@@ -287,6 +287,19 @@ class CheckerTest(FolderTest):
         with self.assertRaisesRegex(SystemExit, 'mixed'):
             self.run_main('check', raw, '--out', out)
 
+    def test_real_practice_gusts_never_count(self):
+        for purpose, counted in (('practice', 0), ('calibration', 0), ('main', 1)):
+            run = self.two()
+            gusts = len(run.gusts)
+            run.name = '2027-01-02_T1_run01'
+            for gust in run.gusts:
+                gust['simulated'] = '0'
+            run.settings.setdefault('run', {})['purpose'] = purpose
+            self.assertEqual(len(decide([run], self.settings)), counted * gusts)
+            said = any('none of its gusts count' in p.what for p in run.problems)
+            self.assertEqual(said, not counted)
+            shutil.rmtree(run.folder)
+
     def test_real_results_wait_for_approval_and_for_all_gusts(self):
         full = [{'tried': 80, 'still_needed': 0, 'target': 80}]
         short = [{'tried': 40, 'still_needed': 40, 'target': 80}]

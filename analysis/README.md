@@ -36,6 +36,8 @@ A gust is **valid**, **discarded** (the reason is saved) or **undecided**. Undec
 
 **This matters now:** the plan throws out gusts with too much wind beforehand, and that needs a wind sensor. Without wind readings every gust stays undecided, so none would count.
 
+Real runs with `run.purpose` set to practice or calibration never count. The checker lists them.
+
 ## The main ideas, to explain to a judge
 
 **Benefit.** The average error with no warning, minus the average error with a warning. Above zero means the warning helped.

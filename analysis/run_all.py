@@ -83,6 +83,10 @@ def decide(runs, settings):
         check_run(run, settings, drones)
         if kind not in (None, 'spread'):
             continue         # these runs answer other questions, so no gust has to count
+        purpose = run.settings.get('run', {}).get('purpose', 'main')
+        if kind is None and not run.simulated and purpose != 'main':
+            run.problem('run.purpose is %s, so none of its gusts count' % purpose)
+            continue
         for gust in run.gusts:
             decision = judge(blind(run, gust, settings, 'scout' in drones), settings)
             state, reasons = decision.state, list(decision.reasons)
