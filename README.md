@@ -8,7 +8,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 
 - **Never run anything here that can spin a motor, fan or servo unless someone is in the room and everyone is clear.** Our adult supervisor has to be there for every flight.
 - Indoors only.
-- `fly_both.py` waits for a person to type `go`. While the drones fly, ENTER cuts both motors.
+- `fly_both.py` waits for a person to type `go`. If something goes wrong, it lands both drones gently. ENTER is for emergencies only: it cuts the motors and both drones drop.
 - **Don't run the full fan wall yet.** The team has it on hold until the fan power supply and fuse question is settled.
 - Turn fan power on only after the Arduino is running. The fans jump to full speed whenever it restarts.
 - No data or calibration flights until the team's Phase 0 rule page is approved.
@@ -31,13 +31,28 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
-| `fly_both.py` (this version, 28 Dec) | Yes, 13 tests with pretend drones | Not recorded | **Not flown yet** |
+| `fly_both.py` (this version, 28 Dec) | Yes, 26 tests with pretend drones | Not recorded | **Not flown yet** |
 | `rig_controller.ino` | Version 1.1: gust commands only | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.1 (28 Dec) compiles and passed a pretend-board check, but isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 54 tests, and whole pretend gusts | No | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
 
-**After a motor cut:** the program now stops. Check both drones, then run it again. It used to restart the drones by itself, which can twitch the props while someone is reaching for one.
+**When something goes wrong in the air:**
+
+| Problem | That drone | The other drone |
+|---|---|---|
+| Drifts more than 0.3 m, or goes above 1 m | Lands gently | Lands gently |
+| Stops sending readings but still hears us | Lands gently | Lands gently |
+| Broken sideways position | Comes down gently and level, but may slide | Lands gently |
+| Broken height or tilt reading | Motors cut, because it can't land without them | Lands gently |
+| Loses its radio | **Drops.** It can't hear a landing command, so it cuts its own motors after 1 second | Lands gently |
+| Flips, or is on the floor with its motors on | Motors stop | Lands gently |
+| Landing isn't working (1 m away, or 1.5 m up) | Motors cut | Lands gently |
+| Someone presses ENTER | Motors cut, drops | Motors cut, drops |
+
+If the program itself crashes or is closed, both drones also cut their motors.
+
+**After any of these:** the program locks the motors and stops. Check both drones, then run it again. It never restarts them by itself after a problem, because that can twitch the props while someone is reaching for one.
 
 **Battery limit:** `fly_both.py` won't take off if either drone is below 4.1 V. That's our working limit until we do a battery test, not a measured one.
 

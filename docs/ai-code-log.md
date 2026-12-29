@@ -14,6 +14,8 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py` | Changed by Claude after a review: stops after a motor cut, measures drift in a straight line, cuts the motors on a broken position reading, plus 4 new tests | Prompt 3 below |
 | 28 Dec 2026 | `firmware/rig_controller/rig_controller.ino`, both READMEs | Changed by Claude after the same review: a gust is refused if the flap switch is already pressed (version 1.1), with notes to match | Prompt 3 below |
 | 28 Dec 2026 | `shared/` (settings, coordinates, clocks, warning message, log files), `sim/` (the simulator), `tests/test_shared.py`, `tests/test_sim.py`, `.github/workflows/tests.yml`, `requirements.txt`, and the new parts of `README.md` and `.gitignore` | All written by Claude. The numbers in `shared/settings.toml` come from the approved plan and the team's measurements, except the `[sim]` ones, which Claude made up for testing | Prompt 4 below |
+| 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lands gently instead of cutting the motors when something goes wrong, lands at 0.3 m of drift instead of cutting at 0.5 m, and one drone's lost radio no longer makes the other one drop. 13 more tests | Prompt 5 below |
+| 28 Dec 2026 | `shared/settings.py`, `shared/settings.toml`, `shared/clocks.py`, `shared/gust_log.py`, `sim/run_gust.py`, both test files for them, and the READMEs | Changed by Claude after a review: a run refuses to start if its warning settings or battery labels are unknown, a device that restarted is caught, each gust row is saved right away, a `flight_number` column, and blocks of 18 | Prompt 6 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -58,3 +60,11 @@ The team captain asked for a different job to be done "before that". Claude took
 > Post the exact names of the settings, message fields and log columns in your HANDOFF, because the other agents depend on them.
 >
 > Done means: one pull request, all tests pass, the existing 13 tests still pass, and one command runs a complete pretend gust and writes a log.
+
+**Prompt 5 (28 Dec 2026), the part of the message about this program.** "flyboat.py" means `fly_both.py`.
+
+> And flyboat.py. Don't cut the motors. Like make it land. Like if it emergencies lands every single time, that's like harmful for the drone. Because what if it lands on something like it's not supposed to land on? So use your brain a bit for that.
+
+**Prompt 6 (28 Dec 2026), the part of the message about this code.**
+
+> Okay, I want you to Review that PR yourself and then merge it. Fix any problems and merge it.
