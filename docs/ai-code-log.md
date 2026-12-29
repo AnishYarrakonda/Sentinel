@@ -16,7 +16,8 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `shared/` (settings, coordinates, clocks, warning message, log files), `sim/` (the simulator), `tests/test_shared.py`, `tests/test_sim.py`, `.github/workflows/tests.yml`, `requirements.txt`, and the new parts of `README.md` and `.gitignore` | All written by Claude. The numbers in `shared/settings.toml` come from the approved plan and the team's measurements, except the `[sim]` ones, which Claude made up for testing | Prompt 4 below |
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lands gently instead of cutting the motors when something goes wrong, lands at 0.3 m of drift instead of cutting at 0.5 m, and one drone's lost radio no longer makes the other one drop. 13 more tests | Prompt 5 below |
 | 28 Dec 2026 | `shared/settings.py`, `shared/settings.toml`, `shared/clocks.py`, `shared/gust_log.py`, `sim/run_gust.py`, both test files for them, and the READMEs | Changed by Claude after a review: a run refuses to start if its warning settings or battery labels are unknown, a device that restarted is caught, each gust row is saved right away, a `flight_number` column, and blocks of 18 | Prompt 6 below |
-| 28 Dec 2026 | `control/`, `estimator/`, `tests/test_control.py`, `tests/test_estimator.py`, `docs/controller-design-note.md`, the new groups in `shared/settings.toml`, a one-line fix in `sim/wind.py` with its test, and small changes to the READMEs, `requirements.txt` and `.gitignore` | All written by Claude. The PID numbers come from Bitcraze's firmware, release 2026.08. The learning idea comes from Lamb et al., arXiv 2310.09502 | Prompt 7 below |
+| 28 Dec 2026 | `shared/settings.toml` | More `[analysis]` settings, and pretend values for them, added by Claude | Prompt 7 below |
+| 28 Dec 2026 | `control/`, `estimator/`, `tests/test_control.py`, `tests/test_estimator.py`, `docs/controller-design-note.md`, the new groups in `shared/settings.toml`, a one-line fix in `sim/wind.py` with its test, and small changes to the READMEs, `requirements.txt` and `.gitignore` | All written by Claude. The PID numbers come from Bitcraze's firmware, release 2026.08. The learning idea comes from Lamb et al., arXiv 2310.09502 | Prompt 8 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -70,7 +71,26 @@ The team captain asked for a different job to be done "before that". Claude took
 
 > Okay, I want you to Review that PR yourself and then merge it. Fix any problems and merge it.
 
-**Prompt 7 (28 Dec 2026), written by a teammate's Claude and run by the captain.** Shortened. The full text is in the team's "Agent prompts" doc.
+**Prompt 7 (28 Dec 2026).** One team member's Claude wrote this prompt, and that team member asked for it to be run. The link to our private folder is left out.
+
+> You are the analysis agent for SENTINEL. First read "Rules for every agent" in this doc and everything it links to.
+>
+> Goal: finish the analysis before any data exists, so nobody can choose a method after seeing the results. Your folder is analysis/.
+>
+> Build:
+> 1. A log checker that runs right after each session: missing values, dropped gusts, clock problems, and valid gusts so far in each condition against the target of 80. It never edits or deletes raw files.
+> 2. The discard rules from the approved plan, applied by code without seeing which condition a gust belongs to. Log every discard and its reason.
+> 3. The main measure: average path deviation from 0 to 4 s after the flaps open. Show error along the path and across it separately as well. Check how the plan defines each measure, and flag anything that is unclear.
+> 4. The analysis in the plan: 95% bootstrap confidence intervals that resample whole gusts, equal weight for each gust type, the share of the reference warning's benefit that the scout captures, and benefit against delay. Read Agent 1's "Plan check" if it exists, because Addendum 1 dropped the paired followers. Where the October method no longer fits, propose a replacement and flag it for a person to approve.
+> 5. Handling for gusts from the same flight and battery.
+> 6. Phase 0 outputs: wind heat maps, travel time from the flaps to the follower, drift by fan pattern, and the usable battery range.
+> 7. Charts for each result, made from pretend data with "SIMULATED DATA" printed across them.
+>
+> Test the code by giving it pretend data with a known answer and checking that it finds that answer. Also give it data with no effect, and check that it doesn't find one.
+>
+> Done means: a pull request where one command goes from raw pretend logs to finished tables and charts.
+
+**Prompt 8 (28 Dec 2026), written by a teammate's Claude and run by the captain.** Shortened. The full text is in the team's "Agent prompts" doc.
 
 > Goal: build the learning controller, the response to a warning, and the scout's wind estimate. Your folders are control/ and estimator/.
 >
