@@ -32,10 +32,33 @@ Waiting isn't real: 20 pretend seconds take less than one.
 | `pretend_drones.py` | The scout and the follower |
 | `pretend_paths.py` | Line, circle, ellipse and helix |
 | `run_gust.py` | The computer, and the command you type |
+| `room.py` | The walls, the furniture and what each base station can see |
+| `fly_room.py` | A flight in that room, and a picture of it from above |
+
+## A flight in the real room
+
+```bash
+uv run --python 3.12 --with-requirements requirements.txt python -m sim.fly_room --path ellipse
+```
+
+It checks all four paths against the room, flies one pretend gust with the real flight code, and saves `room_from_above.png` next to the log. `--check-only` skips the flight and the picture.
+
+For each path it says how much room is left if a drone is already at its 0.30 m limit, and what blocks each base station's view.
+
+**The furniture, the room's length and the shape past the cooler are guesses.** They are in `shared/settings.toml`, marked GUESS, under `[sim.furniture]`, `[sim.room_shape]` and `[sim.stands_in_for]`. After measuring something, put the real number there and run it again. The height of the white cabinet matters most, because it decides if base station 2 can see over the edge.
+
+What it leaves out:
+
+- Everything is a box. The fan wall is one solid block, without its base board.
+- A base station is a point that sees in every direction. The real one has a limited angle, so it also has to be aimed. The range is checked by `flight/room_check.py`.
+- One drone never blocks the view of the other. People and cables don't exist.
+- The flight itself doesn't bump into anything, and wind goes through furniture.
+- It doesn't show yet where a drone ends up if it lands early, drifts or loses the radio.
 
 ## What is too simple
 
-- Wind goes in a straight line at one speed. No swirls, no walls, no air pushed around by the drones.
+
+- Wind goes in a straight line at one speed. No swirls, no walls in its way, no air pushed around by the drones.
 - A drone is a dot that leans instantly. The sim doesn't give turn rates or acceleration, so those log columns are empty.
 - `sim.run_gust` uses stand-ins, so there **T4 to T6 fly the same as T1 to T3.** To fly the real controller code, use `python -m control.pretend_gust`.
 - The scout's wind estimate is the true pretend wind plus noise.
