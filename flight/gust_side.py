@@ -160,8 +160,10 @@ class GustSide:
                                               gust_number=gust['gust_number'])
                 self.routes.scout_warns(self._new_times(warning, self._scout_clock().device_us))
             else:
-                now = self.flight.now_us()
-                self._note('sent', 'computer', None, now, values[0])
+                # Sent means the moment it was made, like the scout's. The event's arrival
+                # time says when it really went to the radio, after its hold.
+                made_us = unpack(values[0]).sent_time_ms * 1000
+                self._note('sent', 'computer', None, made_us, values[0])
                 self.routes.send_reference(values[0])
         for data in self.queue.take_ready(self.flight.now_us() / 1000):
             self._release(data)

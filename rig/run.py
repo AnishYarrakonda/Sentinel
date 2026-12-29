@@ -113,7 +113,7 @@ def main(words=None):
         from rig.pretend import sim_settings
         blocks = args.gusts      # always enough
         runner, reason, missing, _, _, folder = pretend_session(
-            sim_settings(), args.gusts, args.out or 'sim_runs', blocks, args.kind)
+            sim_settings({'wind_sensor.kind': 'rev_p'}), args.gusts, args.out or 'sim_runs', blocks, args.kind)
         print('SIMULATED SESSION. Nothing moved, and its numbers are not a result.')
         report(reason, missing, runner.good)
         print('Log written to ' + folder)

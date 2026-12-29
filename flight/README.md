@@ -80,7 +80,7 @@ uv run --python 3.12 --with-requirements requirements.txt python -m flight.gust_
 uv run --with cflib --with pyserial python -m flight.gust_session --real --plan gust_plans/main.json
 ```
 
-**Tested with a pretend fan wall and pretend drones only.** The real mode has never run. It refuses to start while the fan wall is on its safety hold, before the Phase 0 page is approved, or while any number it needs is unknown.
+**Tested with a pretend fan wall and pretend drones only.** The real mode has never run. It refuses to start while the fan wall is on its safety hold, without a wind sensor (except for practice), before the Phase 0 page is approved, or while any number it needs is unknown.
 
 One flight goes like this:
 
@@ -92,7 +92,7 @@ One flight goes like this:
 
 If the drones have to land for any reason, the fans stop and the flaps close right away. If the fan wall has a problem, the drones land.
 
-**Not finished:** on a real scout, nothing decides "that was a gust" yet. `warning/gust_watch.py` has the rule in Python, and the pretend scout uses it. It still has to be written into the drone's own app, next to the wind estimate. The wind sensor's readings aren't saved by this program either.
+**Not finished:** on a real scout, nothing decides "that was a gust" yet. `warning/gust_watch.py` has the rule in Python, and the pretend scout uses it. It still has to be written into the drone's own app, next to the wind estimate.
 
 ## Gust marks
 

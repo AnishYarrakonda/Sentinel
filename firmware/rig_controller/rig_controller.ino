@@ -1,12 +1,12 @@
 /*
   ===========================================================================
-  SENTINEL  -  rig_controller.ino   (version 1.2)
+  SENTINEL  -  rig_controller.ino   (version 1.3)
   Board: Arduino Mega 2560
   ===========================================================================
 
   WHAT THIS DOES (plain English)
   ------------------------------
-  This is the "brain" of the indoor gust rig. It does four jobs:
+  This is the "brain" of the indoor gust rig. It does five jobs:
     1. Sets the speed of ALL 35 fans at once (one shared speed signal on
        pin 11, at 25 kHz, which is what 4-pin PC fans expect).
     2. Opens and closes the 9 flaps by turning ONE servo (pin 8).
@@ -14,6 +14,8 @@
        so it can report RPM and say when the fans have "settled".
     4. Watches the microswitch on flap 9 (pin 22) so it can say exactly
        when the flaps reached fully open.
+    5. Reads the wind sensor (pins A0 and A1) 100 times a second, on the
+       same clock as the flap times. Off until the computer asks for it.
 
   It only does things when the ground computer (or you, in the Serial
   Monitor) sends a command. It never talks to the drones or their radio.
@@ -31,6 +33,7 @@
         s            status (fan %, 3 RPMs, settled, flaps, switch)
         t            what time is it? (this board's own clock, microseconds)
         k            "keep going, I'm still here" (no reply)
+        w <0|1>      wind sensor readings off / on
         x            STOP: flaps closed, fans 0 %
   - Every reply starts with a tag (OK, ERR, INFO, STATUS, EVT, GUST,
     FAULT) so a computer program can read it too.
@@ -40,6 +43,13 @@
   Only the block marked "CHANGE THESE AFTER BENCH CALIBRATION" below.
   The servo angles there are placeholders - find the real ones on the bench
   (servo connected, NO belts) before connecting the flaps.
+
+  NEW IN VERSION 1.3 (28 Dec 2026)
+  --------------------------------
+  - w 1 sends the wind sensor's two raw numbers 100 times a second:
+        WIND,<time in us>,<OUT 0-1023>,<TMP 0-1023>
+    -1 means nothing is connected to that pin. The computer turns the numbers
+    into wind speed, so a new calibration never needs a new upload.
 
   NEW IN VERSION 1.2 (28 Dec 2026)
   --------------------------------
@@ -91,6 +101,8 @@ const uint8_t PIN_TACH_2    = 3;    // hub 2 tach (external interrupt)
 const uint8_t PIN_TACH_3    = 18;   // hub 3 tach (external interrupt)
 const uint8_t PIN_SWITCH    = 22;   // flap-open microswitch, LOW = fully open
 const uint8_t PIN_LED       = 13;   // built-in LED, on = flaps open
+const uint8_t PIN_WIND_OUT  = A0;   // wind sensor OUT (0 to 3.3 V)
+const uint8_t PIN_WIND_TMP  = A1;   // wind sensor TMP (its own thermometer)
 
 // ----- Serial ---------------------------------------------------------------
 const unsigned long SERIAL_BAUD = 115200;
@@ -110,6 +122,15 @@ const unsigned long TACH_RPM_WINDOW_MS     = 1000;   // RPM is averaged over thi
 // 1500 us apart would be 20,000 RPM - far above what these fans can do.
 const unsigned long TACH_MIN_PULSE_GAP_US  = 1500;
 const unsigned long MICROS_PER_MINUTE      = 60000000UL;
+
+// ----- Wind sensor ----------------------------------------------------------
+const unsigned long WIND_EVERY_US = 10000;   // 100 readings a second
+const uint8_t       WIND_RING_SIZE = 64;     // readings kept while the line is busy (0.6 s)
+// With the pin's weak pull-up on, an open wire reads almost 1023. A sensor holds
+// its own voltage, at most 3.3 V, which is 675.
+const int           NOTHING_CONNECTED_ABOVE = 900;
+// Only talk about the wind if this much room is free, so it never makes us wait.
+const int           WIND_LINE_ROOM = 40;
 
 // Derived sizes (do not edit - change the times above instead)
 const uint8_t RPM_RING_SIZE      = (uint8_t)(TACH_RPM_WINDOW_MS / TACH_SAMPLE_MS + 1);
@@ -134,6 +155,12 @@ enum FlapMode {
   MODE_CLOSED,      // flaps shut
   MODE_HELD_OPEN,   // opened with 'o', stays open until 'c' or 'x'
   MODE_GUST         // opened by 'g', will close by itself
+};
+
+struct WindReading {
+  unsigned long us;
+  int out;          // 0 to 1023, or -1 if nothing is connected
+  int tmp;
 };
 
 enum NumberResult { NUM_OK, NUM_MISSING, NUM_BAD };   // result of reading a number
@@ -175,6 +202,13 @@ unsigned long switchUs         = 0;      // micros() when it closed
 unsigned long gustId     = 0;            // counts up from 1 since boot
 unsigned int  gustMs     = 0;            // length of the running gust
 unsigned long gustHoldUs = 0;            // same, in microseconds
+
+// --- Wind sensor ---
+bool          windOn = false;
+unsigned long lastWindUs = 0;
+WindReading   windRing[WIND_RING_SIZE];
+uint8_t       windFirst = 0;      // the oldest reading that wasn't sent yet
+uint8_t       windCount = 0;
 
 // --- Serial input ---
 char    lineBuffer[LINE_BUFFER_SIZE];
@@ -406,6 +440,51 @@ void updateQuietStop() {
 }
 
 // ===========================================================================
+//  Wind sensor
+// ===========================================================================
+
+// One pin, or -1 if no sensor holds it. A loose wire can show any number, also
+// one that looks like calm air, so every reading checks for that.
+int readWindPin(uint8_t pin) {
+  analogRead(pin);                           // the first one after a switch can be off
+  int value = analogRead(pin);
+  pinMode(pin, INPUT_PULLUP);
+  int pulled = analogRead(pin);
+  pinMode(pin, INPUT);
+  return pulled > NOTHING_CONNECTED_ABOVE ? -1 : value;
+}
+
+// Called every loop(). Takes a reading 100 times a second (about 0.7 ms each)
+// and sends it when there is room. While the flaps are opening it only stores
+// them, so nothing stands in front of the flap switch message.
+void updateWind() {
+  if (!windOn) return;
+  unsigned long now = micros();
+  if (now - lastWindUs >= WIND_EVERY_US) {
+    lastWindUs += WIND_EVERY_US;
+    if (now - lastWindUs >= WIND_EVERY_US) lastWindUs = now;   // catch up if we fell behind
+    if (windCount == WIND_RING_SIZE) {       // full: the oldest one is lost
+      windFirst = (windFirst + 1) % WIND_RING_SIZE;
+      windCount--;
+    }
+    WindReading &r = windRing[(windFirst + windCount) % WIND_RING_SIZE];
+    r.us  = now;
+    r.out = readWindPin(PIN_WIND_OUT);
+    r.tmp = readWindPin(PIN_WIND_TMP);
+    windCount++;
+  }
+  if (windCount > 0 && !waitingForSwitch && Serial.availableForWrite() >= WIND_LINE_ROOM) {
+    WindReading &r = windRing[windFirst];
+    Serial.print(F("WIND,"));
+    Serial.print(r.us);   Serial.print(',');
+    Serial.print(r.out);  Serial.print(',');
+    Serial.println(r.tmp);
+    windFirst = (windFirst + 1) % WIND_RING_SIZE;
+    windCount--;
+  }
+}
+
+// ===========================================================================
 //  Serial commands
 // ===========================================================================
 
@@ -445,6 +524,7 @@ void printHelp() {
   Serial.println(F("INFO,s          status"));
   Serial.println(F("INFO,t          this board's time in microseconds"));
   Serial.println(F("INFO,k          keep going (no reply)"));
+  Serial.println(F("INFO,w <0|1>    wind sensor readings off / on"));
   Serial.println(F("INFO,x          STOP: flaps closed and fans 0"));
 }
 
@@ -509,6 +589,18 @@ void cmdGust(const char *args) {
   Serial.println(gustMs);
 }
 
+void cmdWind(const char *args) {
+  long on;
+  NumberResult r = parseNumber(args, on);
+  if (r != NUM_OK) { replyNumberError(r); return; }
+  if (on < 0 || on > 1) { Serial.println(F("ERR,RANGE")); return; }
+  windOn = (on == 1);
+  windCount = 0;
+  lastWindUs = micros();
+  Serial.print(F("OK,WIND,"));
+  Serial.println(windOn ? 1 : 0);
+}
+
 void cmdStop() {
   bool wasGust = (flapMode == MODE_GUST);
   unsigned long t = stopEverything();
@@ -539,6 +631,7 @@ void handleLine(char *line) {
     case 'x': cmdStop(); break;              // always stop, even if extra text was typed
     case 'f': cmdFan(rest);  break;
     case 'g': cmdGust(rest); break;
+    case 'w': cmdWind(rest); break;
     default:  Serial.println(F("ERR,UNKNOWN_COMMAND")); break;
   }
 }
@@ -594,6 +687,8 @@ void setup() {
   pinMode(PIN_TACH_1, INPUT_PULLUP);
   pinMode(PIN_TACH_2, INPUT_PULLUP);
   pinMode(PIN_TACH_3, INPUT_PULLUP);
+  pinMode(PIN_WIND_OUT, INPUT);
+  pinMode(PIN_WIND_TMP, INPUT);
   attachInterrupt(digitalPinToInterrupt(PIN_TACH_1), onTach1, FALLING);
   attachInterrupt(digitalPinToInterrupt(PIN_TACH_2), onTach2, FALLING);
   attachInterrupt(digitalPinToInterrupt(PIN_TACH_3), onTach3, FALLING);
@@ -601,7 +696,7 @@ void setup() {
 
   // 4. Say hello.
   Serial.begin(SERIAL_BAUD);
-  Serial.println(F("INFO,SENTINEL rig_controller v1.2 ready"));
+  Serial.println(F("INFO,SENTINEL rig_controller v1.3 ready"));
 }
 
 void loop() {
@@ -610,4 +705,5 @@ void loop() {
   updateFlaps();
   updateQuietStop();
   updateTach();
+  updateWind();
 }

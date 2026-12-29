@@ -36,7 +36,8 @@ class ReferenceWarning:
             duration_ms=lasted_ms, is_update=self.first_sent_us is not None))
         if self.first_sent_us is None:
             self.first_sent_us = now_us
-        self.write_event('warning_sent', 'computer', 'follower', now_us, now_us, None,
-                         'reference, held back %s ms' % self.hold_ms)
+        # Not 'warning_sent': flight/gust_side.py writes that when it really goes to the radio.
+        self.write_event('reference_ready', 'computer', 'computer', now_us, now_us, None,
+                         'held back %s ms' % self.hold_ms)
         # The scout's warning makes one more radio trip, so this one waits as long.
         self.time.after(self.hold_ms * 1000, lambda: self.send(data))
