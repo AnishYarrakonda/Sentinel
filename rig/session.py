@@ -117,13 +117,13 @@ class GustRunner:
                 if gust is None:
                     reason = 'the whole plan is done'
                     break
-                if self.one_gust(gust):
-                    self.good += 1
-                    failed = 0
-                else:
-                    failed += 1
-                    if failed >= self.settings.get('gust_schedule.failed_gusts_in_a_row'):
-                        raise StopNow('%d gusts in a row did not count' % failed)
+                reason_not = self.one_gust(gust)
+                self.good += reason_not is None
+                # Only a rig problem ends the session. A drone a little off its spot doesn't.
+                # Any other board fault never gets here: it raises StopNow right away.
+                failed = failed + 1 if reason_not == 'flap_switch_missing' else 0
+                if failed >= self.settings.get('gust_schedule.failed_gusts_in_a_row'):
+                    raise StopNow('%d gusts in a row had no flap switch time' % failed)
         except StopNow as why:
             reason = str(why)
         except KeyboardInterrupt:
@@ -136,7 +136,7 @@ class GustRunner:
         return reason, missing
 
     def one_gust(self, gust):
-        """One gust from fans to log. Returns True if it counts so far."""
+        """One gust from fans to log. Returns None if it counts so far, or why not."""
         own = settings_for(self.settings, gust)
         self.gust_number += 1
         controller, warning = controller_and_warning(own)
@@ -170,7 +170,7 @@ class GustRunner:
             reason = self.finish_row(row, reason, reference)
             self.log.write('gusts', row)
             self.plan.note(gust['planned_number'], self.log.run_name, self.gust_number, reason)
-        return reason is None
+        return reason
 
     # ---------- the steps of one gust ----------
 

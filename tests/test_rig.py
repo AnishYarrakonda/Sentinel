@@ -357,7 +357,7 @@ class SessionTest(FolderTest):
     def test_flaps_stuck_twice_ends_the_session(self):
         runner = self.make([('T3', 'G-fast')] * 5, sim__flaps_stuck=True)
         reason, missing = runner.run(5)
-        self.assertIn('2 gusts in a row', reason)
+        self.assertIn('2 gusts in a row had no flap switch time', reason)
         self.assertEqual([r['valid'] for r in self.rows()], ['0', '0'])
         self.assertFalse([t for t in self.flight.told if t[1] == 'send_reference'])
         self.assertAllStopped()
@@ -369,6 +369,28 @@ class SessionTest(FolderTest):
             {'discard_reason': 'tilt_limit'} if runner.gust_number == 1 else {})
         runner.run(2)
         self.assertEqual([r['discard_reason'] for r in self.rows()], ['tilt_limit', '', ''])
+
+    def test_only_rig_problems_in_a_row_end_the_session(self):
+        """A drone 16 cm off its spot, again and again, says nothing about the rig."""
+        runner = self.make([('T1', 'G-fast')] * 2)
+        fields = self.flight.log_fields
+        self.flight.log_fields = lambda: fields() | (
+            {'discard_reason': 'off_spot_before_gust'} if runner.gust_number <= 4 else {})
+        self.assertEqual(runner.run(2), ('finished', []))
+        self.assertEqual([r['discard_reason'] for r in self.rows()],
+                         ['off_spot_before_gust'] * 4 + ['', ''])
+
+    def test_a_working_switch_in_between_starts_the_count_again(self):
+        """Stuck, then off its spot with working flaps, then stuck: not two in a row."""
+        runner = self.make([('T1', 'G-fast')])
+        real_get, fields = self.world.settings.get, self.flight.log_fields
+        self.world.settings.get = lambda name: (
+            runner.gust_number in (1, 3) if name == 'sim.flaps_stuck' else real_get(name))
+        self.flight.log_fields = lambda: fields() | (
+            {'discard_reason': 'off_spot_before_gust'} if runner.gust_number == 2 else {})
+        self.assertEqual(runner.run(1), ('finished', []))
+        self.assertEqual([r['discard_reason'] for r in self.rows()],
+                         ['flap_switch_missing', 'off_spot_before_gust', 'flap_switch_missing', ''])
 
     def test_flight_side_can_not_change_what_was_tested(self):
         runner = self.make([('T1', 'G-fast')])
