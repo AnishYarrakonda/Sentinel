@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -20,7 +21,7 @@ from shared.settings import SettingUnknown, SettingWrong, load  # noqa: E402
 from shared.warning import unpack  # noqa: E402
 from warning.gust_watch import GustWatch  # noqa: E402
 
-APPROVED = {'flight.phase_0_page_approved': True}
+APPROVED = {'flight.phase_0_page_approved': True, 'wind_sensor.kind': 'rev_p'}
 
 
 class SessionCase(unittest.TestCase):
@@ -86,6 +87,38 @@ class WholeSessionTests(SessionCase):
                 held = (float(got['T5']['warning_released_shared_us'])
                         - float(got['T5']['warning_arrived_shared_us']))
                 self.assertGreaterEqual(held, 200_000)
+
+    def test_the_log_checker_counts_every_gust(self):
+        """From the pretend fans all the way to analysis/, on both routes."""
+        from analysis.run_all import check, load_all
+        tests = [('T3', 'G-fast', 0), ('T6', 'G-slow', 300), ('T2', 'G-asym', 0),
+                 ('T5', 'G-fast', 0), ('T1', 'G-slow', 0)]
+        for route in ('computer', 'drone_to_drone'):
+            with self.subTest(route), tempfile.TemporaryDirectory() as out:
+                self.fly(self.plan(*tests), len(tests), {'run.warning_route': route})
+                raw = os.path.join(out, 'raw')
+                os.mkdir(os.path.join(out, 'checked'))
+                shutil.copytree(self.log.folder, os.path.join(raw, self.log.run_name))
+                runs, _, settings = load_all(raw, os.path.join(out, 'checked'))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rows, _ = check(runs, settings, os.path.join(out, 'checked'), 'test')
+                self.assertEqual([(r['state'], r['details']) for r in rows], [('valid', [])] * 5)
+
+    def test_when_a_reference_warning_was_sent(self):
+        for route, hold in (('computer', True), ('drone_to_drone', False)):
+            with self.subTest(route):
+                row, = self.fly(self.plan(('T3', 'G-fast', 0)), 1, {'run.warning_route': route})
+                sent, ready = self.events('warning_sent'), self.events('reference_ready')
+                self.assertEqual((len(sent), len(ready)), (2, 2))     # and the gust's length
+                self.assertEqual(len(self.events('warning_arrived')), 2)
+                made = float(sent[0]['sender_time_shared_us'])
+                self.assertAlmostEqual(float(row['warning_sent_shared_us']), made,
+                                       delta=100)       # a warning keeps tenths of a ms
+                self.assertAlmostEqual(float(ready[0]['sender_time_shared_us']), made,
+                                       delta=100)
+                held_ms = (float(sent[0]['arrival_time_shared_us']) - made) / 1000
+                least = sim_settings().get('warning.radio_hop_ms') if hold else 0
+                self.assertTrue(least <= held_ms <= least + 25, held_ms)      # one 20 ms step
 
     def test_each_gust_starts_with_a_fresh_controller(self):
         made, asked = [], []
@@ -230,10 +263,10 @@ class RefusalTests(SessionCase):
             with contextlib.redirect_stdout(said):
                 self.assertEqual(gust_session.main(['--real', '--plan', plan.file]), 1)
             self.assertIn('SAFETY HOLD', said.getvalue())
+            lifted = load().changed({'fans.full_wall_allowed': True})
             # Even with the hold lifted, the page and the unknown numbers still stop it.
             with self.assertRaises((SettingWrong, SettingUnknown)):
-                gust_session.real_flight(load().changed({'fans.full_wall_allowed': True}),
-                                         plan, self.folder, 1)
+                gust_session.real_flight(lifted, plan, self.folder, 1)
             ports.assert_not_called()
             radio.assert_not_called()
 

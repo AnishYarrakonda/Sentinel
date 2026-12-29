@@ -148,6 +148,10 @@ def check_all(settings, plan, simulated):
                 for g in plan.gusts}.values():
         if not simulated:
             check_ready_to_fly(own)
+    if not simulated and settings.get('run.purpose') != 'practice' and (
+            settings.get('wind_sensor.kind') == 'none'):
+        raise SettingWrong('There is no wind sensor (wind_sensor.kind), so none of these gusts '
+                           'could count.')
     if settings.get('gust_schedule.wait_min_s') < settings.get('learning.settle_after_reset_s'):
         raise SettingWrong('The random wait is too short for the controller to settle after '
                            'its reset.')
@@ -394,7 +398,8 @@ def main(words=None):
             return real_flight(load(), GustPlan(args.plan), args.out or 'flight_logs', args.gusts)
         from rig.pretend import sim_settings
         say('SIMULATED. Nothing moves, and these numbers are not a result.')
-        changes = {'flight.phase_0_page_approved': True}         # only in this pretend copy
+        # Only in this pretend copy.
+        changes = {'flight.phase_0_page_approved': True, 'wind_sensor.kind': 'rev_p'}
         for name, value in (('run.warning_route', args.route), ('run.path', args.path)):
             if value:
                 changes[name] = value
