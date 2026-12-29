@@ -20,6 +20,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `drones/fly_both.py` | Practice program. Checks both drones, then both hover and land together. |
 | `shared/` | Settings, coordinates, clocks, the warning message and the log files. Every number lives in `shared/settings.toml`. |
 | `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. |
+| `analysis/` | Checks the logs, applies the discard rules, and works out the answers and charts. Its README lists the choices a person has to approve. |
 | `control/` | The follower's controllers: PID, the learning controller, the response to a warning, and the freeze step. |
 | `estimator/` | How the scout works out the wind from its own motion, in Python and in C for the drone. |
 | `rig/` | Runs the fans, the flaps and the order of the gusts. Pretend unless you ask for real boards. Has a bench checklist. |
@@ -41,6 +42,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `shared/` and `sim/` | Yes, 58 tests, and whole pretend gusts | No | No |
 | `control/` and `estimator/` | Yes, 66 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
 | `rig/` and `fan_pico` | Yes, 67 tests (with the rig program), and whole pretend sessions | No | No |
+| `analysis/` | Yes, 36 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
 
