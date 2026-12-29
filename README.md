@@ -22,7 +22,9 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. |
 | `control/` | The follower's controllers: PID, the learning controller, the response to a warning, and the freeze step. |
 | `estimator/` | How the scout works out the wind from its own motion, in Python and in C for the drone. |
-| `firmware/rig_controller/` | Arduino Mega program for the fan wall and flaps, with its own README. |
+| `rig/` | Runs the fans, the flaps and the order of the gusts. Pretend unless you ask for real boards. Has a bench checklist. |
+| `firmware/rig_controller/` | Arduino Mega program for the flaps and the fan hubs, with its own README. |
+| `firmware/fan_pico/` | Raspberry Pi Pico program that sets each fan's own speed, with the wiring. |
 | `tests/` | Tests that use pretend drones. No radio needed. |
 | `docs/ai-code-log.md` | Which code AI wrote, when, and from what prompt. |
 | `docs/controller-design-note.md` | Why the controllers work the way they do, and which recordings they still need. |
@@ -35,9 +37,10 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
 | `fly_both.py` (this version, 28 Dec) | Yes, 26 tests with pretend drones | Not recorded | **Not flown yet** |
-| `rig_controller.ino` | Version 1.2: its messages, in `sim/` | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) compiles, but isn't on the Arduino yet. | Not used with a flight yet |
+| `rig_controller.ino` | Version 1.2: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 58 tests, and whole pretend gusts | No | No |
 | `control/` and `estimator/` | Yes, 65 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
+| `rig/` and `fan_pico` | Yes, 66 tests (with the rig program), and whole pretend sessions | No | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
 
@@ -77,6 +80,12 @@ uv run --python 3.12 python -m sim.run_gust --test T5 --gust G-fast
 ```
 
 It writes a full log in `sim_runs/`. The numbers are made up, so they only test the code.
+
+For a whole session of 18 gusts:
+
+```bash
+uv run --python 3.12 python -m rig.run
+```
 
 ## Fly both drones (practice only)
 
