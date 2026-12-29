@@ -21,6 +21,7 @@ import json
 import os
 import signal
 import tempfile
+import threading
 
 from control.follower import FollowerController
 from control.freeze import NotFrozen, check_ready_to_fly
@@ -55,6 +56,8 @@ class GustDrones(GustSide):
         self.used_for, self.fitted = used_for, fitted
         self.controller = None
         self.reset_ms = None
+        # The rig resets the controller while the flight's thread is still using it.
+        self.lock = threading.Lock()
         flight.command, flight.on_reading = self._command, self._reading
 
     def get_ready(self, gust):
@@ -65,34 +68,39 @@ class GustDrones(GustSide):
                 return False
             own = settings_for(self.settings, gust | {
                 'block_number': self.settings.get('run.block_number')})
-            self.controller = FollowerController(
+            controller = FollowerController(
                 own, self.fitted if controller_and_warning(own)[0] == 'learning' else None,
                 self._note_controller)
+            with self.lock:
+                self.controller = controller
         return super().get_ready(gust)
 
     def gust_over(self, gust_number, switch_shared_us):
         super().gust_over(gust_number, switch_shared_us)
-        if self.controller:
-            if hasattr(self.controller, 'gust_notes'):
+        with self.lock:
+            if self.controller:
                 self.fields |= self.controller.gust_notes(
                     None if switch_shared_us is None else switch_shared_us / 1000)
-            self.reset_ms = self.flight.now_us() / 1000
-            self.controller.reset(self.reset_ms)
+                self.reset_ms = self.flight.now_us() / 1000
+                self.controller.reset(self.reset_ms)
 
     # ---------- called on the flight's own thread ----------
 
     def _command(self, spot, speed, now_ms):
-        if self.controller is None:               # before the first gust: just the path
-            return command_to_send(self.settings, spot, speed)
-        return self.controller.command(spot, speed, now_ms)
+        with self.lock:
+            if self.controller is None:           # before the first gust: just the path
+                return command_to_send(self.settings, spot, speed)
+            return self.controller.command(spot, speed, now_ms)
 
     def _reading(self, role, row):
-        if self.controller and role == 'follower':
-            self.controller.on_reading(row, row['sender_time_shared_us'] / 1000)
+        with self.lock:
+            if self.controller and role == 'follower':
+                self.controller.on_reading(row, row['sender_time_shared_us'] / 1000)
 
     def _warned(self, warning, arrival):
-        if self.controller:
-            self.controller.on_warning(warning, arrival.time_ms if arrival.brace else None)
+        with self.lock:
+            if self.controller:
+                self.controller.on_warning(warning, arrival.time_ms if arrival.brace else None)
 
     def _note_controller(self, name, now_ms, detail):
         self.flight.event(name, 'computer', None, round(now_ms * 1000), detail, 'follower',
@@ -137,6 +145,17 @@ def drone_plans(settings):
                                  'follower': follower_spot(settings)})
 
 
+def check_same_purpose(settings, plan):
+    """A practice flight must not use up gusts of the plan for the main trials."""
+    ours = '_%s_run' % LABELS[settings.get('run.purpose')]
+    for tries in plan.tries.values():
+        for one in tries:
+            if one['run_name'] and ours not in one['run_name']:
+                raise SettingWrong('This plan was already used for %s, and run.purpose is now %s. '
+                                   'Make a new plan.' % (one['run_name'],
+                                                         settings.get('run.purpose')))
+
+
 def check_all(settings, plan, simulated):
     """Every reason not to start, before a single port or radio is opened."""
     class OnlyChecking:
@@ -148,6 +167,8 @@ def check_all(settings, plan, simulated):
                 for g in plan.gusts}.values():
         if not simulated:
             check_ready_to_fly(own)
+    if not simulated:
+        check_same_purpose(settings, plan)
     if not simulated and settings.get('run.purpose') != 'practice' and (
             settings.get('wind_sensor.kind') == 'none'):
         raise SettingWrong('There is no wind sensor (wind_sensor.kind), so none of these gusts '
@@ -362,8 +383,8 @@ def real_flight(settings, plan, out, gusts):
         say('Saved in %s' % log.folder)
         say('The motors are locked. Turn each drone off and on before the next flight.')
         return 0
-    except StopNow as why:
-        say('STOPPED: %s' % why)
+    except (StopNow, KeyboardInterrupt) as why:
+        say('STOPPED: %s' % (str(why) or 'someone pressed Ctrl+C'))
         missing = rig.stop_everything()
         if missing:
             say('DANGER: the %s did not confirm the stop. TURN THE FAN POWER SWITCH OFF NOW.'
