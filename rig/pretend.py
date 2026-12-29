@@ -47,6 +47,7 @@ def place(fan):
 class RigArduino(PretendArduino):
     """With a pretend Rev P. wind_sensor can be fine, unplugged, unpowered or stuck."""
     wind_sensor = 'fine'
+    sensor_at = None         # (meters from the flaps, y, height), once somebody moved it
 
     def _wind_counts(self):
         get = self.world.settings.get
@@ -56,8 +57,12 @@ class RigArduino(PretendArduino):
             return 0, 0
         if self.wind_sensor == 'stuck':
             return round(get('wind_sensor.zero_wind_v') / get('wind_sensor.board_5v_v') * 1023), 180
-        x, _, z = sensor_spot(self.world.settings)
-        wind = max(0.0, self.wall.wind_at(flap_distance_from_x(self.world.settings, x), z)
+        if self.sensor_at:
+            from_flaps, _, z = self.sensor_at
+        else:
+            x, _, z = sensor_spot(self.world.settings)
+            from_flaps = flap_distance_from_x(self.world.settings, x)
+        wind = max(0.0, self.wall.wind_at(from_flaps, z)
                    + self.world.random.gauss(0, get('sim.wind_sensor_noise_m_s')))
         # The maker's formula, turned around. 25 C
         volts = (get('wind_sensor.zero_wind_v') + 3.038517 * 25 ** 0.115157 * 0.087288

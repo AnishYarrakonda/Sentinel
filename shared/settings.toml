@@ -247,6 +247,19 @@ temperature_ok_c = [5, 45]     # proposed: outside this the thermometer is wrong
 stuck_after_s = 3.0            # proposed: the same number for this long is suspicious. If the gust then changes it, it was only calm air
 stuck_within_counts = 1        # proposed: the same number, give or take this
 
+[wind_map]                     # rig/wind_map.py. All proposed, from steps 2 and 5 of the draft Phase 0 page
+from_flaps_start_m = 0.75
+from_flaps_end_m = 2.75
+to_each_side_m = 0.40
+grid_step_m = 0.20             # 55 points
+grid_height_m = 1.20
+low_step_m = 0.40              # 18 points, for the all-on pattern
+low_height_m = 0.90
+heights_m = [0.80, 0.90, 1.00, 1.10, 1.20, 1.30]   # at the follower spot
+record_s = 30
+air_settle_s = 5               # chosen 28 Dec (TD75): wait this long after the fans are steady. Check it at the first real point
+low_medium_high_percent = [40, 60, 80]   # chosen 28 Dec (TD76). STARTING GUESSES to try in step 2, not measured
+
 [estimator]                    # see estimator/README.md
 history_ms = 100               # plan
 rate_hz = 100                  # plan
@@ -362,7 +375,7 @@ hub_speed_fans = ["R5C1", "R5C3", "R5C6"]   # build notes: each hub reports one 
 one_fan_check_percent = 50     # proposed
 one_fan_check_s = 10           # proposed
 
-[fan_patterns]                 # proposed (F11): the plan names them but doesn't say which fans. Seen from the front, # is on
+[fan_patterns]                 # chosen 28 Dec (TD21, F11). The plan only names them. Seen from the front, # is on
 all_on      = ["#######", "#######", "#######", "#######", "#######"]
 half_on     = ["#.#.#.#", ".#.#.#.", "#.#.#.#", ".#.#.#.", "#.#.#.#"]
 diagonals   = ["##..##.", ".##..##", "..##..#", "#..##..", "##..##."]
