@@ -14,12 +14,14 @@ import re
 from shared.settings import load
 from rig.boards import ARDUINO, Rig, StopNow, opening_ms
 from rig.patterns import all_fans, fans_by_pico
+from rig.wind_sensor import NOT_CONNECTED, make_sensor
 
 HELP = """Type a command and press ENTER:
   f R1C1 30    one fan to 30 percent (Pico)
   o / c        flaps open / closed (Arduino)
   g 300        one gust of 300 ms, and it shows how long the flaps took to open
   s            status of every board
+  w            show the wind sensor once a second. w again turns that off
   x or ENTER   STOP everything
   q            stop everything and quit"""
 
@@ -31,7 +33,8 @@ class Console:
         self.rig, self.settings, self.say = rig, rig.settings, say
         self.show_status = set()
         self.done = False
-        rig.on_line = self.heard
+        self.wind_readings = None        # a list while a person wants to see the wind
+        rig.on_line, rig.on_wind = self.heard, self.wind_heard
         rig.start_watching()
 
     def heard(self, board, line):
@@ -46,6 +49,40 @@ class Console:
                      else 'The flaps took %.1f ms to open. The plan allows %d.'
                      % (took, self.settings.get('limits.max_flap_opening_ms')))
 
+    def wind(self):
+        """Still air is measured with this: glass over the tip, wait until it stays the same."""
+        if ARDUINO not in self.rig.boards:
+            self.say('The Arduino is not connected.')
+            return
+        self.wind_readings = [] if self.wind_readings is None else None
+        self.rig.tell(ARDUINO, 'w %d' % (self.wind_readings is not None))
+
+    def wind_heard(self, device_us, out, temperature, arrival_us):
+        if self.wind_readings is None:
+            return
+        self.wind_readings.append((out, temperature))
+        if len(self.wind_readings) < self.settings.get('wind_sensor.readings_per_s'):
+            return
+        readings, self.wind_readings = self.wind_readings, []
+        if any(NOT_CONNECTED in reading for reading in readings):
+            self.say('Wind sensor: NOT CONNECTED on %s or %s.' % (
+                self.settings.get('wind_sensor.pin_out'),
+                self.settings.get('wind_sensor.pin_temperature')))
+            return
+        lowest, highest = min(out for out, _ in readings), max(out for out, _ in readings)
+        out, temperature = (sum(column) / len(readings) for column in zip(*readings))
+        if self.settings.is_unknown('wind_sensor.board_5v_v'):
+            self.say('Wind sensor: OUT %.1f, TMP %.1f of 1023, OUT went from %d to %d. For volts, put board_5v_v in '
+                     'settings.toml.' % (out, temperature, lowest, highest))
+            return
+        per_count = self.settings.get('wind_sensor.board_5v_v') / 1023
+        text = 'Wind sensor: OUT %.3f V, TMP %.3f V' % (out * per_count, temperature * per_count)
+        if (self.settings.get('wind_sensor.kind') != 'none'
+                and not self.settings.is_unknown('wind_sensor.zero_wind_v')):
+            speed, problem = make_sensor(self.settings).speed(out, temperature)
+            text += ', NO WIND SPEED: ' + problem if problem else ', about %.2f m/s' % speed
+        self.say(text + '. OUT went from %d to %d of 1023' % (lowest, highest))
+
     def stop(self):
         missing = self.rig.stop_everything()
         self.rig.stopping = False
@@ -59,6 +96,8 @@ class Console:
             self.done = bool(words) and words[0].lower() == 'q'
         elif words[0].lower() == 's':
             self.show_status = set(self.rig.boards)
+        elif words[0].lower() == 'w':
+            self.wind()
         elif words[0].lower() == 'f':
             self.fan(words[1:])
         elif words[0].lower() in ('o', 'c', 'g', 't'):
