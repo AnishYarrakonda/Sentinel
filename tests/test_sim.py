@@ -74,6 +74,8 @@ class WholeGustTest(FolderTest):
                     run = self.do(run__test=test, run__gust_type=gust)
                     self.assertEqual((run.gust['valid'], run.gust['simulated']), ('1', '1'))
                     for name, columns in FILES.items():
+                        if name == 'wind_raw':      # only a real sensor or rig/ has raw numbers
+                            continue
                         rows = read(run.folder, name)
                         self.assertTrue(rows)
                         self.assertEqual(list(rows[0]), columns)
@@ -128,7 +130,7 @@ class WholeGustTest(FolderTest):
         with redirect_stdout(io.StringIO()) as screen:
             main(['--test', 'T5', '--gust', 'G-fast', '--delay', '100', '--out', self.folder])
         self.assertIn('SIMULATED DATA', screen.getvalue())
-        self.assertEqual(len(glob.glob(os.path.join(self.folder, '*_SIM-T5_run01', '*.csv'))), 5)
+        self.assertEqual(len(glob.glob(os.path.join(self.folder, '*_SIM-T5_run01', '*.csv'))), len(FILES))
 
     def test_wrong_choice_writes_nothing(self):
         with self.assertRaises(SettingWrong):
@@ -250,6 +252,7 @@ class BoardsTest(unittest.TestCase):
         for line, reply in (('f 30', 'OK,FAN,30'), ('f 101', 'ERR,RANGE'),
                             ('f', 'ERR,MISSING_VALUE'), ('f x', 'ERR,BAD_NUMBER'),
                             ('q', 'ERR,UNKNOWN_COMMAND'), ('s 1', 'ERR,UNEXPECTED_VALUE'),
+                            ('w 1', 'OK,WIND,1'), ('w 0', 'OK,WIND,0'), ('w 2', 'ERR,RANGE'),
                             ('g 49', 'ERR,RANGE'), ('g 2001', 'ERR,RANGE'), ('x', 'OK,STOP')):
             self.assertIn(reply, self.ask(board, line))
         self.assertIn('OK,GUST,1,300', self.ask(board, 'g 300', 150))

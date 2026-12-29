@@ -29,7 +29,8 @@ from rig.patterns import all_fans, fan_speeds, fans_by_pico  # noqa: E402
 from rig.plan import GustPlan, conditions, make_plan, wait_s  # noqa: E402
 from rig.pretend import PretendFlight, PretendRig, sim_settings  # noqa: E402
 from rig.run import main, person_says, pretend_session  # noqa: E402
-from rig.session import GustRunner, NoDrones  # noqa: E402
+from rig.session import GustRunner, NoDrones, check_before_start  # noqa: E402
+from rig.wind_sensor import RevP, WindLog, flat_since, gust_reaches, sensor_spot  # noqa: E402
 from shared.gust_log import RunLog, read  # noqa: E402
 from shared.settings import SettingUnknown, SettingWrong, load  # noqa: E402
 from shared.warning import hold_before_sending_ms, unpack  # noqa: E402
@@ -466,7 +467,7 @@ class SessionTest(FolderTest):
 
     def test_board_that_reports_a_fault_restarts_or_refuses(self):
         for line in ('FAULT,SWITCH_TIMEOUT', 'FAULT,QUIET', 'ERR,RANGE',
-                     'INFO,SENTINEL rig_controller v1.2 ready'):
+                     'INFO,SENTINEL rig_controller v1.3 ready'):
             with self.subTest(line):
                 runner = self.make([('T1', 'G-fast')])
                 self.when(12, lambda: self.pretend.boards[ARDUINO].reply(line))
@@ -532,6 +533,185 @@ class SessionTest(FolderTest):
         self.assertFalse(person_says('go', '', mock.Mock(side_effect=EOFError)))
 
 
+class WindSensorTest(FolderTest):
+    """A reading we can't trust must never look like calm air."""
+
+    def session(self, gusts=(('T1', 'G-fast'),), sensor='fine', later=None, **changes):
+        """Run a pretend session. later=(seconds, new state) breaks the sensor on the way."""
+        settings = sim_settings({'wind_sensor.kind': 'rev_p'} | {
+            k.replace('__', '.'): v for k, v in changes.items()})
+        pretend = PretendRig(settings)
+        board = pretend.boards[ARDUINO]
+        board.wind_sensor = sensor
+        if later:
+            pretend.world.after(later[0] * 1e6, lambda: setattr(board, 'wind_sensor', later[1]))
+        flight = PretendFlight(pretend.world)
+        number = len(os.listdir(self.folder))
+        log = RunLog(self.folder, '2027-01-02_SIM-wind_run%02d' % number, settings)
+        self.addCleanup(log.close)
+        said = []
+        runner = GustRunner(settings, pretend.rig, pretend.world, flight, log,
+                            self.plan(gusts, 'plan%d.json' % number), True, say=said.append)
+        self.assertEqual(runner.run(len(gusts)), ('finished', []))
+        log.close()
+        return [read(log.folder, name) for name in ('gusts', 'wind', 'wind_raw')], said, flight
+
+    def around(self, gust, wind, start_s, end_s):
+        """Readings from start_s to end_s after the flaps were told to open."""
+        told = float(gust['flap_command_shared_us'])
+        return [row for row in wind if row['gust_number'] == gust['gust_number']
+                and start_s <= (float(row['sensor_time_shared_us']) - told) / 1e6 < end_s]
+
+    def test_every_gust_has_its_wind_from_before_until_the_window_ends(self):
+        (gusts, wind, raw), said, _ = self.session([('T1', 'G-fast'), ('T3', 'G-slow')])
+        self.assertFalse([line for line in said if 'WARNING' in line])
+        self.assertEqual(len(wind), len(raw))
+        for gust in gusts:
+            before = self.around(gust, wind, -1, 0)
+            self.assertAlmostEqual(len(before), 100, delta=2)
+            self.assertLess(sum(float(r['wind_m_s']) for r in before) / 100, 0.1)
+            during = self.around(gust, wind, 0, 4)
+            self.assertAlmostEqual(len(during), 400, delta=3)
+            self.assertGreater(max(float(r['wind_m_s']) for r in during), 1.0)
+            # On the flaps' clock: the wind gets 0.75 m far in 0.3 s, here at 2.5 m/s
+            arrived = next(float(r['sensor_time_shared_us']) for r in during
+                           if float(r['wind_m_s']) > 0.5)
+            self.assertAlmostEqual((arrived - float(gust['flap_command_shared_us'])) / 1e6,
+                                   0.35, delta=0.06)
+        spot = {(r['x_m'], r['y_m'], r['z_m']) for r in wind}
+        self.assertEqual(spot, {('0.0', '0.2', '0.9')})
+
+    def test_broken_sensor_is_missing_and_never_calm(self):
+        for state, problem in (('unplugged', 'not connected'), ('unpowered', 'temperature'),
+                               ('stuck', 'stuck')):
+            with self.subTest(state):
+                (gusts, wind, raw), said, _ = self.session(sensor=state)
+                self.assertGreater(len(wind), 1000)
+                self.assertEqual({r['wind_m_s'] for r in wind}, {''})
+                self.assertTrue(all(problem in r['problem'] for r in raw))
+                self.assertTrue([line for line in said if 'can not count' in line])
+                self.assertEqual(gusts[0]['valid'], '1')     # the analysis decides, not this
+
+    def test_sensor_that_gets_stuck_during_the_wait(self):
+        (gusts, wind, _), said, _ = self.session(later=(12, 'stuck'))
+        self.assertTrue(any(r['wind_m_s'] for r in wind))
+        self.assertEqual({r['wind_m_s'] for r in self.around(gusts[0], wind, -1, 4)}, {''})
+        self.assertIn('stuck', said[-1])
+
+    def test_no_sensor_says_so_and_leaves_the_file_empty(self):
+        (_, wind, raw), said, _ = self.session(wind_sensor__kind='none')
+        self.assertEqual((wind, raw), ([], []))
+        self.assertIn('no wind sensor', said[0])
+
+    def test_unknown_calibration_stops_before_anything_turns_on(self):
+        for name in ('zero_wind_v', 'board_5v_v'):
+            changes = {'wind_sensor.kind': 'rev_p', 'wind_sensor.' + name: 'unknown: not measured'}
+            with self.assertRaises(SettingUnknown):
+                check_before_start(sim_settings(changes), self.plan([('T1', 'G-fast')], name),
+                                   PretendFlight(PretendRig(sim_settings()).world), True)
+
+    def test_flight_side_never_hears_about_the_wind(self):
+        """It would give away when the gust comes."""
+        for test in ('T1', 'T2', 'T4', 'T5'):
+            _, _, flight = self.session([(test, 'G-fast')])
+            self.assertEqual({what for _, what, _ in flight.told}, {'get_ready', 'gust_over'})
+
+    def test_damaged_lines_are_skipped(self):
+        rig, heard = PretendRig(sim_settings()).rig, []
+        rig.on_wind = lambda *reading: heard.append(reading)
+        rig.on_line = lambda board, line: self.fail('these would fill up events.csv')
+        for line in ('WIND,', 'WIND,12', 'WIND,1,2,3,4', 'WIND,5,x,7', 'WIND,5,300,180'):
+            rig.heard(ARDUINO, line)
+        self.assertEqual([reading[:3] for reading in heard], [(5, 300, 180)])
+
+    def test_makers_formula(self):
+        """Worked out by hand: 25 C, 0.5 V above still air. (0.5 / (3.038517 x 25^0.115157)
+        / 0.087288) ^ 3.009364 = 2.21 mph = 0.99 m/s."""
+        sensor = RevP(sim_settings({'wind_sensor.board_5v_v': 5.0,
+                                    'wind_sensor.zero_wind_v': 1.35}))
+        count = lambda volts: volts / 5 * 1023
+        self.assertAlmostEqual(sensor.speed(count(1.85), count(0.8875))[0], 0.99, delta=0.01)
+        self.assertEqual(sensor.speed(count(1.35), count(0.8875)), (0.0, None))
+        self.assertEqual(sensor.speed(count(1.30), count(0.8875)), (0.0, None))
+        for out, temperature, problem in ((1.2, 0.8875, 'below still air'),
+                                          (3.4, 0.8875, 'too high'), (1.85, 0.40, 'temperature'),
+                                          (1.85, 1.40, 'temperature')):
+            speed, why = sensor.speed(count(out), count(temperature))
+            self.assertIsNone(speed)
+            self.assertIn(problem, why)
+
+    def test_calm_unchanging_wait_before_a_normal_gust_counts(self):
+        (gusts, wind, raw), said, _ = self.session(sim__wind_sensor_noise_m_s=0)
+        before = self.around(gusts[0], wind, -8, 0)
+        self.assertGreater(len(before), 790)
+        same = {r['out_count'] for r in raw[:len(before)]}
+        self.assertEqual(len(same), 1)                  # it really never changed
+        self.assertEqual({r['wind_m_s'] for r in wind if r in before}, {before[0]['wind_m_s']})
+        self.assertNotIn('', {r['wind_m_s'] for r in wind})
+        self.assertFalse([line for line in said if 'WARNING' in line])
+
+    def test_no_gust_at_the_sensor_is_cant_tell(self):
+        """Too high, or level with the rows that are off in the lopsided gust."""
+        for gust, height, problem in (('G-fast', 1.9, "can't tell if stuck"),
+                                      ('G-asym', 0.6, "can't tell if stuck"),
+                                      ('G-fast', 0.6, 'stuck')):
+            (_, wind, raw), said, _ = self.session(
+                [('T1', gust)], sensor='stuck', wind_sensor__spot=[0.75, 0.2, height])
+            self.assertEqual({r['problem'] for r in raw}, {problem})
+            self.assertEqual({r['wind_m_s'] for r in wind}, {''})
+            self.assertIn(problem, said[-1])
+
+    def test_flaps_that_never_opened_are_no_test_for_the_sensor(self):
+        settings = sim_settings({'wind_sensor.kind': 'rev_p', 'sim.flaps_stuck': True})
+        pretend = PretendRig(settings)
+        pretend.boards[ARDUINO].wind_sensor = 'stuck'
+        log = RunLog(self.folder, '2027-01-02_SIM-flaps_run01', settings)
+        self.addCleanup(log.close)
+        runner = GustRunner(settings, pretend.rig, pretend.world, PretendFlight(pretend.world), log,
+                            self.plan([('T1', 'G-fast')]), True, say=lambda line: None)
+        runner.run(1)
+        log.close()
+        problems = {row['problem'] for row in read(log.folder, 'wind_raw')}
+        self.assertEqual(problems, {"can't tell if stuck"})
+
+    def test_where_a_gust_reaches(self):
+        settings = load()
+        everything = fan_speeds(settings, 'all_on', 60)
+        lopsided = fan_speeds(settings.changed({'fans.stops_at_zero': True}), 'all_on', 60, [4, 5])
+        for spot, speeds, reaches in (((0.0, 0.2, 0.9), everything, True),
+                                      ((0.0, 0.2, 0.9), lopsided, True),
+                                      ((0.0, 0.2, 0.6), everything, True),
+                                      ((0.0, 0.2, 0.6), lopsided, False),
+                                      ((0.0, 0.6, 0.9), everything, False),
+                                      ((-0.8, 0.2, 0.9), everything, False)):
+            self.assertEqual(gust_reaches(settings, speeds, spot), reaches, spot)
+
+    def test_flat_stretch_at_the_end(self):
+        settings = sim_settings({'wind_sensor.stuck_after_s': 0.05})     # 5 readings
+        for counts, bad, since in (([1, 9, 4, 4, 5, 4, 5], (), 2),
+                                   ([1, 9, 4, 4, 5, 4], (), None),       # too short
+                                   ([4, 4, 4, 4, 4, 9], (), None),       # it changed again
+                                   ([4, 5, 6, 7, 8, 9, 10], (), None),   # a slow change is one too
+                                   ([1, 4, 4, 4, -1, 4, 4], (4,), 1)):   # a loose wire isn't
+            problems = ['not connected' if i in bad else None for i in range(len(counts))]
+            self.assertEqual(flat_since(settings, [(0, c, 0, 0) for c in counts], problems),
+                             since, counts)
+
+    def test_wire_that_comes_off_before_the_gust_leaves_no_proof(self):
+        """Flat, then unplugged: nobody saw the gust move it."""
+        settings = sim_settings({'wind_sensor.kind': 'rev_p'})
+        log = mock.Mock()
+        wind = WindLog(settings, mock.Mock(checks=[1], to_shared_us=lambda us: us), log)
+        wind.start(1)
+        for i in range(1000):
+            wind.heard(i * 10_000, 275 if i < 600 else -1, 180, 0)
+        self.assertEqual(wind.finish(6_000_000, True), "can't tell if stuck")
+
+    def test_sensor_can_stand_somewhere_else(self):
+        self.assertEqual(sensor_spot(load().changed({'wind_sensor.spot': [2.25, 0.1, 1.2]})),
+                         (1.5, 0.1, 1.2))
+
+
 class BenchTest(unittest.TestCase):
 
     def console(self, **changes):
@@ -544,6 +724,23 @@ class BenchTest(unittest.TestCase):
         console.typed(text)
         pretend.world.run_for(wait_s * 1e6)
         return '\n'.join(said)
+
+    def test_console_shows_the_wind_sensor(self):
+        pretend, console, said = self.console(**{'wind_sensor.kind': 'rev_p'})
+        self.assertRegex(self.type(pretend, console, said, 'w', 1.2),
+                         r'OUT 1\.\d{3} V, TMP 0\.88\d V, about 0\.0\d m/s')
+        pretend.boards[ARDUINO].wind_sensor = 'unplugged'
+        said.clear()
+        pretend.world.run_for(2_000_000)
+        self.assertIn('NOT CONNECTED', said[-1])
+        self.type(pretend, console, said, 'w')
+        self.assertNotIn('Wind sensor', self.type(pretend, console, said, '', 2))
+
+    def test_console_shows_raw_numbers_before_anything_is_measured(self):
+        pretend, console, said = self.console()
+        console.settings = console.settings.changed({'wind_sensor.board_5v_v': 'unknown: x'})
+        pretend.boards[ARDUINO]._wind_counts = lambda: (276, 181)
+        self.assertIn('OUT 276.0, TMP 181.0 of 1023', self.type(pretend, console, said, 'w', 1.2))
 
     def test_fan_keeps_going_while_the_console_is_open(self):
         pretend, console, said = self.console()
@@ -662,6 +859,39 @@ class ArduinoProgramTest(unittest.TestCase):
         self.assertSafe(said[-1])
         self.assertRegex(self.do('open -1', '> g 120', '+ 300')[-1], r',-1,\d+$')
 
+    def wind_lines(self, said):
+        return [[int(value) for value in line.split(',')[1:]] for line in said
+                if line.startswith('WIND')]
+
+    def test_wind_readings_come_100_times_a_second(self):
+        said = self.do('wind 300 181', '+ 500', '> w 1', '+ 500', '> w 0', '+ 500')
+        self.assertEqual((said[0], said[-1]), ('OK,WIND,1', 'OK,WIND,0'))
+        wind = self.wind_lines(said)
+        self.assertAlmostEqual(len(wind), 50, delta=1)
+        self.assertEqual({tuple(row[1:]) for row in wind}, {(300, 181)})
+        self.assertEqual({(b[0] - a[0]) % 2 ** 32 for a, b in zip(wind, wind[1:])}, {10_000})
+
+    def test_loose_wire_is_not_a_number(self):
+        """The pretend loose wire shows 280, which would look like calm air."""
+        for pins, wanted in (('-1 181', (-1, 181)), ('300 -1', (300, -1)), ('-1 -1', (-1, -1))):
+            wind = self.wind_lines(self.do('wind ' + pins, '> w 1', '+ 100'))
+            self.assertEqual({tuple(row[1:]) for row in wind}, {wanted})
+
+    def test_wind_never_stands_in_front_of_the_flap_switch(self):
+        said = self.do('wind 300 181', '> w 1', '+ 200', '> g 300', '+ 400')
+        start = said.index('OK,GUST,1,300')
+        self.assertTrue(said[start + 1].startswith('EVT,SWITCH,'))
+        times = [row[0] for row in self.wind_lines(said)]    # and none of them got lost
+        self.assertEqual({(b - a) % 2 ** 32 for a, b in zip(times, times[1:])}, {10_000})
+
+    def test_wind_waits_for_room_and_drops_the_oldest(self):
+        said = self.do('wind 300 181', '> w 1', 'room 39', '+ 900', '?', 'room 63', '+ 20')
+        self.assertRegex(said[1], '^STATE')                  # nothing was sent without room
+        now = int(said[1].split()[3])
+        wind = self.wind_lines(said)
+        self.assertAlmostEqual(len(wind), 65, delta=2)
+        self.assertAlmostEqual((now - wind[0][0]) % 2 ** 32, 640_000, delta=15_000)
+
     def test_numbers_match_the_settings(self):
         with open(os.path.join(REPO, 'firmware/rig_controller/rig_controller.ino')) as f:
             program = f.read()
@@ -674,6 +904,11 @@ class ArduinoProgramTest(unittest.TestCase):
                               ('PIN_SERVO', 'pin_servo'), ('PIN_SWITCH', 'pin_flap_switch')):
             value = re.search(r'\b%s\s*=\s*(\d+)' % name, program)[1]
             self.assertEqual(int(value), load().get('arduino.' + setting), name)
+        for name, setting in (('PIN_WIND_OUT', 'pin_out'), ('PIN_WIND_TMP', 'pin_temperature')):
+            value = re.search(r'%s\s*=\s*(\w+)' % name, program)[1]
+            self.assertEqual(value, load().get('wind_sensor.' + setting))
+        every_us = int(re.search(r'WIND_EVERY_US\s*=\s*(\d+)', program)[1])
+        self.assertEqual(1e6 / every_us, load().get('wind_sensor.readings_per_s'))
 
 
 class PicoProgramTest(unittest.TestCase):

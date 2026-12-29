@@ -23,6 +23,7 @@ This runs a pretend session of 18 gusts and writes a log in `sim_runs/`. Its num
 | `boards.py` | Talks to the Arduino and the Picos, and stops them all |
 | `reference.py` | Turns the flap switch into the reference warning |
 | `session.py` | The gust runner: fans, random wait, flaps, log |
+| `wind_sensor.py` | Turns the wind sensor's numbers into m/s and logs them |
 | `run.py` | The command that starts a session |
 | `bench.py` | Two small programs for the workbench |
 | `real_ports.py` | Real time and real USB ports. The only file that can reach hardware |
@@ -78,6 +79,41 @@ Only the reference warning. In the other tests the follower must not get any hin
 
 The reference warning makes one radio trip less than the scout's, so it waits one trip (`warning.radio_hop_ms`). Then both are equally fresh.
 
+## The wind sensor
+
+**Not tried with a real sensor, and we don't have one yet as far as we know (F3).** So `kind = "none"` in `[wind_sensor]` in `shared/settings.toml`. Then `wind.csv` stays empty and every session warns that its gusts can't count as data: the plan throws out gusts with too much wind beforehand, and nobody could check that.
+
+The Arduino reads the sensor 100 times a second, on the same clock as the flap times. `wind.csv` gets every gust from the start of its random wait until the 4 second window is over. `wind_raw.csv` keeps the sensor's own numbers, so the speeds can be worked out again after a new calibration.
+
+**Missing is never calm.** A reading we can't trust gets an empty `wind_m_s` and a reason in `wind_raw.csv`:
+
+| Reason | What happened |
+|---|---|
+| `not connected` | A wire is off. The Arduino tests both pins for that at every reading |
+| `voltage below still air` | No power, or it is still heating up |
+| `voltage too high`, `temperature out of range` | A wrong wire or a broken sensor |
+| `stuck` | The same number for 3 seconds or more, **and it didn't change when the gust came** |
+| `can't tell if stuck` | The same number, but no gust could reach the sensor. The flaps didn't open, or the sensor isn't in front of a running fan |
+
+Very calm air can also give the same number for a long time. So the gust is the test: if the number moves after the flaps open, the sensor works and the calm readings count.
+
+If most readings in the last second before a gust are bad, the screen says so right after that gust. The gust isn't thrown out here. The analysis decides.
+
+**Wiring (planned sensor: Modern Device Rev P). UNTESTED.**
+
+| Sensor pin | Goes to |
+|---|---|
+| GND | GND of its own power adapter **and** a GND pin on the Arduino Mega |
+| +V | Its own 12 V adapter, about 40 mA. The maker says 10 to 12 V in one place and 9 to 12 V in another |
+| OUT | Arduino Mega pin **A0** (0 to 3.3 V) |
+| TMP | Arduino Mega pin **A1** (0 to 3.3 V) |
+
+⚠ **12 V on A0 or A1 breaks the Arduino.** Check the wires twice before the adapter goes in.
+
+The speed formula is [the maker's](https://moderndevice.com/blogs/documentation/calibrating-the-rev-p-wind-sensor-from-a-new-regression), for an average sensor near 25 °C. Two numbers have to be measured on ours: the Arduino's real 5 V (`board_5v_v`) and the sensor's voltage in still air (`zero_wind_v`). A session with a sensor won't start without them. A different sensor needs one small class in `wind_sensor.py` and nothing else.
+
+The readings go to the log and nowhere else. The sensor feels every gust, so the flight side never sees them.
+
 ## Flying with it
 
 The flight program makes a `GustRunner` and gives it an object with the 5 methods at the top of `session.py`. `NoDrones` is the smallest example.
@@ -92,5 +128,5 @@ The flight program has to ask a person for `go` first. `GustRunner` doesn't ask.
 ## Not done yet
 
 - Real boards, a real fan, real flaps.
-- Reading the wind sensor. `wind.csv` stays empty.
+- A real wind sensor. Phase 0 wind maps also need a small program that records with no gusts.
 - The hubs show the speed of only one fan each, from the bottom row. In the lopsided gust those are off, so the waiting time is the only check on the other fans.
