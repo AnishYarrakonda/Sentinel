@@ -8,6 +8,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 
 - **Never run anything here that can spin a motor, fan or servo unless someone is in the room and everyone is clear.** Our adult supervisor has to be there for every flight.
 - Indoors only.
+- `flight/fly_path.py` also waits for `go`. In the air, ENTER once lands every drone gently. ENTER a second time, however long after, cuts the motors and they drop.
 - `fly_both.py` waits for a person to type `go`. If something goes wrong, it lands both drones gently. ENTER is for emergencies only: it cuts the motors and both drones drop.
 - **Don't run the full fan wall yet.** The team has it on hold until the fan power supply and fuse question is settled.
 - Turn fan power on only after the Arduino is running. The fans jump to full speed whenever it restarts.
@@ -43,7 +44,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `shared/` and `sim/` | Yes, 58 tests, and whole pretend gusts | No | No |
 | `control/` and `estimator/` | Yes, 66 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
 | `rig/` and `fan_pico` | Yes, 67 tests (with the rig program), and whole pretend sessions | No | No |
-| `flight/` | Yes, 55 tests: every path and every rule that ends a flight | No | **Not flown yet** |
+| `flight/` | Yes, 58 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `warning/` | Yes, 25 tests: both routes with every delay | No. The app for the drones isn't built yet | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.

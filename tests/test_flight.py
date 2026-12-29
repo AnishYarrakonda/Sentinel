@@ -5,6 +5,7 @@ import io
 import math
 import os
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -293,16 +294,35 @@ class AbortTests(unittest.TestCase):
         air.at(8, lambda: air.typed.append('\n'))
         self.check(air, 'ENTER')
 
-    def test_x_cuts_both(self):
+    def test_enter_twice_cuts_both_however_far_apart(self):
+        for gap in (0, 0.05, 0.3, 1, 2):
+            with self.subTest(gap=gap):
+                air = Air()
+                air.at(8, lambda: air.typed.append('\n'))
+                air.at(8 + gap, lambda: air.typed.append('\n'))
+                self.check(air, 'MOTORS CUT', follower='cut', scout='cut')
+
+    def test_enter_after_a_landing_that_began_by_itself(self):
         air = Air()
-        air.at(8, lambda: air.typed.append('x\n'))
+        air.at(8, lambda: air.flight.land('a pretend problem'))
+        air.at(8.3, lambda: air.typed.append('\n'))
+        self.check(air, 'a pretend problem')
+        air = Air()
+        air.at(8, lambda: air.flight.land('a pretend problem'))
+        air.at(8.3, lambda: air.typed.append('\n'))
+        air.at(8.9, lambda: air.typed.append('\n'))
         self.check(air, 'MOTORS CUT', follower='cut', scout='cut')
 
-    def test_x_still_works_while_landing(self):
+    def test_words_before_enter_change_nothing(self):
+        air = Air()
+        air.at(8, lambda: air.typed.append('x\n'))
+        self.check(air, 'ENTER')
+
+    def test_closed_keyboard_is_not_a_second_enter(self):
         air = Air()
         air.at(8, lambda: air.typed.append('\n'))
-        air.at(8.5, lambda: air.typed.append('X\n'))
-        self.check(air, 'MOTORS CUT', follower='cut', scout='cut')
+        air.at(8.5, lambda: air.typed.extend(['half a line', None]))
+        self.check(air, 'ENTER')
 
     def test_keyboard_gone(self):
         air = Air()
@@ -494,6 +514,19 @@ class ProgramTests(unittest.TestCase):
         while None not in lines:
             lines += keys()
         self.assertEqual(lines, ['go\n', None])
+
+    def test_two_quick_enters_both_arrive(self):
+        read_end, write_end = os.pipe()
+        with os.fdopen(read_end) as stream:
+            keys, lines = fly_path.Keyboard(stream), []
+            os.write(write_end, b'\n\n')
+            deadline = time.monotonic() + 5
+            while len(lines) < 2 and time.monotonic() < deadline:
+                lines += keys()
+            self.assertEqual(lines, ['\n', '\n'])       # while the keyboard is still open
+            os.close(write_end)
+            while None not in lines:
+                lines += keys()
 
 
 class RadioDroneTests(unittest.TestCase):
