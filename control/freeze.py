@@ -23,10 +23,12 @@ from shared.settings import SettingUnknown, SettingWrong, controller_and_warning
 # Everything here has to stay the same for every main trial. What the gust plan changes from
 # gust to gust isn't here: run.test, run.gust_type, run.spacing and run.added_delay_ms.
 # Every gust type is frozen with its own size and its own measured strength.
-FROZEN_GROUPS = ['pid', 'controller', 'learning', 'warning_response', 'estimator', 'limits']
+FROZEN_GROUPS = ['pid', 'controller', 'learning', 'warning_response', 'estimator', 'limits',
+                 'paths', 'positions']
 FROZEN_SETTINGS = ['warning.min_travel_speed_m_s', 'warning.detect_above_m_s',
                    'warning.watch_before_sending_ms', 'reference.travel_time_main_ms',
                    'reference.travel_time_near_ms', 'warning.radio_hop_ms',
+                   'flight.aim_ahead_s', 'flight.max_command_shift_m',
                    'run.path', 'run.fan_pattern', 'run.fan_percent', 'run.warning_route']
 FITTED = ['learning.fitted_file', 'estimator.fitted_file']
 PURPOSES = ('practice', 'calibration', 'main')

@@ -305,6 +305,17 @@ class KeyboardTest(unittest.TestCase):
     def test_one_enter_is_counted_once(self):
         self.assertEqual(self.press(b'go\n\n'), {'enters': 1, 'gone': False})
 
+    def test_ctrl_d_lands_but_two_enters_still_cut(self):
+        with self.assertRaisesRegex(fly_both.StopNow, 'twice'):
+            self.press(b'go\n\x04\n\n')
+        self.assertEqual(self.press(b'go\n\x04'), {'enters': 0, 'gone': True})
+
+    def test_a_closed_window_counts_as_a_lost_keyboard(self):
+        ours, theirs = os.openpty()
+        with open(theirs) as window, mock.patch.object(sys, 'stdin', window):
+            os.close(ours)
+            self.assertEqual(fly_both.typed(), '')
+
     def test_two_quick_enters_are_both_seen(self):
         with self.assertRaisesRegex(fly_both.StopNow, 'twice'):
             self.press(b'go\n\n\n')

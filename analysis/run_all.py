@@ -19,8 +19,9 @@ import numpy as np
 from analysis import phase0
 from analysis.charts import Charts
 from analysis.discard import blind, in_seconds, judge, off_spot_m, pre_gust_wind
-from analysis.logs import (changed_settings, check_run, condition_of, find_runs, fingerprints,
-                           load_run, number, one_condition_flights, wanted_conditions)
+from analysis.logs import (changed_settings, changed_since, check_run, condition_of, find_runs,
+                           fingerprints, load_run, number, one_condition_flights,
+                           wanted_conditions)
 from analysis.measures import CM, measure
 from analysis.pretend_data import write_all
 from analysis.results import Analysis, battery_effect, headlines, in_words, second_looks
@@ -83,7 +84,7 @@ def decide(runs, settings):
         check_run(run, settings, drones)
         if kind not in (None, 'spread'):
             continue         # these runs answer other questions, so no gust has to count
-        purpose = run.settings.get('run', {}).get('purpose', 'main')
+        purpose = run.settings.get('run', {}).get('purpose', 'missing')
         if kind is None and not run.simulated and purpose != 'main':
             run.problem('run.purpose is %s, so none of its gusts count' % purpose)
             continue
@@ -373,10 +374,12 @@ def ready_for_results(counts, simulated, settings, early, changed=()):
         raise Stop('No results yet. Someone has to approve the analysis choices before anyone '
                    'sees a result.\n%s' % problem)
     if changed:
-        raise Stop('No results yet: settings that have to stay the same differ between runs. A '
+        raise Stop('No results yet: settings that have to stay the same differ between runs, or '
+                   'from now. A '
                    'person has to decide which runs to keep. %s: %s'
                    % (changed[0].run, changed[0].what))
-    short = [c for c in counts if 0 < c['tried'] and c['still_needed']]
+    # The delay sweep and the spacing test can be cut (Addendum 1). The main tests can't.
+    short = [c for c in counts if c['still_needed'] and (c['tried'] or c.get('group') == 'main')]
     if short and not early:
         raise Stop('No results yet: %d conditions are short of %d valid gusts (see '
                    'valid_gusts.csv). Looking early can change what we do next. If the team '
@@ -419,8 +422,9 @@ def main(words=None):
             lines += ['Made-up numbers for testing code. Never quote them.', '']
         lines += do_phase0(runs, rows, settings, args.out, stamp)
         if any(not r['phase0'] for r in rows):
+            tests = [r for r in runs if phase0.kind(r) is None]
             ready_for_results(counts, simulated, settings, args.early,
-                              changed_settings([r for r in runs if phase0.kind(r) is None]))
+                              changed_settings(tests) + changed_since(tests, settings))
             lines += results(rows, counts, settings, args.out, stamp)
         with open(os.path.join(args.out, 'summary.md'), 'w') as f:
             f.write('\n'.join(lines))
