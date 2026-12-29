@@ -1,0 +1,248 @@
+"""Flies one or two drones along a path in still air. The fans stay off.
+
+    python -m flight.fly_path --pretend                    try it with no hardware
+    python -m flight.fly_path                              practice, the follower alone
+    python -m flight.fly_path --drones both                practice, both drones
+    python -m flight.fly_path --phase0 path --drones both  a Phase 0 flight that counts
+
+Nothing takes off until a person types go. In the air:
+    ENTER        lands every drone gently
+    x and ENTER  emergency only: cuts every motor, so the drones drop
+"""
+
+import argparse
+import queue
+import signal
+import sys
+import threading
+import time
+
+from flight.flight import Flight, run
+from flight.paths import make_plans
+from flight.room_check import room_problems
+from shared.coordinates import follower_spot, scout_spot
+from shared.gust_log import RunLog, next_run_name
+from shared.settings import SettingUnknown, SettingWrong, load
+
+ROLES = {'one': ['follower'], 'follower': ['follower'], 'scout': ['scout'],
+         'both': ['scout', 'follower']}
+
+
+def say(text):
+    """Print, but never fail. The terminal may be gone while the drones are in the air."""
+    try:
+        print(text, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
+class Keyboard:
+    """Lines someone typed, without ever waiting for them. None means it was disconnected."""
+
+    def __init__(self, stream=None):
+        self.lines = queue.SimpleQueue()
+        self.stream = stream or sys.stdin
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        try:
+            for line in self.stream:
+                self.lines.put(line)
+        except (OSError, ValueError):
+            pass
+        self.lines.put(None)
+
+    def __call__(self):
+        lines = []
+        while not self.lines.empty():
+            lines.append(self.lines.get())
+        return lines
+
+
+def choose_settings(args):
+    if args.pretend:
+        from sim.run_gust import sim_settings
+        settings = sim_settings()
+    else:
+        settings = load()
+    changes = {'run.fan_percent': 0, 'run.fan_pattern': 'all_on'}      # still air
+    for name, value in (('run.path', args.path), ('run.spacing', args.spacing),
+                        ('run.scout_battery_id', args.scout_battery),
+                        ('run.follower_battery_id', args.follower_battery)):
+        if value is not None:
+            changes[name] = value
+    settings = settings.changed(changes)
+    if args.phase0:
+        if not settings.get('flight.phase_0_page_approved'):
+            raise SettingWrong('The Phase 0 page is not approved yet, so this flight can not '
+                               'count. Leave out --phase0 for a practice flight.')
+        for role in ROLES[args.drones]:
+            settings.get('run.%s_battery_id' % role)
+    return settings
+
+
+def label_for(args):
+    if args.pretend:
+        return 'SIM-path'
+    return 'Phase0-' + args.phase0 if args.phase0 else 'Practice-path'
+
+
+def pretend_links(settings, plans):
+    from flight.pretend import PretendDrone, PretendTime
+    world = PretendTime()
+    links = {role: PretendDrone(world, 'Pretend ' + role, plan.floor_spot)
+             for role, plan in plans.items()}
+    return links, world.now_us, world.sleep
+
+
+def real_links(settings, plans):
+    from flight.radio_drone import RadioDrone, address_for, start_radio
+    began = time.monotonic_ns()
+
+    def now_us():
+        return (time.monotonic_ns() - began) // 1000
+    start_radio()
+    links = {}
+    for role in plans:
+        name = settings.get('run.%s_drone' % role)
+        links[role] = RadioDrone(name, address_for(settings, name), now_us)
+    return links, now_us, time.sleep
+
+
+def fly(settings, plans, links, now_us, sleep, keys, log=None):
+    """Check, wait for go, fly, log. Returns the Flight, or None if nothing took off."""
+    held = []
+    flight = Flight(settings, links, plans, now_us, say, lambda: keys() if flight.flying else [],
+                    log)
+    listen_us = settings.get('flight.listen_s') * 1e6
+
+    def listen(seconds):
+        end = now_us() + seconds * 1e6
+        run(flight, lambda: now_us() >= end, sleep)
+
+    say('Checking that everything is steady. Keep the drones still.')
+    listen(listen_us / 1e6 + 1)
+    problems = flight.problems_before_takeoff(listen_us)
+    if problems:
+        say('NOT FLYING:')
+        for problem in problems:
+            say('  ' + problem)
+        return None
+    keys()                          # forget anything typed before the question
+    say('Everything looks steady. Safety glasses on, supervisor here, everyone clear?')
+    say('Type go to fly. In the air, ENTER lands. x and ENTER cuts the motors (drones drop).')
+    if hasattr(keys, 'asked'):
+        keys.asked()
+
+    def answered():
+        held.extend(keys())
+        return bool(held)
+    run(flight, answered, sleep)
+    if held[0] is None or held[0].strip().lower() != 'go' or len(held) > 1:
+        say('Not flying.')
+        return None
+    problems = flight.problems_before_takeoff(listen_us)      # it may have changed since
+    if problems:
+        say('NOT FLYING: ' + '; '.join(problems))
+        return None
+    flight.take_off()
+    say('Flying.')
+    while not flight.over:
+        try:
+            run(flight, sleep=sleep)
+        except KeyboardInterrupt:
+            if flight.stopped_early:
+                flight.cut('someone pressed Ctrl+C twice')
+            else:
+                flight.land('someone pressed Ctrl+C')
+    return flight
+
+
+class PretendKeys:
+    """Types go by itself. Only for pretend drones."""
+
+    def __init__(self):
+        self.lines = []
+
+    def asked(self):
+        self.lines.append('go\n')
+
+    def __call__(self):
+        lines, self.lines = self.lines, []
+        return lines
+
+
+def main(words=None):
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('--pretend', action='store_true', help='use pretend drones')
+    parser.add_argument('--drones', choices=list(ROLES), default='one',
+                        help='one is the follower alone')
+    parser.add_argument('--phase0', choices=['path', 'battery'],
+                        help='this flight counts. Only after the Phase 0 page is approved')
+    parser.add_argument('--path', choices=['line', 'circle', 'ellipse', 'helix'])
+    parser.add_argument('--spacing', choices=['main', 'near'])
+    parser.add_argument('--laps', type=int)
+    parser.add_argument('--scout-battery', help="the label on the scout's battery")
+    parser.add_argument('--follower-battery', help="the label on the follower's battery")
+    parser.add_argument('--out', default='flight_logs', help='folder for the logs')
+    args = parser.parse_args(words)
+
+    links = {}
+    try:
+        settings = choose_settings(args)
+        laps = settings.get('flight.laps') if args.laps is None else args.laps
+        if laps < 1:
+            raise SettingWrong('--laps has to be at least 1')
+        spots = {'scout': scout_spot(settings), 'follower': follower_spot(settings)}
+        plans = make_plans(settings, {role: spots[role] for role in ROLES[args.drones]}, laps)
+        problems = room_problems(settings, plans)
+        longest = max(plan.end_s for plan in plans.values())
+        if longest > settings.get('flight.max_flight_s'):
+            problems.append('%d laps take %.0f s, longer than flight.max_flight_s'
+                            % (laps, longest))
+        if problems:
+            say("NOT FLYING. This path doesn't fit:")
+            for problem in problems:
+                say('  ' + problem)
+            return 1
+        say('%s, %d laps, about %.0f seconds.' % (settings.get('run.path'), laps, longest))
+        if args.pretend:
+            say('PRETEND DRONES. This only tests code. It is not a result.')
+            links, now_us, sleep = pretend_links(settings, plans)
+            keys = PretendKeys()
+        else:
+            if not args.phase0:
+                say('PRACTICE. This flight does not count as data.')
+            links, now_us, sleep = real_links(settings, plans)
+            keys = Keyboard()
+            if hasattr(signal, 'SIGHUP'):      # a closed window should land, not drop
+                signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            for link in links.values():
+                say('Connecting to %s...' % link.name)
+                if not link.connect(settings.get('logging.drone_rate_hz')):
+                    say('%s is not answering. Is it on?' % link.name)
+                    return 1
+        name = next_run_name(args.out, label_for(args))
+        with RunLog(args.out, name, settings) as log:
+            flight = fly(settings, plans, links, now_us, sleep, keys, log)
+            if flight:
+                flight.write()
+                flight.write_clocks()
+        if not flight:
+            return 1
+        say('Saved in %s' % log.folder)
+        say('Ended early: %s' % flight.stopped_early if flight.stopped_early else 'Flew it all.')
+        if not args.pretend:
+            say('The motors are locked. Turn each drone off and on before the next flight.')
+        return 1 if flight.stopped_early else 0
+    except (SettingUnknown, SettingWrong) as why:
+        say(str(why))
+        return 1
+    finally:
+        if not args.pretend:
+            for link in links.values():
+                link.close()
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

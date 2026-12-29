@@ -1,0 +1,85 @@
+# Flying the paths
+
+This flies one or two drones along a line, circle, ellipse or helix, checks the safety rules 50 times a second, and saves a full log.
+
+**Tested in simulation only, with pretend drones. It has never been flown.** The paths and most numbers in `[flight]` and `[flight_area]` in `shared/settings.toml` are still proposed.
+
+## Before anyone flies this
+
+- A person types `go` for every flight, with our adult supervisor in the room and everyone clear, wearing safety glasses.
+- Measure the clear flying area and fill in the three unknown numbers in `[flight_area]`. The program refuses to fly until then.
+- Flights that count need the Phase 0 page approved. Until then it only does practice flights, and names the log `Practice-path`.
+- Both drones need a Lighthouse deck and a set up, calibrated Lighthouse.
+- Try one drone alone first, then both far apart (1.5 m), then near (0.75 m).
+
+## Commands
+
+```bash
+uv run --python 3.12 python -m flight.fly_path --pretend --drones both    # safe, no radio
+uv run --with cflib python -m flight.fly_path --path circle               # practice, the follower alone
+uv run --with cflib python -m flight.fly_path --path circle --drones both # practice, both
+uv run --with cflib python -m flight.fly_path --phase0 path --path circle --follower-battery B1
+```
+
+In the air: **ENTER lands every drone gently. `x` then ENTER cuts every motor, so the drones drop.** `x` is for emergencies only.
+
+The motors are locked after every flight. Turn each drone off and on before the next one.
+
+## What it checks
+
+**Before it connects:** the path, plus 0.30 m of error, plus the drone's own size, has to fit between the flaps, the walls, the ceiling, the floor, the other drone and the edge of tracking.
+
+**Before `go`, and again right after:** battery at least 4.1 V, steady Lighthouse tracking, readings arriving, the drone on its start spot and facing downwind, not locked or tipped over, and the standard controller.
+
+**In the air:**
+
+| Problem | That drone | The other drone |
+|---|---|---|
+| More than 0.30 m from its spot | Lands gently | Lands gently |
+| No readings for 1 second | Lands gently, if it can still hear us | Lands gently |
+| Lighthouse gone for 0.5 s, or a broken sideways position | Comes down level, may slide | Lands gently |
+| Battery under 3.6 V for 1 second | Lands gently | Lands gently |
+| Broken height or tilt reading | Motors cut. It can't land without them | Lands gently |
+| Flipped, 1 m off its spot, or nearly at the ceiling | Motors cut | Lands gently |
+| Radio gone completely | **Drops.** See below | Lands gently |
+| ENTER, Ctrl+C, a closed window, a program error, or a flight that is too long | Lands gently | Lands gently |
+
+## If the computer freezes, or the radio is lost
+
+The drone decides by itself, because it hears nothing from us:
+
+1. After 0.5 seconds it holds itself level.
+2. After 1 second it cuts its motors and **drops**.
+
+The approved plan says a drone lands if its radio is lost for 1 second. When only its readings stop, it does land. When it can't hear us at all, the maker's software can't land by itself, so it drops. Landing would need our own code on the drone. That is an open question for the team.
+
+## How it works, simply
+
+- **A plan is only math** (`paths.py`). Give it a time and it gives a spot. The same math tells the drone where to go, checks how far off it is, and fills in the log.
+- **We aim a little ahead.** The drone's controller only pulls toward the spot it's given, so on a moving path it always trails behind, about 0.15 m at 0.3 m/s. We send the spot it should reach 0.5 seconds later, which cancels that.
+- **Noticing lost tracking.** The drone's own "Lighthouse works" answer changes only once a second. We watch the raw angles instead. If they stay exactly the same, no new beam arrived. This looks at one of the deck's four sensors, so it could give a false alarm if only that sensor is blocked. Check it on the bench.
+- **Matching the clocks** (`drone_clock.py`). The quickest reading took about half of the quickest ping, which gives the difference between the two clocks to within a few milliseconds.
+
+| File | What it does |
+|---|---|
+| `fly_path.py` | The program a person runs |
+| `flight.py` | One flight, step by step |
+| `safety.py` | The rules in the table above |
+| `paths.py`, `room_check.py` | The four paths, and whether they fit |
+| `radio_drone.py` | The only file that talks to a real drone |
+| `drone_clock.py` | Drone time to shared time |
+| `gust_side.py`, `gust_marks.py` | The drones' side of a gust test, and marking gusts that break a rule |
+| `pretend.py` | Pretend drones for the tests |
+
+## Gust marks
+
+`gust_marks.py` never deletes a gust. It writes the reason in `discard_reason`, and it doesn't look at which test the gust came from. It covers lost radio packets, more than 0.15 m off before the gust, the tilt limit, tracking gone for more than 50 ms, battery out of range, and flights that ended early. The missing flap switch and the wind before a gust are checked elsewhere.
+
+## Pages used (Crazyflie firmware 2026.08, cflib 0.1.34)
+
+- [Which commands a drone accepts, and what it does when they stop](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/docs/functional-areas/sensor-to-control/commanders_setpoints.md)
+- [The drone's own safety supervisor](https://github.com/bitcraze/crazyflie-firmware/tree/2026.08/docs/functional-areas/supervisor) and [its code](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/supervisor.c)
+- [How readings are sent](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/docs/functional-areas/crtp/crtp_log.md)
+- [The standard position controller](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/controller/position_controller_pid.c) and [its settings](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/platform/interface/platform_defaults_cf2.h)
+- [Lighthouse on the drone](https://github.com/bitcraze/crazyflie-firmware/blob/2026.08/src/modules/src/lighthouse/lighthouse_core.c)
+- [cflib](https://github.com/bitcraze/crazyflie-lib-python), the Python library that talks to the drones

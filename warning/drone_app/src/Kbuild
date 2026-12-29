@@ -1,0 +1,1 @@
+obj-y += warning_app.o

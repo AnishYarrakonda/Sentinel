@@ -17,6 +17,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: lands gently instead of cutting the motors when something goes wrong, lands at 0.3 m of drift instead of cutting at 0.5 m, and one drone's lost radio no longer makes the other one drop. 13 more tests | Prompt 5 below |
 | 28 Dec 2026 | `shared/settings.py`, `shared/settings.toml`, `shared/clocks.py`, `shared/gust_log.py`, `sim/run_gust.py`, both test files for them, and the READMEs | Changed by Claude after a review: a run refuses to start if its warning settings or battery labels are unknown, a device that restarted is caught, each gust row is saved right away, a `flight_number` column, and blocks of 18 | Prompt 6 below |
 | 28 Dec 2026 | `shared/settings.toml` | More `[analysis]` settings, and pretend values for them, added by Claude | Prompt 7 below |
+| 28 Dec 2026 | `flight/`, `warning/` (with the C code in `warning/drone_app/`), `tests/test_flight.py`, `tests/test_warning_routes.py`, the new groups in `shared/settings.toml`, and the new parts of `README.md`, `.gitignore` and the test workflow | All written by Claude. The limits come from the approved plan. The other new numbers are Claude's proposals and say so | Prompt 10 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -88,3 +89,21 @@ The team captain asked for a different job to be done "before that". Claude took
 > Test the code by giving it pretend data with a known answer and checking that it finds that answer. Also give it data with no effect, and check that it doesn't find one.
 >
 > Done means: a pull request where one command goes from raw pretend logs to finished tables and charts.
+
+**Prompt 10 (28 Dec 2026).** One team member's Claude wrote this prompt, and the team captain asked for it to be run. The link to our private folder is left out.
+
+> You are the flight agent for SENTINEL. First read "Rules for every agent" in this doc and everything it links to.
+>
+> Goal: finish the code that flies the paths and carries the warning. Your folders are flight/ and warning/. Leave drones/fly_both.py as it is. It is the practice program.
+>
+> Build:
+> 1. Paths: line, circle, ellipse and helix, with size, speed and position from settings. Before takeoff, check that the path plus the 0.30 m limit fits the room, stays clear of the fan wall and stays inside the tracking area. Refuse to fly if it doesn't.
+> 2. Safety, matching the approved plan: land if a drone is more than 0.30 m from its commanded spot, or if the radio is lost for 1 second. Refuse takeoff below 4.1 V. Handle broken position readings and a Lighthouse dropout. A person types go for every flight, and one key lands everything. Say what happens if the computer itself freezes.
+> 3. One-drone Phase 0 flights first, then scout and follower together at 1.5 m and 0.75 m, with the scout 0.3 m lower.
+> 4. Warnings: drone to drone, and through the computer, behind one switchable setting. The same delay queue for scout and reference warnings, 0 to 600 ms in steps of 100. Measure the delay and jitter of each route, and give a short test a person can run to choose one.
+> 5. The arrival estimate from Addendum 1 Section 3: remaining distance along the wind divided by estimated wind speed. Handle a very low or missing wind speed safely.
+> 6. Full logs in Agent 2's format, and automatic marking of gusts that break the discard rules.
+>
+> Read the Bitcraze documentation for the current firmware and Python library instead of relying on memory. Link the pages you used.
+>
+> Done means: a pull request where every path, every abort rule and both warning routes pass with pretend drones.

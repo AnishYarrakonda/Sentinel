@@ -19,13 +19,15 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 |---|---|
 | `drones/fly_both.py` | Practice program. Checks both drones, then both hover and land together. |
 | `shared/` | Settings, coordinates, clocks, the warning message and the log files. Every number lives in `shared/settings.toml`. |
+| `flight/` | Flies one or two drones along a path, with the safety rules and the log. |
+| `warning/` | Carries warnings to the follower by either of two routes, and tests both routes. |
 | `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. |
 | `firmware/rig_controller/` | Arduino Mega program for the fan wall and flaps, with its own README. |
 | `tests/` | Tests that use pretend drones. No radio needed. |
 | `docs/ai-code-log.md` | Which code AI wrote, when, and from what prompt. |
 | `docs/rig-firmware-spec.md` | What the rig program was asked to do (Nov 2026). |
 
-New code goes in the folder it fits: `shared/` for what several programs need, `drones/` for practice programs that talk to a drone, `firmware/` for boards, `docs/` for notes about the code. Raw flight logs go in the team's Drive folder, not here.
+New code goes in the folder it fits: `shared/` for what several programs need, `flight/` for flying paths and gust tests, `warning/` for the warning message's trip, `drones/` for the first practice program, `firmware/` for boards, `docs/` for notes about the code. Raw flight logs go in the team's Drive folder, not here.
 
 ## What has been tested
 
@@ -34,6 +36,8 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `fly_both.py` (this version, 28 Dec) | Yes, 26 tests with pretend drones | Not recorded | **Not flown yet** |
 | `rig_controller.ino` | Version 1.1: gust commands only | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.1 (28 Dec) compiles and passed a pretend-board check, but isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 57 tests, and whole pretend gusts | No | No |
+| `flight/` | Yes, 55 tests: every path and every rule that ends a flight | No | **Not flown yet** |
+| `warning/` | Yes, 24 tests: both routes with every delay | No. The app for the drones isn't built yet | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
 
@@ -84,6 +88,14 @@ uv run --with cflib python drones/fly_both.py quick    # short check: 1 restart,
 ```
 
 Both commands restart the drones, so the props may twitch before anyone types `go`. The drones' radio addresses are at the top of the file. It saves `fly_both_log.txt` and `fly_both_flights.csv` next to itself.
+
+## Fly a path
+
+See [flight/README.md](flight/README.md). To try it with pretend drones (safe, nothing moves):
+
+```bash
+uv run --python 3.12 python -m flight.fly_path --pretend --drones both
+```
 
 ## How we work
 
