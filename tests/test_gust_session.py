@@ -5,6 +5,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import sys
 import tempfile
 import threading
@@ -215,6 +216,31 @@ class TroubleTests(SessionCase):
         self.assertEqual((self.missing, self.pretend.wall.running()), ([], 0))
         for link in self.links.values():
             self.assertIsNotNone(link.dropped_from)
+
+    def test_ctrl_c_lands_the_drones_and_stops_the_fans(self):
+        fans = []
+
+        def press(pretend, links, flight):
+            signal.raise_signal(signal.SIGINT)
+            pretend.world.after(200_000, lambda: fans.append(pretend.wall.running()))
+        rows = self.one(self.at(20, press))
+        self.assertIn('pressed Ctrl+C', self.reason)
+        self.check_safe()
+        self.assertEqual(fans, [0])
+        self.assertEqual([r['valid'] for r in rows], ['0'])
+
+    def test_a_second_ctrl_c_cuts_even_while_the_rig_is_stopping(self):
+        for gap_s in (0, 0.1, 1):
+            with self.subTest(gap_s=gap_s):
+                def press(pretend, links, flight):
+                    signal.raise_signal(signal.SIGINT)
+                    pretend.world.after(gap_s * 1e6,
+                                        lambda: signal.raise_signal(signal.SIGINT))
+                self.one(self.at(20, press))
+                self.assertIn('MOTORS CUT', self.flight.stopped_early)
+                self.assertEqual((self.missing, self.pretend.wall.running()), ([], 0))
+                for link in self.links.values():
+                    self.assertIsNotNone(link.dropped_from)
 
     def test_a_drone_problem_stops_the_fans(self):
         self.one(self.at(20, lambda p, links, f: setattr(links['follower'], 'battery_v', 3.4)))

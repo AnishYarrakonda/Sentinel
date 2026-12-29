@@ -8,8 +8,8 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 
 - **Never run anything here that can spin a motor, fan or servo unless someone is in the room and everyone is clear.** Our adult supervisor has to be there for every flight.
 - Indoors only.
-- `fly_both.py` waits for a person to type `go`. If something goes wrong, it lands both drones gently. In the air, ENTER once lands both gently. ENTER a second time, however long after, cuts the motors and both drones drop. Don't hold ENTER down: the key repeats, so it can count as two.
-- `flight/fly_path.py` also waits for `go`. In the air, ENTER once lands every drone gently. ENTER a second time, however long after, cuts the motors and they drop.
+- `fly_both.py` waits for a person to type `go`. If something goes wrong, it lands both drones gently. In the air, ENTER or Ctrl+C once lands both gently. Either one a second time, however long after, cuts the motors and both drones drop. They count together, so one of each also cuts. Don't hold them down: the keys repeat, so it can count as two. `battery_test.py` works the same way.
+- `flight/fly_path.py` also waits for `go`. In the air, ENTER or Ctrl+C once lands every drone gently. Either one a second time, however long after, cuts the motors and they drop. `flight/gust_session.py` does the same, and the first press also stops the fans.
 - **Don't run the full fan wall yet.** The team has it on hold until the fan power supply and fuse question is settled.
 - Turn fan power on only after the Arduino is running. The fans jump to full speed whenever it restarts.
 - No data or calibration flights until the team's Phase 0 rule page is approved.
@@ -65,8 +65,8 @@ An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. B
 | Loses its radio | **Drops.** It can't hear a landing command, so it cuts its own motors after 1 second | Lands gently |
 | Flips, or is on the floor with its motors on | Motors stop | Lands gently |
 | Landing isn't working (1 m away, or 1.5 m up) | Motors cut | Lands gently |
-| Someone presses ENTER once, or the keyboard is gone | Lands gently | Lands gently |
-| Someone presses ENTER twice, or Ctrl+C | Motors cut, drops | Motors cut, drops |
+| Someone presses ENTER or Ctrl+C once, or the keyboard is gone | Lands gently | Lands gently |
+| Someone presses ENTER or Ctrl+C a second time | Motors cut, drops | Motors cut, drops |
 
 If the program itself crashes or is closed, both drones also cut their motors.
 

@@ -39,6 +39,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `rig/wind_sensor.py`, `rig/session.py`, `rig/bench.py`, `tests/test_rig.py`, the bench checklist and the rig README | Changed by Claude after a review: a sensor is only called stuck if the gust doesn't change its number either, so calm air before a gust still counts | "Please use the gust itself as the test: call the sensor stuck only if its number also doesn't move after the flaps open [...]. If a gust can't reach the sensor's spot, say can't tell, not stuck." |
 | 28 Dec 2026 | `shared/settings.toml`, `rig/wind_map.py`, `rig/README.md`, `tests/test_rig.py` | Changed by Claude: the Phase 0 choices in the team's Decisions log (fan patterns, 5 second wait, 40, 60 and 80 percent as starting guesses). Real fans are still refused, with a test | "Put TD20, TD21, TD75, TD76 and TD77 on the Phase 0 page and in the settings [...]. Real boards must still be refused after these numbers are filled in. Please keep a test that shows that." |
 | 28 Dec 2026 | `rig/wind_map.py`, a shared writing step in `rig/wind_sensor.py`, small changes in `rig/pretend.py`, `shared/gust_log.py` and `shared/settings.toml`, `tests/test_rig.py` and the READMEs | Written by Claude: records the wind at each point with the flaps held open, no gusts, for the Phase 0 wind maps. The points come from the draft Phase 0 page. Simulation only | "Write the missing piece: a program that records wind with no gusts, for the Phase 0 wind maps. It should follow the steps on the draft Phase 0 page, name runs Phase0-map the way analysis/ expects, leave gust_number empty, and save the sensor's position with every reading. It has to refuse real boards while run.purpose isn't allowed [...] and stop everything on ENTER. [...] If the page isn't clear on something, don't pick for the team." |
+| 28 Dec 2026 | `drones/fly_both.py`, `drones/battery_test.py`, `flight/flight.py`, `flight/fly_path.py`, `flight/gust_session.py`, the tests for them, `README.md` and `flight/README.md` | Changed by Claude: in the air, the first Ctrl+C lands every drone and a second one cuts the motors. ENTER and Ctrl+C count together. Simulation only | Prompt 16 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -175,3 +176,7 @@ The team captain asked for a different job to be done "before that". Claude took
 **Prompt 15 (28 Dec 2026), the part of the message about this program.**
 
 > And are you sure that the two different kinds of battery change the drones? Because, I mean, they don't seem to change the drones. But if you believe so, yeah, we'll change it. But we first have to test it, though. But even if there's like a small inconsistency, yeah, we're changing it.
+
+**Prompt 16 (28 Dec 2026).** Written by one team member's Claude after the team captain asked for it.
+
+> In the air, the first Ctrl+C lands every drone, and a second one at any time after cuts all motors. ENTER and Ctrl+C count together, so one of each also cuts.

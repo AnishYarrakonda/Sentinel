@@ -6,8 +6,9 @@
     python -m flight.fly_path --phase0 path --drones both  a Phase 0 flight that counts
 
 Nothing takes off until a person types go. In the air:
-    ENTER once   lands every drone gently
-    ENTER twice  cuts every motor, so the drones drop. Any time after the first one counts
+    ENTER or Ctrl+C once   lands every drone gently
+    ENTER or Ctrl+C twice  cuts every motor, so the drones drop. Any time after the first
+                           press counts, and one of each counts as two
 """
 
 import argparse
@@ -17,7 +18,7 @@ import sys
 import threading
 import time
 
-from flight.flight import Flight, run
+from flight.flight import Flight, ctrl_c_lands, run
 from flight.paths import make_plans
 from flight.room_check import room_problems
 from shared.coordinates import follower_spot, scout_spot
@@ -125,7 +126,7 @@ def ask_to_fly(flight, sleep, keys):
     keys()                          # forget anything typed before the question
     say('Everything looks steady. Safety glasses on, supervisor here, everyone clear?')
     say('Type go to fly.')
-    say("ENTER once: land. ENTER twice: cut the motors (they drop). Don't hold it down.")
+    say("ENTER or Ctrl+C once: land. Twice: cut the motors (they drop). Don't hold it down.")
     if hasattr(keys, 'asked'):
         keys.asked()
 
@@ -146,18 +147,12 @@ def fly(settings, plans, links, now_us, sleep, keys, log=None):
     """Check, wait for go, fly, log. Returns the Flight, or None if nothing took off."""
     flight = Flight(settings, links, plans, now_us, say, lambda: keys() if flight.flying else [],
                     log)
-    if not ask_to_fly(flight, sleep, keys):
-        return None
-    flight.take_off()
-    say('Flying.')
-    while not flight.over:
-        try:
-            run(flight, sleep=sleep)
-        except KeyboardInterrupt:
-            if flight.stopped_early:
-                flight.cut('someone pressed Ctrl+C twice')
-            else:
-                flight.land('someone pressed Ctrl+C')
+    with ctrl_c_lands(flight):
+        if not ask_to_fly(flight, sleep, keys):
+            return None
+        flight.take_off()
+        say('Flying.')
+        run(flight, sleep=sleep)
     return flight
 
 

@@ -27,7 +27,7 @@ from control.follower import FollowerController
 from control.freeze import NotFrozen, check_ready_to_fly
 from control.learning import load_fitted
 from control.pid import check_drone_pid, command_to_send
-from flight.flight import Flight, run_in_background
+from flight.flight import Flight, ctrl_c_lands, run_in_background
 from flight.fly_path import Keyboard, PretendKeys, ask_to_fly, say
 from flight.gust_side import GustSide, check_gust_run
 from flight.paths import make_plans
@@ -197,6 +197,7 @@ def session(settings, rig, time, links, plan, log, gusts, keys, start, fitted, s
 
     Returns (why it ended, boards that did not confirm the stop, runner, flight).
     Whatever goes wrong: the rig stops first, then the drones land, then the log is saved.
+    In the air, the first ENTER or Ctrl+C does the same, and the second cuts the motors.
     """
     flight = Flight(settings, links, drone_plans(settings), lambda: time.now_us, say,
                     lambda: keys() if flight.flying else [], log)
@@ -206,40 +207,39 @@ def session(settings, rig, time, links, plan, log, gusts, keys, start, fitted, s
     until = UntilTimeIsUp(plan, flight, settings.get('run.spacing'))
     runner = GustRunner(settings, rig, time, drones, log, until, simulated, say=say)
     reason, missing = 'nobody typed go, or a check failed', None
-    try:
-        if ask_to_fly(flight, lambda seconds: time.run_for(seconds * 1e6), keys):
-            flight.take_off()
-            start(flight)
-            say('Flying. The fans start once both drones are on the path.')
-            while not flight.all_on_path():
-                if flight.stopped_early or flight.over:
-                    raise StopNow('the drones had to land')
-                time.run_for(LOOK_US)
-            reason, missing = runner.run(gusts)
-            reason = until.why or flight.stopped_early or reason
-    except StopNow as why:
-        reason = flight.stopped_early or str(why)
-    except KeyboardInterrupt:
-        reason = 'someone pressed Ctrl+C'
-    except Exception as why:
-        reason = 'a mistake in our code: %r' % why
-    finally:
-        if missing is None:
-            missing = rig.stop_everything()
-        if flight.flying:
-            if until.why or runner.good >= gusts:
-                flight.finish()
-            else:
-                flight.land(reason)
-        while flight.flying:
-            try:
-                time.run_for(LOOK_US)
-            except KeyboardInterrupt:
-                flight.cut('someone pressed Ctrl+C again')
-            except Exception:
-                pass                # the rig is stopped. Nothing may keep the drones up
-        flight.write()
-        flight.write_clocks()
+    with ctrl_c_lands(flight):
+        try:
+            if ask_to_fly(flight, lambda seconds: time.run_for(seconds * 1e6), keys):
+                flight.take_off()
+                start(flight)
+                say('Flying. The fans start once both drones are on the path.')
+                while not flight.all_on_path():
+                    if flight.stopped_early or flight.over:
+                        raise StopNow('the drones had to land')
+                    time.run_for(LOOK_US)
+                reason, missing = runner.run(gusts)
+                reason = until.why or flight.stopped_early or reason
+        except StopNow as why:
+            reason = flight.stopped_early or str(why)
+        except KeyboardInterrupt:       # only before takeoff. In the air it lands the drones
+            reason = 'someone pressed Ctrl+C'
+        except Exception as why:
+            reason = 'a mistake in our code: %r' % why
+        finally:
+            if missing is None:
+                missing = rig.stop_everything()
+            if flight.flying:
+                if until.why or runner.good >= gusts:
+                    flight.finish()
+                else:
+                    flight.land(reason)
+            while flight.flying:
+                try:
+                    time.run_for(LOOK_US)
+                except Exception:
+                    pass                # the rig is stopped. Nothing may keep the drones up
+            flight.write()
+            flight.write_clocks()
     return reason, missing, runner, flight
 
 

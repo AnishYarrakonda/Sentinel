@@ -8,8 +8,10 @@ starve a drone. It works the same with real drones (radio_drone.py) and pretend 
 Nothing takes off until take_off() is called, and only a person typing go leads to that.
 """
 
+import contextlib
 import math
 import re
+import signal
 import threading
 import time
 from collections import deque
@@ -78,7 +80,8 @@ class Flight:
         self._land_asked = None
         self._cut_asked = None
         self._errors = 0
-        self._enters = 0               # times someone pressed ENTER since go
+        self._presses = 0              # times someone pressed ENTER or Ctrl+C since go
+        self._ctrl_c = deque()         # Ctrl+C presses the flight hasn't looked at yet
 
     # ---------- what others may ask, from any thread ----------
 
@@ -98,6 +101,10 @@ class Flight:
     def cut(self, why):
         """Emergency only: cut every motor now. The drones drop."""
         self._cut_asked = why
+
+    def pressed_ctrl_c(self):
+        """Counts together with ENTER: the first press lands, the second cuts."""
+        self._ctrl_c.append('Ctrl+C')
 
     def finish(self):
         """End normally, at the end of this lap."""
@@ -286,16 +293,21 @@ class Flight:
             return None
 
     def _look_at_keys(self):
-        """The first ENTER lands every drone. The second one, whenever it comes, cuts."""
+        """The first ENTER or Ctrl+C lands every drone. The second, whenever it comes, cuts."""
+        pressed = []
+        while self._ctrl_c:
+            pressed.append(self._ctrl_c.popleft())
         for line in self.keys():
             if line is None:
                 self.land('the keyboard was disconnected')
             elif line.endswith('\n'):        # not a half-typed line from a closed keyboard
-                self._enters += 1
-                if self._enters >= 2:
-                    self.cut('someone pressed ENTER twice')
-                else:
-                    self.land('someone pressed ENTER. Press it again to cut the motors')
+                pressed.append('ENTER')
+        for key in pressed:
+            self._presses += 1
+            if self._presses >= 2:
+                self.cut('someone pressed ENTER or Ctrl+C twice')
+            else:
+                self.land('someone pressed %s. Press it again to cut the motors' % key)
 
     # ---------- telling a drone what to do ----------
 
@@ -465,6 +477,21 @@ class Flight:
 
 def get_ms(now_us, before_us):
     return 0.0 if before_us is None else (now_us - before_us) / 1000
+
+
+@contextlib.contextmanager
+def ctrl_c_lands(flight):
+    """In the air, Ctrl+C goes to the flight. Before takeoff it still stops the program."""
+    def pressed(*_):
+        if flight.took_off_us is None:
+            raise KeyboardInterrupt
+        flight.pressed_ctrl_c()         # after landing this does nothing, so the log gets saved
+
+    before = signal.signal(signal.SIGINT, pressed)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, before)
 
 
 def run(flight, until=None, sleep=time.sleep):

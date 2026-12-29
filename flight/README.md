@@ -21,7 +21,7 @@ uv run --with cflib python -m flight.fly_path --path circle --drones both # prac
 uv run --with cflib python -m flight.fly_path --phase0 path --path circle --follower-battery B1
 ```
 
-In the air: **ENTER once lands every drone gently. ENTER a second time, however long after the first, cuts every motor, so the drones drop.** Don't hold ENTER down: the key repeats, so it can count as two. `drones/fly_both.py` works the same way.
+In the air: **ENTER or Ctrl+C once lands every drone gently. Either one a second time, however long after the first, cuts every motor, so the drones drop.** They count together, so one of each also cuts. Don't hold them down: the keys repeat, so it can count as two. `drones/fly_both.py` works the same way.
 
 The motors are locked after every flight. Turn each drone off and on before the next one.
 
@@ -42,8 +42,8 @@ The motors are locked after every flight. Turn each drone off and on before the 
 | Broken height or tilt reading | Motors cut. It can't land without them | Lands gently |
 | Flipped, 1 m off its spot, or nearly at the ceiling | Motors cut | Lands gently |
 | Radio gone completely | **Drops.** See below | Lands gently |
-| ENTER twice, or Ctrl+C twice | Motors cut, drops | Motors cut, drops |
-| ENTER once, Ctrl+C once, a closed window, a program error, or a flight that is too long | Lands gently | Lands gently |
+| ENTER or Ctrl+C a second time | Motors cut, drops | Motors cut, drops |
+| ENTER or Ctrl+C once, a closed window, a program error, or a flight that is too long | Lands gently | Lands gently |
 
 ## If the computer freezes, or the radio is lost
 

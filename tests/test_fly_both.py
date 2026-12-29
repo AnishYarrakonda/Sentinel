@@ -12,6 +12,7 @@ Run it from the main folder of the repo:
 import csv
 import io
 import os
+import signal
 import sys
 import tempfile
 import time as real_time
@@ -297,18 +298,20 @@ class KeyboardTest(unittest.TestCase):
         with mock.patch.object(sys, 'stdin', window), redirect_stdout(io.StringIO()), \
                 mock.patch.object(fly_both, 'LOG_FILE', os.devnull):
             self.assertEqual(sys.stdin.readline(), 'go\n')     # how the program reads go
-            keys = {'enters': 0, 'gone': False}
+            keys = {'enters': 0, 'ctrl_c': 0, 'said': False, 'gone': False}
             for _ in range(3):
                 fly_both.watch_keyboard(keys)
         return keys
 
     def test_one_enter_is_counted_once(self):
-        self.assertEqual(self.press(b'go\n\n'), {'enters': 1, 'gone': False})
+        keys = self.press(b'go\n\n')
+        self.assertEqual((keys['enters'], keys['gone']), (1, False))
 
     def test_ctrl_d_lands_but_two_enters_still_cut(self):
         with self.assertRaisesRegex(fly_both.StopNow, 'twice'):
             self.press(b'go\n\x04\n\n')
-        self.assertEqual(self.press(b'go\n\x04'), {'enters': 0, 'gone': True})
+        keys = self.press(b'go\n\x04')
+        self.assertEqual((keys['enters'], keys['gone']), (0, True))
 
     def test_a_closed_window_counts_as_a_lost_keyboard(self):
         ours, theirs = os.openpty()
@@ -356,6 +359,15 @@ class FlyBothTest(unittest.TestCase):
 
     def type(self, text, when=lambda: True):
         self.world.keys.append((when, text))
+
+    def ctrl_c(self, when):
+        """A real Ctrl+C signal, sent once when() is true."""
+        def look():
+            if when():
+                self.world.keys.pop(0)
+                signal.raise_signal(signal.SIGINT)
+            return False
+        self.world.keys.append((look, None))
 
     def type_at_prompt(self, text):
         """Type once the script asks 'Type go'."""
@@ -439,6 +451,52 @@ class FlyBothTest(unittest.TestCase):
         for drone in (self.world.one, self.world.two):
             self.assert_landed(drone)
 
+    def test_one_ctrl_c_lands_both(self):
+        before = signal.getsignal(signal.SIGINT)
+        self.type_at_prompt('go\n')
+        self.ctrl_c(lambda: self.world.one.z > 0.4)
+        text = self.run_script()
+        self.assertIn('You pressed Ctrl+C. Landing both.', text)
+        self.assertNotIn('MOTORS CUT', text)
+        self.assert_stopped_early(text)
+        self.assertIs(signal.getsignal(signal.SIGINT), before)      # back to normal
+        for drone in (self.world.one, self.world.two):
+            self.assert_landed(drone)
+
+    def test_a_second_press_cuts_both_whichever_keys(self):
+        for keys in (('C', 'C'), ('C', 'ENTER'), ('ENTER', 'C')):
+            for gap in (0, 1.0):
+                with self.subTest(keys=keys, gap=gap):
+                    self.setUp()
+                    first = []
+
+                    def up():
+                        if self.world.one.z > 0.4 and not first:
+                            first.append(self.world.now)
+                        return bool(first)
+                    self.type_at_prompt('go\n')
+                    for key, when in zip(keys, (
+                            up, lambda: self.world.now >= first[0] + gap)):
+                        self.ctrl_c(when) if key == 'C' else self.type('\n', when)
+                    self.assertIn('MOTORS CUT: You pressed ENTER or Ctrl+C twice',
+                                  self.run_script())
+                    self.assert_both_cut()
+                    self.assertLess(self.world.one.stopped_at - first[0], gap + 0.3)
+
+    def test_ctrl_c_after_go_stops_the_takeoff(self):
+        self.type_at_prompt('go\n')
+        self.ctrl_c(lambda: True)
+        self.run_script()
+        self.assert_never_flew()
+
+    def test_ctrl_c_on_the_floor_still_stops_the_program(self):
+        # Python's usual Ctrl+C, even if the tests were started in the background.
+        old = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, old)
+        self.ctrl_c(lambda: self.screen.getvalue().endswith('(or q to quit): '))
+        self.assertIn('Stopped.', self.run_script())
+        self.assert_never_flew()
+
     def test_two_enters_cut_both_however_far_apart(self):
         for gap in (0, 0.3, 1.0):
             with self.subTest(gap=gap):
@@ -448,14 +506,14 @@ class FlyBothTest(unittest.TestCase):
                 self.type('\n', lambda: self.world.one.z > 0.4 and (
                     first or first.append(self.world.now) or True))
                 self.type('\n', lambda: self.world.now >= first[0] + gap)
-                self.assertIn('MOTORS CUT: You pressed ENTER twice', self.run_script())
+                self.assertIn('MOTORS CUT: You pressed ENTER or Ctrl+C twice', self.run_script())
                 self.assert_both_cut()
                 self.assertLess(self.world.one.stopped_at - first[0], gap + 0.3)
 
     def test_two_enters_that_arrive_together_cut_both(self):
         self.type_at_prompt('go\n')
         self.type('\n\n', lambda: self.world.one.z > 0.4)
-        self.assertIn('MOTORS CUT: You pressed ENTER twice', self.run_script())
+        self.assertIn('MOTORS CUT: You pressed ENTER or Ctrl+C twice', self.run_script())
         self.assert_both_cut()
 
     def test_enter_during_a_landing_that_already_started(self):
@@ -473,7 +531,7 @@ class FlyBothTest(unittest.TestCase):
                     self.assert_landed(self.world.one)
                     self.assert_landed(self.world.two)
                 else:
-                    self.assertIn('MOTORS CUT: You pressed ENTER twice', text)
+                    self.assertIn('MOTORS CUT: You pressed ENTER or Ctrl+C twice', text)
                     self.assert_both_cut()
 
     def test_enter_after_go_stops_the_takeoff(self):
