@@ -652,12 +652,14 @@ class WindSensorTest(FolderTest):
 
     def test_no_gust_at_the_sensor_is_cant_tell(self):
         """Too high, or level with the rows that are off in the lopsided gust."""
-        for gust, height in (('G-fast', 1.9), ('G-asym', 0.6)):
+        for gust, height, problem in (('G-fast', 1.9, "can't tell if stuck"),
+                                      ('G-asym', 0.6, "can't tell if stuck"),
+                                      ('G-fast', 0.6, 'stuck')):
             (_, wind, raw), said, _ = self.session(
                 [('T1', gust)], sensor='stuck', wind_sensor__spot=[0.75, 0.2, height])
-            self.assertEqual({r['problem'] for r in raw}, {"can't tell if stuck"})
+            self.assertEqual({r['problem'] for r in raw}, {problem})
             self.assertEqual({r['wind_m_s'] for r in wind}, {''})
-            self.assertIn("can't tell", said[-1])
+            self.assertIn(problem, said[-1])
 
     def test_flaps_that_never_opened_are_no_test_for_the_sensor(self):
         settings = sim_settings({'wind_sensor.kind': 'rev_p', 'sim.flaps_stuck': True})
