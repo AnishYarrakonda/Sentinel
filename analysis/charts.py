@@ -69,7 +69,7 @@ def draw_groups(charts, results):
         ax.set_xlim(-0.55, 1.55)
         ax.grid(axis='x', visible=False)
         ax.set_title(gust)
-        ax.set_ylim(bottom=0)
+    np.atleast_1d(axes)[0].set_ylim(bottom=0)      # once, because the panels share it
     np.atleast_1d(axes)[0].set_ylabel('Average path deviation (cm)')
     figure.suptitle('How far the follower strayed, by controller and warning', x=0.01, ha='left')
     _legend(figure, list(handles.values()), [WARNING_NAMES[k] for k in handles], 0.95)
@@ -102,8 +102,9 @@ def draw_benefits(charts, results):
                             if i == 0 else None)
         ax.axvline(0, color=INK, lw=1)
         ax.set_title('Average deviation (main measure)' if ax is axes[0] else 'Peak deviation (beside it)')
-        ax.set_xlabel('Percent, or percentage points for differences. Right of 0 is better')
         ax.grid(axis='y', visible=False)
+    figure.supxlabel('Improvement in percent (for "minus" rows, the difference in percentage points)',
+                     fontsize=10)
     axes[0].set_yticks(range(len(names)), names)
     axes[0].tick_params(axis='y', labelcolor=INK)
     axes[0].invert_yaxis()
@@ -138,7 +139,7 @@ def draw_delay(charts, results):
     if not results.settings.is_unknown('analysis.predicted_crossing_ms'):
         guess = results.settings.get('analysis.predicted_crossing_ms')
         near = results.settings.get('analysis.crossing_within_ms')
-        ax.axvspan(guess - near, guess + near, color='#efefef', zorder=0,
+        ax.axvspan(guess - near, guess + near, color='#dedede', zorder=0,
                    label='Predicted crossing, ±%d ms' % near)
     ax.set_xlabel('Added delay (ms)')
     ax.set_ylabel('Benefit over no warning (cm)')
@@ -197,10 +198,11 @@ def draw_time(charts, results, rows, curves):
                             label=WARNING_NAMES[kind])
             ax.axvline(0, color=SOFT, lw=1, ls=':')
             ax.set_title('%s, %s' % (('PID', 'Learning')[r], gust))
-            ax.set_ylim(bottom=0)
             if r:
                 ax.set_xlabel('Seconds after flaps open')
         axes[r][0].set_ylabel('Deviation (cm)')
+    for ax in axes[0]:
+        ax.set_ylim(bottom=0)
     figure.suptitle('What an average gust looks like', x=0.01, ha='left')
     _legend(figure, *axes[0][0].get_legend_handles_labels(), y=0.965)
     figure.tight_layout(rect=(0, 0, 1, 0.93))
@@ -316,7 +318,7 @@ def draw_phase0(charts, result):
                 's', color='#1757ac', ms=8, label='Average')
         if 'battery.min_usable_v' in result['suggest']:
             ax.axvspan(result['suggest']['battery.min_usable_v'],
-                       result['suggest']['battery.max_usable_v'], color='#efefef', zorder=0,
+                       result['suggest']['battery.max_usable_v'], color='#dedede', zorder=0,
                        label='Suggested range')
         ax.invert_xaxis()
         ax.set_ylim(bottom=0)

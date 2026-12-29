@@ -45,6 +45,7 @@ def true_average(group, effect=WITH_EFFECT):
 
 def error_shape(t, gust):
     """How a gust's error grows and fades over time, with an average of exactly 1."""
+    t = np.round(t, 6)         # the logs store whole microseconds
     wide = {'G-fast': 0.35, 'G-slow': 0.8, 'G-asym': 0.5}[gust]
     shape = 0.35 + 0.08 * np.sin(9 * t) + 2.0 * np.exp(-((t - 1.3) / wide) ** 2)
     inside = (t >= 0) & (t <= 4)
@@ -122,7 +123,7 @@ def write_clocks(log, first_us, last_us):
 
 
 def write_gust(log, settings, number, flight, zero_us, group, block, t, error, problem=None,
-               volts=4.0, wait=10.0, wind_rate=20):
+               volts=4.0, wait=10.0, wind_too=True):
     """Write everything one gust leaves behind."""
     test, gust, delay, spacing = group
     planned = settings.group('tests')[test]
@@ -151,7 +152,7 @@ def write_gust(log, settings, number, flight, zero_us, group, block, t, error, p
         still = 0.004 + 0.001 * np.sin(7 * t)
         rows += drone_rows('scout', number, zero_us, t, line_spot(t, (0, 0, 0.9)), (still, 0 * t), volts)
     wind = []
-    for w in np.arange(-1.2, 4.2, 1 / wind_rate):
+    for w in np.arange(-1.2, 4.2, 0.05) if wind_too else ():
         us = zero_us + round(w * 1e6)
         wind.append({'gust_number': number, 'sensor_time_us': us, 'sensor_time_shared_us': us,
                      'arrival_time_shared_us': us, 'x_m': 0.0, 'y_m': 0.2, 'z_m': 0.9,
@@ -258,7 +259,7 @@ def write_phase0(folder, seed=1):
                     count += 1
                     zero = START_US + count * 11_000_000
                     write_gust(log, settings, count, 1, zero, ('T1', gust, 0, 1.5), 1, None, None,
-                               wind_rate=0.0001)
+                               wind_too=False)
                     arrive = from_flaps / PHASE0_TRUTH['speed_m_s'] + PHASE0_TRUTH['extra_ms'] / 1000
                     arrive += dice.gauss(0, 0.01)
                     peak = 2.2 * (1 - 0.1 * from_flaps) * (1 + max(-0.08, min(0.08, dice.gauss(0, 0.025))))
@@ -275,9 +276,11 @@ def write_phase0(folder, seed=1):
                 t = np.arange(0, 48 if path == 'helix' else 14, 0.02)
                 spots = np.array([spot_on_path(settings, (1.5, 0, 1.2), s) for s in t]).T
                 push = PHASE0_TRUTH['per_percent_cm'][path] * percent * (1 if pattern == 'all_on' else 0.5)
-                wobble = np.repeat([1 + PHASE0_TRUTH['lap_spread'][path] * w
-                                    for w in (0, 1, -1, 0.5, -0.5, 0) * 4], 100)[:len(t)]
-                wobble = np.resize(wobble, len(t))
+                around = 2 * math.pi * math.sqrt((0.2 ** 2 + 0.1 ** 2) / 2) / 0.3
+                lap = {'line': 4.0, 'circle': math.pi * 0.25 / 0.3, 'ellipse': around,
+                       'helix': 6 * math.pi * 0.25 / 0.3}[path]
+                steps = np.array([0, 1, -1, 0.5, -0.5, 0])[(t // lap).astype(int) % 6]
+                wobble = 1 + PHASE0_TRUTH['lap_spread'][path] * steps
                 error = (PHASE0_TRUTH['still_cm'] + push) / 100 * wobble
                 for r in drone_rows('follower', 0, 0, t, spots, (error, 0 * t), 4.0):
                     log.write('samples', r)

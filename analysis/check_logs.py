@@ -52,8 +52,11 @@ def check_files(run, found):
             found.add('STOP', run.name, '%s.csv has %d broken lines' % (name, broken))
         if not total and name in ('gusts', 'samples', 'clocks'):
             found.add('LOOK', run.name, '%s.csv is empty' % name)
+        never = [c for c, n in empty.items() if total and n == total and c not in MAY_BE_EMPTY]
+        if never:
+            found.add('LOOK', run.name, '%s.csv: always empty: %s' % (name, ', '.join(never)))
         for column, count in empty.items():
-            if count and column not in MAY_BE_EMPTY and column not in missing:
+            if count and column not in MAY_BE_EMPTY and column not in never:
                 found.add('LOOK', run.name, '%s.csv: %s is empty in %d of %d rows' % (
                     name, column, count, total))
 
