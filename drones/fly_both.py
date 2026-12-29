@@ -1,8 +1,11 @@
 # SENTINEL practice hover: checks both drones, then both hover and land together.
-# Written with AI help (Claude, Dec 26-27, 2026). Practice only, not experiment data.
+# Written with AI help (Claude, Dec 26-28, 2026). Practice only, not experiment data.
 #
 # The checks restart the drones by radio, so nobody has to walk over to them.
-# Nothing flies until you type go. While they fly, ENTER cuts both motors.
+# Nothing flies until you type go. If something goes wrong, both drones land
+# gently. ENTER is the emergency button: it cuts the motors on both at once, so
+# they drop. A drone that loses its radio also drops, because it can't be told
+# to land. It cuts its own motors after 1 second.
 # Everything printed is also saved in fly_both_log.txt next to this file, and
 # each flight's readings are saved in fly_both_flights.csv.
 #
@@ -34,13 +37,19 @@ LISTEN_TIME = 15    # seconds both radios must stay connected before flying
 HEIGHT = 0.5        # how high to hover, in meters (0.5 m is about 1.5 feet)
 HOVER_TIME = 5      # how long to hover, in seconds
 MIN_BATTERY = 4.1   # won't fly if a battery is below this many volts
-MAX_DRIFT = 0.5     # cut the motors if a drone drifts this far, in meters
-MAX_HEIGHT = 1.0    # cut the motors if a drone goes this high, in meters
+MAX_DRIFT = 0.3     # land both if a drone drifts this far, in meters
+MAX_HEIGHT = 1.0    # land both if a drone goes this high, in meters
+LAND_SPEED = 0.25   # how fast to come down, in meters per second
+# Landing isn't working if a drone gets this far, so cut that drone's motors.
+CUT_DRIFT = 1.0     # meters
+CUT_HEIGHT = 1.5    # meters
 MAX_WANDER = 0.1    # won't fly if position moves this much while sitting still
 # ---------------------------------
 
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fly_both_log.txt')
 FLIGHT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fly_both_flights.csv')
+FLIPPED = 0b11100000   # the drone's own flags for tumbled, locked and crashed
+ON_FLOOR = 0.07        # lower than this in a hover means it's on something, in meters
 MARK = 'system.testLogParam'   # a spare test number; goes back to 0 on restart
 
 
@@ -175,21 +184,23 @@ def start_watching(scf, info):
     log.add_variable('pm.vbat', 'float')
     log.add_variable('range.zrange', 'uint16_t')
     log.add_variable('radio.rssi', 'uint8_t')
-    info.update(silence=0.0, time=time.time(), got_data=False, rows=None)
+    log.add_variable('supervisor.info', 'uint16_t')
+    info.update(silence=0.0, time=time.time(), got_data=False, rows=None,
+                roll=0.0, pitch=0.0)
 
     def save(_, data, __):
         now = time.time()
         info['silence'] = max(info['silence'], now - info['time'])
         info.update(x=data['stateEstimate.x'], y=data['stateEstimate.y'],
                     z=data['stateEstimate.z'], battery=data['pm.vbat'],
-                    time=now, got_data=True)
+                    flags=int(data['supervisor.info']), time=now, got_data=True)
         record(info, now, data)
 
     scf.cf.log.add_config(log)
     log.data_received_cb.add_callback(save)
     log.start()
 
-    # Extra readings, only used to work out what happened afterwards.
+    # Extra readings, mostly used to work out what happened afterwards.
     extra = LogConfig(name='extra', period_in_ms=100)
     for which in ('stabilizer.roll', 'stabilizer.pitch', 'stabilizer.yaw'):
         extra.add_variable(which, 'float')
@@ -198,10 +209,14 @@ def start_watching(scf, info):
     extra.add_variable('motion.squal', 'uint8_t')
     for which in ('motor.m1', 'motor.m2', 'motor.m3', 'motor.m4'):
         extra.add_variable(which, 'uint16_t')
+
+    def save_extra(_, data, __):
+        info.update(roll=data['stabilizer.roll'], pitch=data['stabilizer.pitch'])
+        record(info, time.time(), data)
+
     try:
         scf.cf.log.add_config(extra)
-        extra.data_received_cb.add_callback(
-            lambda _, data, __: record(info, time.time(), data))
+        extra.data_received_cb.add_callback(save_extra)
         extra.start()
     except (KeyError, AttributeError) as why:
         say('  (extra readings are off: %s)' % why)
@@ -354,64 +369,206 @@ def get_ready(drones, infos, restarts):
 
 # ---------- flying ----------
 
-def keep_flying(drones, infos, seconds):
-    """Wait, while checking for ENTER and for anything going wrong."""
-    end = time.time() + seconds
-    while time.time() < end:
-        for scf in drones.values():
-            # If the drone stops hearing this for 1 second, it cuts its motors.
-            scf.cf.supervisor.send_emergency_stop_watchdog()
+# Each drone is always doing one of these:
+#   waiting   on the floor, not taken off yet
+#   flying    taking off or hovering
+#   landing   the normal gentle landing, holding its spot
+#   level     coming down gently but only staying level, because it doesn't know
+#             where it is sideways. It can slide a bit.
+#   down      told to stop its motors after a landing
+#   off       motors cut, or no radio
+# When something goes wrong it can only move down this list, never back up.
+STEPS = {'waiting': 0, 'flying': 0, 'landing': 1, 'level': 2, 'down': 3, 'off': 3}
+FIXES = {
+    'landing': 'Landing both.',
+    'level': 'It will come down level and may slide. Landing both.',
+    'off': 'Its motors go off. Landing the other one.',
+}
+
+
+def send(scf, command, *values):
+    """Send a command, but never get stuck on a drone that can't hear us.
+
+    cflib waits up to 2 seconds if the last message to a drone hasn't gone
+    through. That would leave the other drone alone for more than 1 second, and
+    it would cut its motors. So if the last message is still stuck, skip it.
+    """
+    end = time.time() + 0.05
+    while True:
+        link = scf.cf.link
+        if link is None:
+            return False
+        if not link.out_queue.full():
+            command(*values)
+            return True
+        if time.time() >= end:
+            return False
+        time.sleep(0.005)
+
+
+def find_trouble(scf, info):
+    """Returns (what is wrong, what that drone should do), or None if it's fine."""
+    if not scf.is_link_open():
+        return 'lost its radio link', 'off'
+    if time.time() - info['time'] > 0.8:
+        return 'stopped sending readings', 'landing'
+    if info['flags'] & FLIPPED:
+        return 'flipped or crashed', 'off'
+    # The drone needs its height and tilt to land at all.
+    if not all(math.isfinite(info[which]) for which in ('z', 'roll', 'pitch')):
+        return 'does not know its height or tilt', 'off'
+    if info['doing'] == 'flying' and info['top'] > HEIGHT / 2 and info['z'] < ON_FLOOR:
+        return 'is on the floor with its motors on', 'off'
+    if info['z'] > CUT_HEIGHT:
+        return 'kept going up', 'off'
+    drift = math.hypot(info['x'] - info['start_x'], info['y'] - info['start_y'])
+    # With a broken sideways position, a normal landing makes the drone tilt
+    # hard to one side. Staying level doesn't use that position.
+    if not math.isfinite(drift):
+        return 'does not know its sideways position', 'level'
+    if drift > CUT_DRIFT:
+        return 'kept drifting away', 'off'
+    if drift > MAX_DRIFT:
+        return 'drifted too far', 'landing'
+    if info['z'] > MAX_HEIGHT:
+        return 'went too high', 'landing'
+    return None
+
+
+def check(name, scf, info):
+    """Look for trouble with one drone, say it once, and act on it."""
+    if info['doing'] in ('down', 'off'):
+        return
+    if math.isfinite(info['z']):
+        info['top'] = max(info['top'], info['z'])
+    drift = math.hypot(info['x'] - info['start_x'], info['y'] - info['start_y'])
+    info['far'] = max(info['far'], drift)
+    info['low'] = min(info['low'], info['battery'])
+
+    trouble = find_trouble(scf, info)
+    if not trouble:
+        return
+    what, fix = trouble
+    if what not in info['problems']:
+        info['problems'].append(what)
+        say('PROBLEM: %s %s (x %+.2f m, y %+.2f m, height %.2f m). %s' % (
+            name, what, info['x'] - info['start_x'], info['y'] - info['start_y'],
+            info['z'], FIXES[fix]))
+    if STEPS[fix] <= STEPS[info['doing']]:
+        return
+    if info['doing'] == 'waiting':   # it never took off
+        fix = 'off'
+    if fix == 'landing':
+        info['want_down'] = True     # steer() lands it
+    elif fix == 'level':
+        height = max(info['z'], 0.0)
+        info.update(doing='level', level_from=height, level_began=time.time(),
+                    down_at=time.time() + landing_time(height))
+    else:
+        cut_motors({name: scf}, tries=2)
+        info['doing'] = 'off'
+
+
+def landing_time(height):
+    """Seconds to come down, plus half a second to settle."""
+    if not math.isfinite(height):
+        height = HEIGHT
+    return min(max(height, HEIGHT), CUT_HEIGHT) / LAND_SPEED + 0.5
+
+
+def steer(scf, info):
+    """Send one drone what it needs right now."""
+    if info['doing'] in ('down', 'off'):
+        return
+    now = time.time()
+    # If the drone stops hearing this for 1 second, it cuts its motors.
+    send(scf, scf.cf.supervisor.send_emergency_stop_watchdog)
+    if info['doing'] == 'flying' and info['want_down']:
+        seconds = landing_time(info['z'])
+        if send(scf, scf.cf.high_level_commander.land, 0.0, seconds - 0.5):
+            info.update(doing='landing', down_at=now + seconds)
+        else:   # keep trying, but not forever
+            info.setdefault('give_up_at', now + 3)
+            if now > info['give_up_at']:
+                info['doing'] = 'off'
+    elif info['doing'] == 'level' and now < info['down_at']:
+        height = max(info['level_from'] - LAND_SPEED * (now - info['level_began']), 0.0)
+        send(scf, scf.cf.commander.send_zdistance_setpoint, 0, 0, 0, height)
+    elif info['doing'] in ('landing', 'level') and now >= info['down_at']:
+        stop = (scf.cf.high_level_commander.stop if info['doing'] == 'landing'
+                else scf.cf.commander.send_stop_setpoint)
+        if send(scf, stop) or now > info['down_at'] + 3:
+            info['doing'] = 'down'
+
+
+def look_after(drones, infos, finished):
+    """Fly both drones until finished() is true. ENTER always cuts the motors."""
+    while not finished():
+        for name, scf in drones.items():
+            steer(scf, infos[name])
         if select.select([sys.stdin], [], [], 0.1)[0]:
             sys.stdin.readline()
             raise StopNow('You pressed ENTER')
-        for name, info in infos.items():
-            if not drones[name].is_link_open():
-                raise StopNow(name + ' lost connection')
-            if time.time() - info['time'] > 0.8:
-                raise StopNow(name + ' stopped sending readings')
-            dx = info['x'] - info['start_x']
-            dy = info['y'] - info['start_y']
-            drift = math.hypot(dx, dy)   # straight-line distance from the start
-            info['far'] = max(info['far'], drift)
-            info['top'] = max(info['top'], info['z'])
-            info['low'] = min(info['low'], info['battery'])
-            if not (math.isfinite(drift) and math.isfinite(info['z'])):
-                raise StopNow(name + ' sent a broken position reading')
-            if drift > MAX_DRIFT:
-                raise StopNow('%s drifted too far (x %+.2f m, y %+.2f m, height %.2f m)'
-                              % (name, dx, dy, info['z']))
-            if info['z'] > MAX_HEIGHT:
-                raise StopNow(name + ' went too high')
+        for name, scf in drones.items():
+            check(name, scf, infos[name])
 
 
-def cut_motors(drones):
-    for _ in range(5):
+def cut_motors(drones, tries=5):
+    for _ in range(tries):
         for scf in drones.values():
             try:
-                scf.cf.supervisor.send_emergency_stop()
+                send(scf, scf.cf.supervisor.send_emergency_stop)
             except Exception:
                 pass
         time.sleep(0.05)
 
 
 def fly(drones, infos):
-    """Hover and land. Returns True only if both landed normally."""
+    """Hover and land. Returns True only if nothing went wrong."""
     for info in infos.values():
-        info.update(far=0.0, top=0.0, low=info['battery'], began=time.time(), rows=[])
+        info.update(far=0.0, top=0.0, low=info['battery'], began=time.time(), rows=[],
+                    doing='waiting', want_down=False, problems=[])
+        info.pop('give_up_at', None)
+
+    def trouble():
+        return any(info['problems'] for info in infos.values())
+
+    def wait(seconds):
+        end = time.time() + seconds
+        look_after(drones, infos, lambda: trouble() or time.time() >= end)
+
     try:
-        say('TAKING OFF! Press ENTER to cut the motors.')
-        keep_flying(drones, infos, 0.3)
-        for scf in drones.values():
-            scf.cf.high_level_commander.takeoff(HEIGHT, 1.5)
-        keep_flying(drones, infos, 1.5 + HOVER_TIME)
+        say('TAKING OFF! Press ENTER only in an emergency: it cuts the motors and they drop.')
+        wait(0.3)
+        if not trouble():
+            for name, scf in drones.items():
+                if send(scf, scf.cf.high_level_commander.takeoff, HEIGHT, 1.5):
+                    infos[name]['doing'] = 'flying'
+                else:
+                    infos[name]['problems'].append('did not hear the takeoff command')
+                    say('PROBLEM: %s did not hear the takeoff command.' % name)
+            wait(1.5 + HOVER_TIME)
+
         say('Landing...')
-        for scf in drones.values():
-            scf.cf.high_level_commander.land(0.0, 2.0)
-        keep_flying(drones, infos, 2.5)
-        for scf in drones.values():
-            scf.cf.high_level_commander.stop()
-        say('DONE! Both landed.')
-        return True
+        for info in infos.values():
+            info['want_down'] = True
+            if info['doing'] == 'waiting':   # it never took off
+                info['doing'] = 'off'
+        look_after(drones, infos,
+                   lambda: all(info['doing'] in ('down', 'off') for info in infos.values()))
+        if not trouble():
+            say('DONE! Both landed.')
+            return True
+        # Lock the motors, so they can't spin while someone picks a drone up.
+        cut_motors(drones)
+        endings = []
+        for name, info in infos.items():
+            ending = 'landed' if info['doing'] == 'down' else 'motors off'
+            if time.time() - info['time'] > 0.8:
+                ending = 'is not answering, so look at it before you go near it'
+            endings.append('%s %s' % (name, ending))
+        say('STOPPED EARLY: ' + ', '.join(endings))
+        return False
     except BaseException as why:
         cut_motors(drones)
         say('MOTORS CUT: %s' % (str(why) or type(why).__name__))
@@ -449,7 +606,8 @@ def main():
     restarts = 1 if quick else RESTARTS
     cflib.crtp.init_drivers()
     # Ride out short radio blips. A real loss is still caught in flight: the
-    # script stops after 0.8 s with no readings, the drone itself after 1 s.
+    # script lands both after 0.8 s with no readings, and a drone that hears
+    # nothing for 1 s cuts its own motors.
     radiodriver.set_retries_before_disconnect(500)
     drones, infos = {}, {}
     say('===== %s =====' % time.strftime('%b %d %Y, %H:%M'))

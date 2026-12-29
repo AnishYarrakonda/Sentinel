@@ -1,0 +1,20 @@
+# Runs every test on each pull request. Nothing here can reach real hardware.
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - name: One complete pretend gust
+        run: python -m sim.run_gust --test T5 --gust G-fast
