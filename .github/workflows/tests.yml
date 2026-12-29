@@ -22,5 +22,7 @@ jobs:
         run: for path in line circle ellipse helix; do python -m flight.fly_path --pretend --drones both --laps 1 --path $path || exit 1; done
       - name: A pretend gust session
         run: python -m flight.gust_session --gusts 3
+      - name: A pretend flight in the pretend room, with a picture
+        run: python -m sim.fly_room
       - name: The route test with pretend drones
         run: python -m warning.route_test --pretend
