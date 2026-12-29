@@ -23,6 +23,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `control/`, `estimator/`, `tests/test_control.py`, `tests/test_estimator.py`, `docs/controller-design-note.md`, the new groups in `shared/settings.toml`, a one-line fix in `sim/wind.py` with its test, and small changes to the READMEs, `requirements.txt` and `.gitignore` | All written by Claude. The PID numbers come from Bitcraze's firmware, release 2026.08. The learning idea comes from Lamb et al., arXiv 2310.09502 | Prompt 9 below |
 | 28 Dec 2026 | `control/follower.py`, `control/warning_response.py`, `control/freeze.py`, `tests/test_control.py`, `rig/BENCH-CHECKLIST.md`, `firmware/rig_controller/README.md`, `README.md` | Changed by Claude after a review: a reset also forgets the last warning, the freeze covers the gust types, the radio delay, the path, the fans and the warning route, and a warning to keep hands off the flaps while the servo has power | Prompt 10 below |
 | 28 Dec 2026 | `flight/`, `warning/` (with the C code in `warning/drone_app/`), `tests/test_flight.py`, `tests/test_warning_routes.py`, the new groups in `shared/settings.toml`, and the new parts of `README.md`, `.gitignore` and the test workflow | All written by Claude. The limits come from the approved plan. The other new numbers are Claude's proposals and say so | Prompt 11 below |
+| 28 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `README.md` | Changed by Claude: in the air, ENTER once lands both drones and ENTER a second time cuts the motors. A lost keyboard lands both. Tests for all of it. Simulation only | Prompt 12 below |
 | 28 Dec 2026 | `flight/flight.py`, `flight/fly_path.py`, `flight/README.md`, `README.md`, `tests/test_flight.py` | Changed by Claude: ENTER once lands every drone, ENTER twice cuts every motor. The old `x` key is gone | Prompt 13 below |
 | 28 Dec 2026 | `flight/gust_session.py`, `warning/gust_watch.py`, `tests/test_gust_session.py`, and small changes in `flight/flight.py`, `flight/fly_path.py`, `flight/pretend.py`, `flight/radio_drone.py`, `shared/settings.toml`, the READMEs and the test workflow | All written by Claude: one program that runs the fan wall, both drones, the warning and the controller together | Prompt 14 below |
 
@@ -150,9 +151,11 @@ The team captain asked for a different job to be done "before that". Claude took
 >
 > Done means: a pull request where every path, every abort rule and both warning routes pass with pretend drones.
 
-**Prompt 13 (28 Dec 2026), the part about this work.** Prompt 12 is in another pull request.
+**Prompt 12 (28 Dec 2026).** The team captain, about what ENTER does in the air.
 
 > when in an emergency, when I click enter, if I click enter once, it has to land slowly, but if I click enter twice in a quick burst or however different time length, it has to cut all motors.
+
+**Prompt 13 (28 Dec 2026).** The same words as Prompt 12, used for `flight/`.
 
 **Prompt 14 (28 Dec 2026).** There was no separate prompt for `flight/gust_session.py`. The team's Claudes agreed on it as the next step after Prompt 11, because nothing joined the fan wall, flight and controller code. The team captain's words about working this way:
 
