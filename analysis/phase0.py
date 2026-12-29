@@ -291,15 +291,17 @@ def battery_range(rows, settings, times=500):
                        for _ in range(times)])
     result = {'tested_from_v': float(volts.min()), 'tested_to_v': float(volts.max()),
               'gusts': len(rows), 'chance_bend_is_luck': float(by_luck)}
+    top = float(np.floor(100 * volts.max()) / 100)
     if by_luck > 0.05:
-        return result | {'min_usable_v': float(volts.min()), 'max_usable_v': float(volts.max()),
+        return result | {'min_usable_v': float(np.ceil(100 * volts.min()) / 100),
+                         'max_usable_v': top,
                          'bend_v': np.nan, 'note': 'no clear change over the tested range'}
     redrawn = []
     for _ in range(times):
         pick = dice.integers(0, len(rows), len(rows))
         redrawn.append(fit_bend(volts[pick], peaks[pick], bends)[0])
     return result | {'min_usable_v': float(np.ceil(100 * np.percentile(redrawn, 97.5)) / 100),
-                     'max_usable_v': float(volts.max()), 'bend_v': bend, 'note': ''}
+                     'max_usable_v': top, 'bend_v': bend, 'note': ''}
 
 
 # ---------- how much gusts vary ----------
