@@ -139,6 +139,7 @@ class GustSide:
         fields['discard_reason'] = reasons[0] if reasons else None
         self.fields = fields
         self.gust, self.first, self.batteries = None, {}, {}   # nothing carries over
+        self.queue = DelayQueue(0)       # a late warning must not reach the next gust
 
     def log_fields(self):
         return dict(self.fields)
@@ -151,9 +152,12 @@ class GustSide:
             if what == 'set_up':
                 self.routes.set_up(*values)
             elif what == 'scout':
+                gust = self.gust
+                if not gust:
+                    continue             # the gust ended before this could be sent
                 self.first.setdefault('asked', self.flight.now_us())
                 warning = dataclasses.replace(unpack(values[0]),
-                                              gust_number=self.gust['gust_number'])
+                                              gust_number=gust['gust_number'])
                 self.routes.scout_warns(self._new_times(warning, self._scout_clock().device_us))
             else:
                 now = self.flight.now_us()
@@ -172,16 +176,17 @@ class GustSide:
 
     def _routed(self, name, role, clock_ms, data):
         """A step of a warning's trip, told to us by an app on a drone."""
-        if not self.gust or self.gust['warning'] == 'none':
+        gust = self.gust                 # rig/ can end the gust from its own thread at any time
+        if not gust or gust['warning'] == 'none':
             return
         d = self.flight.drones[role]
         when = d.clock.live_us(clock_ms * 1000)
         when = self.flight.now_us() if when is None else when
-        if self.gust['warning'] == 'scout':
+        if gust['warning'] == 'scout':
             # The scout only knows its own clock and its own count of gusts. From here
             # on, a scout warning looks exactly like a reference warning.
             try:
-                warning = dataclasses.replace(unpack(data), gust_number=self.gust['gust_number'])
+                warning = dataclasses.replace(unpack(data), gust_number=gust['gust_number'])
                 data = self._new_times(warning, self._scout_clock().live_us)
             except ValueError as why:       # a garbled message is no reason to land
                 self.flight.event('warning_broken', role, detail=str(why))

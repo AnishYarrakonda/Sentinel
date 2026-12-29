@@ -123,13 +123,23 @@ predicted_crossing_ms = "unknown: the added delay where the benefit should reach
 resamples = 10000              # proposed: how many times the bootstrap redraws the gusts
 random_seed = 2027             # proposed: makes every rerun give the same numbers
 detection_chance = 0.80        # proposed: used to work out the smallest effect we could catch
-min_flights = 10               # proposed: warn if error bars rest on fewer flights than this
+min_flights = 20               # proposed: warn if error bars rest on fewer flights than this
 max_clock_uncertainty_ms = 10  # proposed
 arrival_rise_share = 0.5       # proposed on the draft Phase 0 page: a gust has arrived when half of its rise is done
 drift_large_times_spread = 3.0     # proposed on the draft Phase 0 page: the "large" rule for the test wind
 drift_max_spread_share = 0.25      # proposed on the draft Phase 0 page: the "consistent" rule
 battery_step_v = 0.05          # proposed: battery test readings are grouped in steps this wide
 battery_same_within_share = 0.10   # proposed: "behaves the same" means within this share of the average
+# A person has to agree to the proposed choices before any real result is worked out.
+# analysis/README.md explains each one.
+approved_by = "unknown: Anish or Vedhanth approves the choices in analysis/README.md before the first data flight. Then put the name and date here"
+deviation = "horizontal"       # proposed: horizontal, or 3d to count height errors too
+resample_by = "gust"           # plan: gust. flight is the proposed replacement, always shown next to it
+delay_method = "october"       # plan: october. line is the proposed replacement, always shown next to it
+main_comparisons = ["scout_pid_percent", "scout_learning_percent", "learning_vs_pid_percent"]   # proposed: tested together, so each needs a stricter bar
+holm_tests = ["fast_vs_slow_pid", "fast_vs_slow_learning", "late_warning_harm"]   # proposed: what is left of October's list
+max_reading_gap_ms = 50        # proposed: same as the tracking rule. A longer hole counts as lost radio data
+wind_smoothing_ms = 30         # proposed: average the wind over this long, so noise can't fake a peak
 
 
 # ---------- Drones ----------
@@ -465,5 +475,31 @@ acc_noise_g = 0.01
 "fans.settle_s" = 4
 "battery.min_usable_v" = 3.6
 "battery.max_usable_v" = 4.25
+"analysis.approved_by" = "nobody, this is pretend data"
 "analysis.delay_sweep_gust" = "G-fast"
 "analysis.predicted_crossing_ms" = 450
+
+
+# ---------- Pretend results. MADE-UP NUMBERS for testing the analysis. ----------
+# analysis/pretend_data.py plants these answers, then the analysis has to find them.
+# They are not predictions. Never quote them.
+[pretend]
+readings_per_s = 25            # fewer than a real log, so the demo is quick
+average_cm = { G-fast = 3.0, G-slow = 8.0, G-asym = 5.0 }   # PID, no warning
+learning_improves = 0.15       # share of the PID error the learning controller removes
+scout_improves = 0.20          # share of the no-warning error removed, both controllers
+reference_improves = 0.30
+scout_stops_helping_ms = 450   # the scout's benefit falls in a straight line to zero here
+near_scout_improves = 0.10     # the same at 0.75 m
+near_reference_improves = 0.20
+gust_spread = 0.25             # spread from gust to gust, as a share of the average
+flight_spread = 0.10           # spread from flight to flight
+wobble_cm = 0.5
+gusts_per_flight = 26
+batteries = 10
+start_v = 4.15
+drop_v_per_gust = 0.012
+thrown_out_share = 0.08        # gusts given one planted fault
+front_speed_m_s = 2.5
+flaps_to_front_s = 0.05
+battery_bend_v = 3.75          # below this the pretend drone does worse

@@ -8,8 +8,8 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 
 - **Never run anything here that can spin a motor, fan or servo unless someone is in the room and everyone is clear.** Our adult supervisor has to be there for every flight.
 - Indoors only.
-- `flight/fly_path.py` also waits for `go`. In the air, ENTER once lands every drone gently. ENTER a second time, however long after, cuts the motors and they drop.
 - `fly_both.py` waits for a person to type `go`. If something goes wrong, it lands both drones gently. In the air, ENTER once lands both gently. ENTER a second time, however long after, cuts the motors and both drones drop. Don't hold ENTER down: the key repeats, so it can count as two.
+- `flight/fly_path.py` also waits for `go`. In the air, ENTER once lands every drone gently. ENTER a second time, however long after, cuts the motors and they drop.
 - **Don't run the full fan wall yet.** The team has it on hold until the fan power supply and fuse question is settled.
 - Turn fan power on only after the Arduino is running. The fans jump to full speed whenever it restarts.
 - No data or calibration flights until the team's Phase 0 rule page is approved.
@@ -23,6 +23,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `flight/` | Flies one or two drones along a path, with the safety rules and the log. |
 | `warning/` | Carries warnings to the follower by either of two routes, and tests both routes. |
 | `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. |
+| `analysis/` | Checks the logs, applies the discard rules, and works out the answers and charts. Its README lists the choices a person has to approve. |
 | `control/` | The follower's controllers: PID, the learning controller, the response to a warning, and the freeze step. |
 | `estimator/` | How the scout works out the wind from its own motion, in Python and in C for the drone. |
 | `rig/` | Runs the fans, the flaps and the order of the gusts. Pretend unless you ask for real boards. Has a bench checklist. |
@@ -39,14 +40,15 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
-| `fly_both.py` (this version, 28 Dec) | Yes, 32 tests with pretend drones | Not recorded | **Not flown yet** |
+| `fly_both.py` (this version, 28 Dec) | Yes, 34 tests with pretend drones | Not recorded | **Not flown yet** |
 | `rig_controller.ino` | Version 1.2: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 58 tests, and whole pretend gusts | No | No |
-| `control/` and `estimator/` | Yes, 66 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
+| `control/` and `estimator/` | Yes, 68 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
 | `rig/` and `fan_pico` | Yes, 67 tests (with the rig program), and whole pretend sessions | No | No |
+| `analysis/` | Yes, 38 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
 | `flight/` | Yes, 58 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `flight/gust_session.py` | Yes, 22 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
-| `warning/` | Yes, 25 tests: both routes with every delay | No. The app for the drones isn't built yet | No |
+| `warning/` | Yes, 26 tests: both routes with every delay | No. The app for the drones isn't built yet | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
 

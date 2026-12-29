@@ -35,7 +35,7 @@ This decides where to tell the follower to go. It covers all six tests (T1 to T6
 |---|---|
 | Learning part | Never adds more than 5 degrees |
 | Warning | Never adds more than 5 degrees, never holds longer than 1 second |
-| Broken reading, or none for 50 ms | Learning part fades out over 0.3 s, and the drone flies on plain PID |
+| Broken reading, or none for 50 ms | Learning part fades out over 0.3 s, and the drone flies on plain PID. `gusts.csv` saves the reason and the time |
 | Learned push is impossibly strong, or at its limit for 2 seconds | Same |
 
 It stays off until the next reset, and the log says why. The 0.30 m landing rule and lost radio belong to the flight code.
