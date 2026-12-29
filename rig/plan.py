@@ -37,7 +37,8 @@ def conditions(settings, kind):
     if kind not in KINDS:
         raise SettingWrong('A plan is one of: ' + ', '.join(KINDS))
     if kind == 'spacing':
-        found = [(test, settings.get('analysis.delay_sweep_gust'), 0, 'near') for test in ('T4', 'T5', 'T6')]
+        gust = settings.get('analysis.delay_sweep_gust')
+        found = [(test, gust, 0, 'near') for test in ('T4', 'T5', 'T6')]
     else:
         found = [(test, gust, 0, 'main') for test in settings.names('tests')
                  for gust in get('main_gusts')]
@@ -88,10 +89,11 @@ class GustPlan:
             plan = json.load(f)
         self.kind, self.used_for = plan['kind'], plan['used_for']
         self.seed, self.gusts = plan['random_seed'], plan['gusts']
-        self.tries = []
+        self.tries = {}     # planned number (as text) -> its lines, oldest first. Keeps next() fast
         if os.path.exists(self.progress_file):
             with open(self.progress_file, newline='') as f:
-                self.tries = list(csv.DictReader(f))
+                for row in csv.DictReader(f):
+                    self.tries.setdefault(row['planned_number'], []).append(row)
 
     @classmethod
     def create(cls, file, plan):
@@ -101,7 +103,7 @@ class GustPlan:
         return cls(file)
 
     def tries_of(self, gust):
-        return [t for t in self.tries if t['planned_number'] == str(gust['planned_number'])]
+        return self.tries.get(str(gust['planned_number']), [])
 
     def is_done(self, gust):
         """The newest line about a gust decides."""
@@ -125,7 +127,8 @@ class GustPlan:
             if new:
                 writer.writeheader()
             writer.writerow(row)
-        self.tries.append({name: str(value) for name, value in row.items()})
+        row = {name: str(value) for name, value in row.items()}
+        self.tries.setdefault(row['planned_number'], []).append(row)
 
     def redo(self, planned_number, reason):
         """A discard rule threw this gust out later, so put it back in line."""
