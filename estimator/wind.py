@@ -14,8 +14,8 @@ physics   Air moving past a drone pushes on it, and its accelerometer feels
 network   A small neural network that looks at the last 10 readings (100 ms).
 
 If the network's answer makes no sense, we use the physics formula instead. The
-answer always says which one it came from. estimator/onboard/ has the same math
-in C, for the drone.
+answer always says which one it came from. warning/drone_app/src/wind_math.c
+has the same math in C, for the drone.
 """
 
 import json
