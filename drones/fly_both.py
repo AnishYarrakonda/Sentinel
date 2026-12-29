@@ -10,6 +10,7 @@
 #   python fly_both.py quick    short check (1 restart), then fly
 
 import csv
+import math
 import os
 import select
 import sys
@@ -279,9 +280,10 @@ def problems_before_flight(scf, info):
         problems.append('Flow deck not found')
     if not info['got_data'] or time.time() - info['time'] > 0.8:
         return problems + ['not sending any readings']
-    if info['battery'] < MIN_BATTERY:
+    # Written as 'not (good)' so a broken reading (NaN) also counts as a problem.
+    if not info['battery'] >= MIN_BATTERY:
         problems.append('battery too low (%.2f V)' % info['battery'])
-    if max(abs(info['x']), abs(info['y']), abs(info['z'])) > 0.2:
+    if not all(abs(info[axis]) <= 0.2 for axis in 'xyz'):
         problems.append('position is off')
     return problems
 
@@ -318,7 +320,7 @@ def zero_position(drones, infos):
         problems = problems_before_flight(scf, info)
         if seen[name]:
             moved = max(max(axis) - min(axis) for axis in zip(*seen[name]))
-            if moved > MAX_WANDER:
+            if not moved <= MAX_WANDER:
                 problems.append('position is wandering (%.2f m in 1 second)' % moved)
             info['start_x'], info['start_y'] = info['x'], info['y']
         if problems:
@@ -369,10 +371,13 @@ def keep_flying(drones, infos, seconds):
                 raise StopNow(name + ' stopped sending readings')
             dx = info['x'] - info['start_x']
             dy = info['y'] - info['start_y']
-            info['far'] = max(info['far'], abs(dx), abs(dy))
+            drift = math.hypot(dx, dy)   # straight-line distance from the start
+            info['far'] = max(info['far'], drift)
             info['top'] = max(info['top'], info['z'])
             info['low'] = min(info['low'], info['battery'])
-            if max(abs(dx), abs(dy)) > MAX_DRIFT:
+            if not (math.isfinite(drift) and math.isfinite(info['z'])):
+                raise StopNow(name + ' sent a broken position reading')
+            if drift > MAX_DRIFT:
                 raise StopNow('%s drifted too far (x %+.2f m, y %+.2f m, height %.2f m)'
                               % (name, dx, dy, info['z']))
             if info['z'] > MAX_HEIGHT:
@@ -390,6 +395,7 @@ def cut_motors(drones):
 
 
 def fly(drones, infos):
+    """Hover and land. Returns True only if both landed normally."""
     for info in infos.values():
         info.update(far=0.0, top=0.0, low=info['battery'], began=time.time(), rows=[])
     try:
@@ -405,11 +411,13 @@ def fly(drones, infos):
         for scf in drones.values():
             scf.cf.high_level_commander.stop()
         say('DONE! Both landed.')
+        return True
     except BaseException as why:
         cut_motors(drones)
-        say('MOTORS CUT: %s' % (why or type(why).__name__))
+        say('MOTORS CUT: %s' % (str(why) or type(why).__name__))
         if not isinstance(why, StopNow):
             raise
+        return False
     finally:
         for name, info in infos.items():
             say('  %s: highest %.2f m, farthest drift %.2f m, lowest battery %.2f V'
@@ -463,7 +471,11 @@ def main():
                     raise
                 say('  Not flying. Getting ready again by itself...')
                 continue
-            fly(drones, infos)
+            if not fly(drones, infos):
+                # Getting ready again restarts the drones, and the props may
+                # twitch while someone is picking one up. So stop here.
+                say('Stopping here. Check both drones, then run this again.')
+                return
             say('Getting ready for another one. Type q when it asks if you are finished.')
     except Problem as why:
         say('STOPPED, NOTHING WILL FLY: %s' % why)

@@ -1,6 +1,6 @@
 /*
   ===========================================================================
-  SENTINEL  -  rig_controller.ino   (version 1)
+  SENTINEL  -  rig_controller.ino   (version 1.1)
   Board: Arduino Mega 2560
   ===========================================================================
 
@@ -465,6 +465,9 @@ void cmdGust(const char *args) {
   if (ms < (long)GUST_MIN_MS || ms > (long)GUST_MAX_MS) { Serial.println(F("ERR,RANGE")); return; }
   // A gust must start from closed flaps, otherwise it isn't a gust.
   if (flapMode == MODE_HELD_OPEN) { Serial.println(F("ERR,FLAPS_OPEN")); return; }
+  // The switch must read "not open" before we start. If it is already pressed, a
+  // flap or the switch is stuck, and the open time we report would be wrong.
+  if (switchPressed()) { Serial.println(F("ERR,SWITCH_STUCK")); return; }
 
   gustId++;
   gustMs = (unsigned int)ms;
@@ -563,7 +566,7 @@ void setup() {
 
   // 4. Say hello.
   Serial.begin(SERIAL_BAUD);
-  Serial.println(F("INFO,SENTINEL rig_controller v1 ready"));
+  Serial.println(F("INFO,SENTINEL rig_controller v1.1 ready"));
 }
 
 void loop() {

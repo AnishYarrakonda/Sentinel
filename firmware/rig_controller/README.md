@@ -7,6 +7,9 @@
 > - On the FainWan hub, the speed signal goes into an empty **fan** header (FAN-4: pin 1 to GND, pin 4 to Arduino pin 11), because its own PWM input header has no ground. This worked for columns C1 and C2 on 25 Nov.
 > - This program still sets **one speed for all fans**. Separate control of each fan is planned, using 3 Raspberry Pi Picos. It isn't written yet.
 > - Bench checks 1 and 2 passed on 24 Nov. Check 3 was partly done on 25 Nov (C1 and C2 changed speed). We have no record of checks 4 to 6, the servo and flap ones.
+> - Version 1.1 refuses a gust (`ERR,SWITCH_STUCK`) if the "fully open" switch is already pressed. The Arduino still has version 1 until someone uploads this one.
+> - A gust shorter than 500 ms ends before the switch check times out, so a stuck flap gives **no** `FAULT`. It only shows as `-1` in the `GUST` line. Treat any gust with `-1` as failed.
+> - The full fan wall is on hold until the power supply and fuse question is settled, so skip `f 100` with all fans connected.
 
 **Project rule:** until the SRC approves the project, only do the **bench function checks** below. Do not take measurements, do not record data, and do not fly. This firmware does not log anything. Logging will be done later by the ground computer.
 
@@ -50,7 +53,7 @@ Opening the Serial Monitor restarts the board. That is normal. Each restart clos
 
 ## Bench checks (function checks only, allowed before SRC)
 
-1. Upload, open the Serial Monitor at 115200, and see `INFO,SENTINEL rig_controller v1 ready`.
+1. Upload, open the Serial Monitor at 115200, and see `INFO,SENTINEL rig_controller v1.1 ready`.
 2. `h` prints the help lines (`INFO,...`). `s` prints one `STATUS,...` line.
 3. `f 30` makes the fans spin slower than full, `f 100` runs them at full speed, and `f 0` slows them down or stops them.
 4. With the servo connected (**no belts**), `o` and `c` swing the servo between the two angles.
