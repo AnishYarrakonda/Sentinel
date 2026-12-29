@@ -1,0 +1,436 @@
+"""From raw logs to checks, tables and charts.
+
+    python -m analysis.run_all demo                 pretend logs, then everything
+    python -m analysis.run_all check RAW_FOLDER     right after a session. Shows no results
+    python -m analysis.run_all results RAW_FOLDER   the answers, once all gusts are in
+
+Raw files are only read, never changed. Everything it writes goes in --out.
+"""
+
+import argparse
+import csv
+import json
+import os
+import sys
+from collections import Counter, defaultdict
+
+import numpy as np
+
+from analysis import phase0
+from analysis.charts import Charts
+from analysis.discard import blind, in_seconds, judge, off_spot_m, pre_gust_wind
+from analysis.logs import (changed_settings, check_run, condition_of, find_runs, fingerprints,
+                           load_run, number, one_condition_flights, wanted_conditions)
+from analysis.measures import CM, measure
+from analysis.pretend_data import write_all
+from analysis.results import Analysis, battery_effect, headlines, in_words, second_looks
+from shared.gust_log import DISCARD_REASONS
+from shared.settings import SettingUnknown, load
+from sim.run_gust import sim_settings
+
+OUTCOMES = {'average_cm': 'average error', 'peak_cm': 'peak error',
+            'along_cm': 'error along the path', 'across_cm': 'error across the path',
+            'height_cm': 'height error'}
+
+
+class Stop(Exception):
+    """Something a person has to sort out first."""
+
+
+def save_table(folder, name, rows):
+    if not rows:
+        return
+    with open(os.path.join(folder, name + '.csv'), 'w', newline='') as f:
+        writer = csv.DictWriter(f, list(rows[0]))
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: '%.6g' % v if isinstance(v, float) else v
+                             for k, v in row.items()})
+
+
+def short_name(c):
+    late = ', %d ms late' % c.delay_ms if c.delay_ms else ''
+    near = ', 0.75 m' if c.spacing == 'near' else ''
+    return '%s, %s, %s%s%s' % (c.controller, c.warning, c.gust, late, near)
+
+
+def load_all(raw, out):
+    """Every run, and the settings that go with it. Pretend and real never mix."""
+    if os.path.realpath(out).startswith(os.path.realpath(raw) + os.sep) or (
+            os.path.realpath(out) == os.path.realpath(raw)):
+        raise Stop('--out is inside the raw folder. Pick another place, so raw data stays clean.')
+    folders = find_runs(raw)
+    if not folders:
+        raise Stop('No run folders in %s. They are named like 2027-01-02_T5_run01.' % raw)
+    twice = [n for n, k in Counter(map(os.path.basename, folders)).items() if k > 1]
+    if twice:
+        raise Stop('These runs are there twice, so their gusts would count double: '
+                   + ', '.join(twice))
+    runs = [load_run(folder) for folder in folders]
+    pretend = {run.simulated for run in runs}
+    if len(pretend) > 1:
+        raise Stop('Pretend and real logs are mixed in this folder. Separate them first.')
+    simulated = pretend.pop()
+    return runs, simulated, sim_settings() if simulated else load()
+
+
+def decide(runs, settings):
+    """Check every run and apply the discard rules. One row for every gust tried."""
+    rows = []
+    for run in runs:
+        kind = phase0.kind(run)
+        drones = phase0.DRONES.get(kind, ('scout', 'follower'))
+        check_run(run, settings, drones)
+        if kind not in (None, 'spread'):
+            continue         # these runs answer other questions, so no gust has to count
+        purpose = run.settings.get('run', {}).get('purpose', 'main')
+        if kind is None and not run.simulated and purpose != 'main':
+            run.problem('run.purpose is %s, so none of its gusts count' % purpose)
+            continue
+        for gust in run.gusts:
+            decision = judge(blind(run, gust, settings, 'scout' in drones), settings)
+            state, reasons = decision.state, list(decision.reasons)
+            marked = gust['discard_reason']
+            if gust['valid'] == '0' and marked not in reasons:
+                # Our rules didn't find it, but the flight program threw it out. Believe
+                # the flight program, and let a person see that the two disagree.
+                run.problem('the flight program says %s, the rules here did not find it' % marked,
+                            gust['gust_number'])
+                reasons.append(marked)
+                state = 'discarded'
+            for what in decision.unclear:
+                run.problem(what, gust['gust_number'])
+            rows.append({
+                'run': run.name, 'gust_number': gust['gust_number'],
+                'flight': '%s flight %s' % (run.name, gust['flight_number']),
+                'condition': condition_of(gust, settings), 'phase0': kind or '',
+                'state': state, 'reasons': sorted(set(reasons), key=DISCARD_REASONS.index),
+                'details': decision.details + decision.unclear,
+                'follower_battery_id': gust['follower_battery_id'],
+                'follower_battery_v': number(gust['follower_battery_v']),
+                'warning_never_sent': int(gust['warning'] != 'none'
+                                          and gust['warning_sent_shared_us'] == ''),
+                '_run': run, '_gust': gust})
+    return rows
+
+
+def count_table(rows, settings):
+    """Tried, valid and thrown out for every condition. No results in here."""
+    groups = wanted_conditions(settings)
+    target = settings.get('gusts_needed.per_condition')
+    limit = settings.get('analysis.max_discard_share')
+    main = [r for r in rows if not r['phase0']]
+    planned = [(group, c) for group, members in groups.items() for c in members]
+    planned += [('not in the plan', c) for c in sorted({r['condition'] for r in main}
+                                                       - {c for _, c in planned})]
+    result = []
+    for group, c in planned:
+        mine = [r for r in main if r['condition'] == c]
+        states = Counter(r['state'] for r in mine)
+        why = Counter(reason for r in mine for reason in r['reasons'])
+        share = states['discarded'] / len(mine) if mine else 0.0
+        result.append({
+            'group': group, 'condition': short_name(c), 'tried': len(mine),
+            'valid': states['valid'], 'target': target,
+            'still_needed': max(0, target - states['valid']) if group != 'not in the plan' else 0,
+            'undecided': states['undecided'], 'discarded': states['discarded'],
+            'discarded_percent': 100 * share, 'refly_whole_condition': int(share > limit),
+            'warning_never_sent': sum(r['warning_never_sent'] for r in mine)}
+            | {reason: why[reason] for reason in DISCARD_REASONS})
+    return result
+
+
+def check(runs, settings, out, stamp):
+    """The log checker. Returns one row for every gust. Shows no results on purpose."""
+    rows = decide(runs, settings)
+    counts = count_table(rows, settings)
+    problems = [p._asdict() for run in runs for p in run.problems]
+    main_runs = [r for r in runs if phase0.kind(r) is None]
+    problems += [p._asdict() for p in changed_settings(main_runs)
+                 + one_condition_flights(main_runs, settings)]
+    problems += [{'run': file.split('/')[0], 'gust_number': '', 'what': '%s %s since an earlier '
+                  'check' % (file.split('/')[1], what)} for file, what in edited(runs, out)]
+    save_table(out, 'problems', problems)
+    save_table(out, 'valid_gusts', counts)
+    save_table(out, 'discards', [
+        {'run': r['run'], 'gust_number': r['gust_number'], 'state': r['state'],
+         'reasons': ' '.join(r['reasons']), 'details': '; '.join(r['details'])}
+        for r in rows if r['state'] != 'valid'])
+    if any(not r['phase0'] for r in rows):
+        charts = Charts(out, stamp)
+        charts.progress(counts)
+        charts.discards(counts)
+    states = Counter(r['state'] for r in rows)
+    print('%d runs, %d gusts tried: %d valid, %d thrown out, %d undecided'
+          % (len(runs), len(rows), states['valid'], states['discarded'], states['undecided']))
+    print('%d problems found%s' % (len(problems), ', see problems.csv' if problems else ''))
+    for what, times in Counter(p['what'] for p in problems).most_common(8):
+        print('  %dx %s' % (times, what))
+    flown = [c for c in counts if c['tried']]
+    for c in flown:
+        if c['refly_whole_condition']:
+            print('  REFLY: %s lost %.0f%% of its gusts' % (c['condition'], c['discarded_percent']))
+    return rows, counts
+
+
+def edited(runs, out):
+    """Raw files that changed or went missing since an earlier check with the same --out."""
+    path, now = os.path.join(out, 'raw_fingerprints.json'), fingerprints(runs)
+    before = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            before = json.load(f)
+    with open(path, 'w') as f:
+        json.dump(now | before, f, indent=1)      # the first code stays, so an edit keeps showing
+    return [(file, 'changed' if file in now else 'is missing')
+            for file, code in before.items() if now.get(file) != code]
+
+
+def do_phase0(runs, rows, settings, out, stamp):
+    """Wind maps, travel times, drift, battery range and gust spread."""
+    groups = defaultdict(list)
+    for run in runs:
+        if phase0.kind(run):
+            groups[phase0.kind(run)].append(run)
+    if not groups:
+        return []
+    charts, lines = Charts(out, stamp), ['## Phase 0', '']
+    maps = phase0.wind_maps(groups['map'], settings)
+    travel = phase0.travel_times(groups['travel'], settings)
+    drift = phase0.drift(groups['path'], settings)
+    battery = phase0.battery_gusts(groups['battery'], settings)
+    window = phase0.battery_range(battery, settings)
+    repeats = [measured(r, settings) for r in rows if r['phase0'] == 'spread'
+               and r['state'] == 'valid']
+    spread = phase0.gust_spread(repeats, settings)
+    calm = []
+    for run in groups['travel'] + groups['spread']:
+        for gust in run.gusts:
+            zero, wind = number(gust['flap_switch_shared_us']), run.wind.get(gust['gust_number'])
+            if wind is not None and np.isfinite(zero):
+                told = (number(gust['flap_command_shared_us']) - zero) / 1e6
+                calm.append(pre_gust_wind(in_seconds(wind, zero), told,
+                                          settings.get('analysis.before_gust_s')))
+    suggested = phase0.suggested_settings(travel, window, [c for c in calm if c is not None],
+                                          settings)
+    for name, table in (('wind_map', maps), ('travel_time', travel), ('drift', drift),
+                        ('battery', battery), ('battery_range', [window] if window else []),
+                        ('gust_spread', spread), ('suggested_settings', suggested)):
+        save_table(out, 'phase0_' + name, table)
+    charts.maps(maps)
+    charts.travel(travel, settings.get('positions.follower_height_m'))
+    charts.drift(drift)
+    charts.battery(battery, window)
+    best = phase0.test_wind(drift)
+    if drift:
+        lines.append('- Test wind: ' + (
+            'fans at %g%%, best path is the %s' % (best['fan_percent'], best['path']) if best else
+            'no wind speed passed all three limits yet'))
+    if window:
+        lines.append('- Battery: usable from %.2f to %.2f V%s' % (
+            window['min_usable_v'], window['max_usable_v'],
+            ' (%s)' % window['note'] if window['note'] else ''))
+    for s in spread:
+        lines.append('- Error varies by %.0f%% from gust to gust. With %d gusts per condition, the '
+                     'smallest benefit we would reliably see is about %.0f%% for one gust type and '
+                     '%.0f%% for all of them together' % (
+                         s['spread_percent'], settings.get('gusts_needed.per_condition'),
+                         s['smallest_benefit_seen_one_gust_type_percent'],
+                         s['smallest_benefit_seen_all_gust_types_percent']))
+    lines += ['- %s = %s (%s)' % (s['setting'], s['value'], s['where_it_comes_from'])
+              for s in suggested]
+    return lines + ['']
+
+
+def measured(row, settings):
+    """A row of the gust table, with its outcomes added."""
+    zero = number(row['_gust']['flap_switch_shared_us'])
+    drone = in_seconds(row['_run'].samples[row['gust_number'], 'follower'], zero)
+    return row | measure(drone, settings)
+
+
+def thrown_out_but_seen(rows, settings):
+    """Gusts to put back for the second looks: (tilt limit only, landed because it drifted).
+
+    Gusts without a warning push the drone hardest, so they get thrown out for tilt
+    most often. That could make the scout look less useful than it is.
+    """
+    limit, tilted, stopped = settings.get('limits.land_if_off_spot_m'), [], []
+    for r in rows:
+        if r['reasons'] == ['tilt_limit']:
+            tilted.append(measured(r, settings))
+        elif 'stopped_early' in r['reasons'] and 'flap_switch_missing' not in r['reasons']:
+            zero = number(r['_gust']['flap_switch_shared_us'])
+            drone = r['_run'].samples.get((r['gust_number'], 'follower'))
+            if drone is None:
+                continue
+            drone = in_seconds(drone, zero)
+            if np.nanmax(off_spot_m(drone)[drone['t'] >= 0], initial=0) > limit:
+                stopped.append(r | {'average_cm': CM * limit, 'peak_cm': CM * limit})
+    return tilted, stopped
+
+
+def results(rows, counts, settings, out, stamp):
+    """The answers. Only for when every gust is in."""
+    planned = {c for group in wanted_conditions(settings).values() for c in group}
+    main = [r for r in rows if not r['phase0'] and r['condition'] in planned]
+    valid = [measured(r, settings) for r in main if r['state'] == 'valid']
+    if not valid:
+        return ['No valid gusts in the main tests yet.', '']
+    save_table(out, 'gusts_measured', [
+        {k: v for k, v in r.items() if k[0] != '_' and k not in
+         ('condition', 'reasons', 'details', 'phase0', 'state')} | r['condition']._asdict()
+        for r in valid])
+
+    charts, averages, everything, answers = Charts(out, stamp), [], [], {}
+    for outcome, called in OUTCOMES.items():
+        a = answers[outcome] = Analysis(valid, settings, outcome)
+        for c, i in a.table.place.items():
+            low, high = a.interval(a.redrawn[:, i])
+            averages.append({'outcome': outcome} | c._asdict() | {
+                'gusts': int((a.table.in_condition == i).sum()), 'value': float(a.now[i]),
+                'low': low, 'high': high})
+        for part in ('main', 'extra_for_learning', 'by_gust', 'by_delay', 'spacing'):
+            everything += [{'outcome': outcome, 'part': part} | e._asdict()
+                           for e in getattr(a, part)()]
+        if outcome in ('average_cm', 'peak_cm'):
+            charts.averages([r for r in averages if r['outcome'] == outcome], called,
+                            '%s in each condition' % called.capitalize())
+    first = answers['average_cm']
+    crossings = first.crossing()
+    october = first.october_leftovers(crossings)
+    looks = second_looks(valid, *thrown_out_but_seen(main, settings), settings)
+    battery = battery_effect(valid, settings)
+    corrected = first.corrected()
+    others = [{'condition': short_name(c), 'gusts': len(mine),
+               'never_recovered_percent': 100 * float(np.mean([1 - r['recovered'] for r in mine])),
+               'recovery_s_capped': float(np.mean([r['recovery_s'] for r in mine])),
+               'variance_cm2': float(np.mean([r['variance_cm2'] for r in mine])),
+               'peak_tilt_deg': float(np.mean([r['peak_tilt_deg'] for r in mine])),
+               'before_gust_cm': float(np.mean([r['before_cm'] for r in mine]))}
+              for c in first.table.conditions
+              for mine in [[r for r in valid if r['condition'] == c]]]
+    for name, table in (('averages', averages), ('answers', everything),
+                        ('delay_crossing', crossings), ('october_tests', october),
+                        ('second_looks', looks), ('main_tests_corrected', corrected), ('battery_effect', battery),
+                        ('other_outcomes', others)):
+        save_table(out, name, table)
+    mine = [e for e in everything if e['outcome'] == 'average_cm']
+    charts.benefits(mine)
+    charts.shares(mine)
+    charts.delays(mine, crossings, settings.get('analysis.delay_sweep_gust'))
+    charts.spacing(mine)
+
+    lines = ['## Main test: %d valid gusts in %d flights' % (len(valid), first.table.flights), '',
+             'Benefit means error removed. Above zero is better.', '']
+    lines += ['- ' + in_words(e) for e in first.main() if e.name.endswith(('percent', 'pid',
+                                                                          'learning'))]
+    lines += ['', '## Same answers, drawing whole flights (proposed, needs approval)', '']
+    lines += ['- ' + in_words(e) for e in
+              headlines(valid, settings, resample='flight').values()]
+    lines += ['', '## Not in the approved plan, shown as extras', '']
+    lines += ['- ' + in_words(e) for e in first.extra_for_learning()]
+    lines += ['- %s: p = %.3g, or %.3g with the stricter bar for testing %d things' % (
+        r['label'], r['p_two_sided'], r['p_after_holm'], len(corrected)) for r in corrected]
+    lines += ['', '## The same with peak error', '']
+    lines += ['- ' + in_words(e) for e in answers['peak_cm'].main() if e.name.endswith('percent')]
+    lines += ['', '## Delay', '']
+    lines += ['- ' + in_words(e) for e in first.by_delay() if e.name.startswith('slope')]
+    for c in crossings:
+        lines.append('- Stops helping, %s method%s: %s' % (
+            c['method'], ' (main)' if c['main_method'] else '',
+            '%.0f ms (95%% interval %.0f to %.0f). %.0f%% of redraws had no crossing' % (
+                c['crossing_ms'], c['low_ms'], c['high_ms'],
+                c['redraws_without_crossing_percent']) if not c['note'] else c['note']))
+        if not c['note']:
+            lines.append('  - predicted %.0f ms, so it is %s the %d ms the plan allows' % (
+                c['predicted_ms'], 'within' if c['within_plan'] else 'NOT within',
+                settings.get('analysis.crossing_within_ms')))
+    lines += ['', '## Spacing', '']
+    lines += ['- ' + in_words(e) for e in first.spacing() if e.name.endswith('percent')]
+    lines += ['', '## October tests that could still be run (the team decides which stay)', '']
+    lines += ['- %s: %.3g %s, expected %s, p = %.3g%s%s' % (
+        r['label'], r['value'], r['unit'], r['october_expected'], r['p_one_sided'],
+        ', after Holm %.3g' % r['p_after_holm'] if r['p_after_holm'] != '' else '',
+        '. ' + r['note'] if r['note'] else '') for r in october]
+    short = [c for c in counts if c['still_needed']]
+    never = sum(c['warning_never_sent'] for c in counts)
+    lines += ['', '## Watch out for', '',
+              '- %d conditions are short of their target' % len(short),
+              '- %d gusts had a warning that was never sent. They count' % never,
+              '- Thrown-out gusts by condition: valid_gusts.csv',
+              '- The main answers with other choices: second_looks.csv', '']
+    return lines
+
+
+def ready_for_results(counts, simulated, settings, early, changed=()):
+    """Real results wait for approved rules and for all the gusts. This prevents peeking."""
+    if simulated:
+        return
+    try:
+        settings.get('analysis.approved_by')
+    except SettingUnknown as problem:
+        raise Stop('No results yet. Someone has to approve the analysis choices before anyone '
+                   'sees a result.\n%s' % problem)
+    if changed:
+        raise Stop('No results yet: settings that have to stay the same differ between runs. A '
+                   'person has to decide which runs to keep. %s: %s'
+                   % (changed[0].run, changed[0].what))
+    short = [c for c in counts if 0 < c['tried'] and c['still_needed']]
+    if short and not early:
+        raise Stop('No results yet: %d conditions are short of %d valid gusts (see '
+                   'valid_gusts.csv). Looking early can change what we do next. If the team '
+                   'decides to anyway, add --early, and every output will say so.'
+                   % (len(short), counts[0]['target']))
+
+
+def main(words=None):
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('what', choices=['demo', 'check', 'results'])
+    parser.add_argument('raw', nargs='?', help='folder with raw run folders')
+    parser.add_argument('--out', default='analysis_out', help='where tables and charts go')
+    parser.add_argument('--early', action='store_true', help='show real results before all '
+                        'gusts are in. Everything gets marked')
+    parser.add_argument('--no-effect', action='store_true', help='demo: plant no effect at all')
+    parser.add_argument('--gusts', type=int, help='demo: gusts per condition (normally 80)')
+    parser.add_argument('--seed', type=int, default=1, help='demo: random seed')
+    args = parser.parse_args(words)
+    try:
+        if args.what == 'demo':
+            args.raw = args.raw or os.path.join(args.out, 'pretend_raw')
+            if os.path.exists(args.raw):
+                raise Stop('%s already exists. Delete it or pick another --out.' % args.raw)
+            print('Writing pretend raw logs. This takes a minute.')
+            write_all(args.raw, sim_settings(), seed=args.seed, effect=not args.no_effect,
+                      per_condition=args.gusts)
+            args.out = os.path.join(args.out, 'tables_and_charts')
+        elif not args.raw:
+            raise Stop('Say which folder has the raw logs.')
+        runs, simulated, settings = load_all(args.raw, args.out)
+        os.makedirs(args.out, exist_ok=True)
+        stamp = 'SIMULATED DATA' if simulated else 'NOT FINISHED' if args.early else ''
+        rows, counts = check(runs, settings, args.out, stamp)
+        if args.what == 'check':
+            print('Tables are in ' + args.out)
+            return
+        # Phase 0 has no conditions to compare, so it doesn't wait for the main tests.
+        lines = ['# %s' % (stamp or 'SENTINEL results'), '']
+        if simulated:
+            lines += ['Made-up numbers for testing code. Never quote them.', '']
+        lines += do_phase0(runs, rows, settings, args.out, stamp)
+        if any(not r['phase0'] for r in rows):
+            ready_for_results(counts, simulated, settings, args.early,
+                              changed_settings([r for r in runs if phase0.kind(r) is None]))
+            lines += results(rows, counts, settings, args.out, stamp)
+        with open(os.path.join(args.out, 'summary.md'), 'w') as f:
+            f.write('\n'.join(lines))
+        with open(os.path.join(args.out, 'settings_for_this_analysis.json'), 'w') as f:
+            json.dump(settings.group('analysis'), f, indent=1)
+        print('\n'.join(lines))
+        print('Tables and charts are in ' + args.out)
+    except (Stop, SettingUnknown) as problem:
+        sys.exit('STOPPED: %s' % str(problem).removeprefix('STOPPED: '))
+
+
+if __name__ == '__main__':
+    main()
