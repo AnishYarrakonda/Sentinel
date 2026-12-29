@@ -72,8 +72,9 @@ Only once we have one. This part doesn't need parts 2 to 5. The wiring is in [th
 32. - [ ] Run `rig.bench console` and type `w`. It shows OUT and TMP once a second. TMP is about 0.8 to 0.9 V in a warm room.
 33. - [ ] Put a glass over the sensor's tip. Wait until OUT stays the same, about 40 seconds. Write it down and put it in `zero_wind_v`. Set `kind = "rev_p"`. **SAFETY GLASSES ON, THEN PHOTO: THE GLASS AND THE SCREEN.**
 34. - [ ] Start the console again and type `w`. Under the glass it shows close to 0 m/s. Take the glass off and blow gently: the number goes up.
-35. - [ ] Pull the OUT wire off A0. It says **NOT CONNECTED**. Put it back.
-36. - [ ] Pull the 12 V adapter. It says **NO WIND SPEED**. It must never show 0 m/s now.
+35. - [ ] Glass off, fans off, nobody moves. Watch for 30 seconds. Write down the lowest and the highest OUT number it shows (of 1023). If they are at most 1 apart, calm air looks just like a stuck sensor, so tell your Claude: `stuck_within_counts` may need a change. **SAFETY GLASSES ON, THEN PHOTO: THE SCREEN.**
+36. - [ ] Pull the OUT wire off A0. It says **NOT CONNECTED**. Put it back.
+37. - [ ] Pull the 12 V adapter. It says **NO WIND SPEED**. It must never show 0 m/s now.
 
 ## STOP HERE
 
@@ -81,8 +82,8 @@ Only once we have one. This part doesn't need parts 2 to 5. The wiring is in [th
 
 ## Part 7: the whole wall (not allowed yet)
 
-37. - [ ] Every fan has its own speed wire, all 3 Picos answer `s`, and Arduino pin 11 is off the hubs.
-38. - [ ] In the console, turn on one fan at a time and check that the right one turns: all 35 names.
-39. - [ ] Make a rehearsal plan: `rig.plan make gust_plans/rehearsal.json --used-for rehearsal --blocks 1`.
-40. - [ ] No drones. Run `rig.run --real --plan gust_plans/rehearsal.json --gusts 3`. Press ENTER during the third gust. Everything stops. **SAFETY GLASSES ON, THEN VIDEO: THE WHOLE RUN.**
-41. - [ ] Run all 18. Look at `gusts.csv`: 18 good gusts, and every opening time at most 100 ms.
+38. - [ ] Every fan has its own speed wire, all 3 Picos answer `s`, and Arduino pin 11 is off the hubs.
+39. - [ ] In the console, turn on one fan at a time and check that the right one turns: all 35 names.
+40. - [ ] Make a rehearsal plan: `rig.plan make gust_plans/rehearsal.json --used-for rehearsal --blocks 1`.
+41. - [ ] No drones. Run `rig.run --real --plan gust_plans/rehearsal.json --gusts 3`. Press ENTER during the third gust. Everything stops. **SAFETY GLASSES ON, THEN VIDEO: THE WHOLE RUN.**
+42. - [ ] Run all 18. Look at `gusts.csv`: 18 good gusts, and every opening time at most 100 ms.

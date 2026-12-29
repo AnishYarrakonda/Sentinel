@@ -19,7 +19,7 @@ from shared.gust_log import RunLog, next_run_name
 from shared.settings import SettingUnknown, SettingWrong, load
 from rig.boards import ARDUINO, Rig, StopNow
 from rig.patterns import all_fans, fan_speeds
-from rig.wind_sensor import WindLog, make_sensor
+from rig.wind_sensor import WindLog, flat_since, make_sensor
 
 KINDS = ('check', 'grid', 'low', 'heights')
 TRIES = 2       # stop if the sensor gives nothing this many times at one point
@@ -163,16 +163,21 @@ class WindMap:
         """Write this point down. Returns what is wrong with it, or None."""
         self.recording = False
         from_flaps, y, z = place
-        rows = self.wind.write(None, (x_from_flap_distance(self.settings, from_flaps), y, z),
-                               self.readings, spoiled)
-        problems = [problem for _, problem in rows if problem]
+        problems = [problem or spoiled for problem in self.wind.problems(self.readings)]
+        # With the fans on, real air never gives one number the whole time. A calm moment is fine.
+        since = flat_since(self.settings, self.readings, problems)
+        if since is not None and not any(problem is None for problem in problems[:since]):
+            problems = [problem or 'stuck' for problem in problems]
+        self.wind.write(None, (x_from_flap_distance(self.settings, from_flaps), y, z),
+                        self.readings, problems)
+        bad = [problem for problem in problems if problem]
         wanted = self.settings.get('wind_map.record_s') * self.settings.get(
             'wind_sensor.readings_per_s')
         problem = spoiled
-        if problem is None and len(rows) < wanted * 0.9:
-            problem = 'only %d of %d readings' % (len(rows), wanted)
-        elif problem is None and len(problems) > len(rows) / 2:
-            problem = max(set(problems), key=problems.count)
+        if problem is None and len(problems) < wanted * 0.9:
+            problem = 'only %d of %d readings' % (len(problems), wanted)
+        elif problem is None and len(bad) > len(problems) / 2:
+            problem = max(set(bad), key=bad.count)
         now = self.time.now_us
         self.log.write('events', {
             'gust_number': None, 'event': 'wind_point', 'sender': 'computer', 'receiver': None,

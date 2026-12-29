@@ -243,7 +243,7 @@ zero_wind_v = "unknown: the sensor's OUT voltage in still air, with a glass over
 max_out_v = 3.3                # maker
 below_zero_ok_v = 0.10         # proposed: a little under the still-air voltage is calm. More means it isn't heated or has no power
 temperature_ok_c = [5, 45]     # proposed: outside this the thermometer is wrong
-stuck_after_s = 3.0            # proposed: real air never gives the same number for this long
+stuck_after_s = 3.0            # proposed: the same number for this long is suspicious. If the gust then changes it, it was only calm air
 stuck_within_counts = 1        # proposed: the same number, give or take this
 
 [wind_map]                     # rig/wind_map.py. All proposed, from steps 2 and 5 of the draft Phase 0 page

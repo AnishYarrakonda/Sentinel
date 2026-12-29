@@ -93,7 +93,10 @@ The Arduino reads the sensor 100 times a second, on the same clock as the flap t
 | `not connected` | A wire is off. The Arduino tests both pins for that at every reading |
 | `voltage below still air` | No power, or it is still heating up |
 | `voltage too high`, `temperature out of range` | A wrong wire or a broken sensor |
-| `stuck` | The same number for 3 seconds. Real air never does that |
+| `stuck` | The same number for 3 seconds or more, **and it didn't change when the gust came** |
+| `can't tell if stuck` | The same number, but no gust could reach the sensor. The flaps didn't open, or the sensor isn't in front of a running fan |
+
+Very calm air can also give the same number for a long time. So the gust is the test: if the number moves after the flaps open, the sensor works and the calm readings count.
 
 If most readings in the last second before a gust are bad, the screen says so right after that gust. The gust isn't thrown out here. The analysis decides.
 
@@ -138,6 +141,7 @@ At every point:
 - **One run is one pattern at one speed.** The run is called `..._Phase0-map_run##`, which is the name `analysis/` looks for. Use a new run for every pattern and speed.
 - **ENTER, Ctrl-C, or anything but the exact word stops everything.** So does everything in the list above. A half-recorded point is kept but never counts.
 - It says how to go on later, such as `--from 12`. The analysis puts runs with the same pattern and speed together.
+- With the fans on, a number that never changes in the whole 30 seconds counts as `stuck`. A shorter calm moment doesn't.
 - If the sensor gives nothing, it asks for the point again, once. Then it stops.
 - `--real` refuses until all of these are true in the settings: the fan hold is lifted, the Phase 0 page is approved (`flight.phase_0_page_approved`), and `run.purpose` is `calibration`. Only a person changes those. It also refuses while `air_settle_s` or the fan speed is unknown.
 

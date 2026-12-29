@@ -23,7 +23,7 @@ from rig.boards import ARDUINO, StopNow, opening_ms
 from rig.patterns import fan_speeds
 from rig.plan import wait_s
 from rig.reference import ReferenceWarning
-from rig.wind_sensor import WindLog, make_sensor
+from rig.wind_sensor import WindLog, gust_reaches, make_sensor
 
 LOOK_US = 50_000             # how often the wait looks if the drones are still fine
 AFTER_WINDOW_US = 500_000    # a little extra after the 4 s window
@@ -172,7 +172,7 @@ class GustRunner:
             raise
         finally:
             self.rig.on_switch = None
-            self.finish_wind()
+            self.finish_wind(own)
             reason = self.finish_row(row, reason, reference)
             self.log.write('gusts', row)
             self.plan.note(gust['planned_number'], self.log.run_name, self.gust_number, reason)
@@ -186,11 +186,12 @@ class GustRunner:
         self.rig.on_wind = self.wind.heard
         self.rig.tell(ARDUINO, 'w 1')
 
-    def finish_wind(self):
+    def finish_wind(self, own):
         if self.wind.sensor is None:
             return
         line = self.rig.gust_line
-        problem = self.wind.finish(self.clock.to_shared_us(line[2]) if line else None)
+        came = bool(line) and line[3] != -1 and gust_reaches(own, fans_for(own), self.wind.spot)
+        problem = self.wind.finish(self.clock.to_shared_us(line[2]) if line else None, came)
         if problem:
             self.say('WARNING: gust %d has no wind reading right before it (%s), so it can not '
                      'count as data. Check the sensor.' % (self.gust_number, problem))
