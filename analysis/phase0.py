@@ -1,0 +1,324 @@
+"""Phase 0 answers: wind maps, travel time, drift by fan pattern, battery range.
+
+The kind of run comes from its name:
+    Phase0-map      wind sensor only, flaps held open
+    Phase0-travel   wind sensor only, gusts
+    Phase0-path     one drone flying laps, no gusts
+    Phase0-battery  one drone hovering through gusts, from full to empty
+    Phase0-spread   one drone on the chosen path, repeated G-med gusts
+"""
+
+from collections import defaultdict
+
+import numpy as np
+
+from analysis.discard import in_seconds
+from analysis.logs import number
+from analysis.measures import CM, measure
+
+
+def kind(run):
+    """'map', 'travel', 'path', 'battery', 'spread', or None for other runs."""
+    label = run.name.split('_')[1].removeprefix('SIM-')
+    return label.removeprefix('Phase0-') if label.startswith('Phase0-') else None
+
+
+# The drones in each kind of run. Every other run has both.
+DRONES = {'map': (), 'travel': (), 'path': ('follower',), 'battery': ('follower',),
+          'spread': ('follower',)}
+
+
+def flap_distance(settings, x):
+    return x + settings.get('positions.scout_from_flaps_m')
+
+
+def setup(run):
+    """Fan pattern, fan speed and path of a run. In still air the pattern is 'still air'."""
+    used = run.settings.get('run', {})
+    percent = used.get('fan_percent', 0)
+    percent = percent if isinstance(percent, (int, float)) else np.nan
+    return ('still air' if percent == 0 else used.get('fan_pattern', 'unknown'), percent,
+            used.get('path', 'unknown'))
+
+
+# ---------- wind maps ----------
+
+def wind_maps(runs, settings):
+    """Average wind at each spot, for each fan pattern and speed."""
+    spots = defaultdict(list)
+    for run in runs:
+        pattern, percent, _ = setup(run)
+        for wind in run.wind.values():
+            for x, y, z, speed in zip(wind['x_m'], wind['y_m'], wind['z_m'], wind['wind_m_s']):
+                if np.isfinite(speed):
+                    spots[pattern, percent, round(x, 2), round(y, 2), round(z, 2)].append(speed)
+    return [{'fan_pattern': p, 'fan_percent': f, 'from_flaps_m': round(flap_distance(settings, x), 2),
+             'y_m': y, 'z_m': z, 'wind_m_s': float(np.mean(s)), 'spread_m_s': float(np.std(s)),
+             'readings': len(s)} for (p, f, x, y, z), s in sorted(spots.items())]
+
+
+# ---------- travel time ----------
+
+def arrival(wind, flaps_told_s, settings):
+    """(when the gust arrived, its peak). Arrived: half way from calm to peak."""
+    get = settings.get
+    t, speed = wind['t'], wind['wind_m_s']
+    good = np.isfinite(speed)
+    t, speed = t[good], speed[good]
+    calm = speed[(t >= flaps_told_s - get('analysis.before_gust_s')) & (t < flaps_told_s)]
+    after = (t >= flaps_told_s) & (t <= get('analysis.window_s'))
+    if not len(calm) or after.sum() < 3:
+        return None
+    # Smooth over a short time, or one noisy reading would pass for the peak.
+    width = max(1, round(get('analysis.wind_smoothing_ms') / 1000 / np.median(np.diff(t))))
+    smooth = np.convolve(speed, np.ones(width) / width, mode='same')
+    peak_at = np.flatnonzero(after)[np.argmax(smooth[after])]
+    level = calm.mean() + get('analysis.arrival_rise_share') * (smooth[peak_at] - calm.mean())
+    # Go back from the peak to the last moment the wind was still under that level.
+    under = np.flatnonzero(smooth[:peak_at] < level)
+    if not len(under) or smooth[peak_at] <= calm.mean() + 3 * calm.std():
+        return None
+    i = under[-1]
+    part = (level - smooth[i]) / (smooth[i + 1] - smooth[i])
+    return float(t[i] + part * (t[i + 1] - t[i])), float(smooth[peak_at])
+
+
+def travel_times(runs, settings):
+    """One row per sensor spot and gust type."""
+    spots, missed = defaultdict(list), defaultdict(int)
+    for run in runs:
+        for gust in run.gusts:
+            wind = run.wind.get(gust['gust_number'])
+            zero = number(gust['flap_switch_shared_us'])
+            if wind is None or not np.isfinite(zero):
+                continue
+            spot = (gust['gust_type'],
+                    round(flap_distance(settings, float(np.nanmedian(wind['x_m']))), 2),
+                    round(float(np.nanmedian(wind['z_m'])), 2))
+            told = (number(gust['flap_command_shared_us']) - zero) / 1e6
+            found = arrival(in_seconds(wind, zero), told, settings)
+            if found is None:
+                missed[spot] += 1
+            else:
+                spots[spot].append(found)
+    allowed, rows = settings.get('analysis.repeat_within_share'), []
+    for (gust, distance, z), found in sorted(spots.items()):
+        times, peaks = np.array(found).T
+        off = abs(peaks / peaks.mean() - 1)
+        rows.append({'gust_type': gust, 'from_flaps_m': distance, 'z_m': z, 'gusts': len(times),
+                     'travel_ms': 1000 * times.mean(),
+                     'travel_spread_ms': 1000 * times.std(ddof=1) if len(times) > 1 else np.nan,
+                     'peak_m_s': peaks.mean(), 'worst_peak_off_percent': 100 * off.max(),
+                     'peaks_repeat': int(off.max() <= allowed),
+                     'gusts_never_felt': missed[gust, distance, z]})
+    return rows
+
+
+# ---------- drift on a path ----------
+
+def laps(drone):
+    """Average error of each full lap, in cm. A lap ends where the command first started."""
+    t = drone['t']
+    spot = np.stack([drone['command_%s_m' % a] for a in 'xyz'], axis=1)
+    good = np.isfinite(spot).all(axis=1) & np.isfinite(drone['x_m'])
+    t, spot = t[good], spot[good]
+    off = np.hypot(drone['x_m'][good] - spot[:, 0], drone['y_m'][good] - spot[:, 1])
+    if len(t) < 10:
+        return []
+    speed = np.gradient(spot, t, axis=0)
+    from_start = np.linalg.norm(spot - spot[0], axis=1)
+    near = 2 * np.max(np.linalg.norm(np.diff(spot, axis=0), axis=1))   # two steps
+    same_way = speed @ speed[0] > 0
+    ends, away = [0], False
+    for i in range(1, len(t)):
+        if from_start[i] > 3 * near:
+            away = True
+        elif away and same_way[i] and from_start[i] <= near:
+            closest = i + int(np.argmin(from_start[i:i + 5]))
+            ends.append(closest)
+            away = False
+    return [CM * float(np.mean(off[a:b])) for a, b in zip(ends, ends[1:])]
+
+
+def on_path(run, drone_name):
+    """The readings between path_start and path_end, so takeoff and landing don't count."""
+    parts = [group for (_, name), group in run.samples.items() if name == drone_name]
+    if not parts:
+        return []
+    whole = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+    order = np.argsort(whole['t_us'], kind='stable')
+    whole = {k: v[order] for k, v in whole.items()}
+    marks = {'path_start': [], 'path_end': []}
+    for event in run.events:
+        if event['event'] in marks and event['sender'] == drone_name:
+            marks[event['event']].append(number(event['sender_time_shared_us']))
+    if not marks['path_start']:
+        run.problem('no path_start event, so takeoff and landing may be counted as drift')
+        return [in_seconds(whole, whole['t_us'][0])]
+    result = []
+    for i, start in enumerate(marks['path_start']):
+        end = marks['path_end'][i] if i < len(marks['path_end']) else np.inf
+        inside = (whole['t_us'] >= start) & (whole['t_us'] <= end)
+        if inside.any():
+            result.append(in_seconds({k: v[inside] for k, v in whole.items()}, start))
+    return result
+
+
+def drift(runs, settings):
+    """Drift for each path, fan pattern and speed, against the draft page's three limits."""
+    get, groups, unsafe = settings.get, defaultdict(list), defaultdict(bool)
+    for run in runs:
+        pattern, percent, path = setup(run)
+        key = (path, pattern, percent)
+        for drone in on_path(run, 'follower'):
+            found = laps(drone)
+            if not found:
+                run.problem('no full lap found, so this run says nothing about drift')
+            groups[key] += found
+            lean = np.fmax(abs(drone['command_roll_deg']), abs(drone['command_pitch_deg']))
+            off = np.hypot(drone['x_m'] - drone['command_x_m'], drone['y_m'] - drone['command_y_m'])
+            unsafe[key] |= bool(np.nanmax(lean, initial=0) >= get('limits.max_tilt_deg')
+                                or np.nanmax(off, initial=0) > get('limits.land_if_off_spot_m'))
+        unsafe[key] |= any(e['event'] == 'stopped_early' for e in run.events)
+    still = {path: values for (path, pattern, _), values in groups.items()
+             if pattern == 'still air' and len(values) > 1}
+    rows = []
+    for (path, pattern, percent), values in sorted(groups.items()):
+        if len(values) < 2:
+            continue
+        mean, spread = np.mean(values), np.std(values, ddof=1)
+        row = {'path': path, 'fan_pattern': pattern, 'fan_percent': percent, 'laps': len(values),
+               'drift_cm': mean, 'lap_spread_cm': spread, 'added_drift_cm': np.nan,
+               'large': '', 'consistent': '', 'safe': int(not unsafe[path, pattern, percent]),
+               'spread_over_added': np.nan}
+        if path in still and pattern != 'still air':
+            added = mean - np.mean(still[path])
+            row |= {'added_drift_cm': added,
+                    'large': int(added >= get('analysis.drift_large_times_spread')
+                                 * np.std(still[path], ddof=1)),
+                    'consistent': int(spread <= get('analysis.drift_max_spread_share') * mean),
+                    'spread_over_added': spread / added if added > 0 else np.nan}
+        rows.append(row)
+    return rows
+
+
+def test_wind(rows):
+    """The slowest all-on wind where a path passes all three limits, and the best path there."""
+    passed = [r for r in rows if r['fan_pattern'] == 'all_on'
+              and r['large'] == r['consistent'] == r['safe'] == 1]
+    if not passed:
+        return None
+    slowest = min(r['fan_percent'] for r in passed)
+    return min((r for r in passed if r['fan_percent'] == slowest),
+               key=lambda r: r['spread_over_added'])
+
+
+# ---------- battery ----------
+
+def battery_gusts(runs, settings):
+    rows = []
+    for run in runs:
+        for gust in run.gusts:
+            drone = run.samples.get((gust['gust_number'], 'follower'))
+            zero = number(gust['flap_switch_shared_us'])
+            if drone is None or not np.isfinite(zero):
+                continue
+            inside = in_seconds(drone, zero)
+            window = (inside['t'] >= 0) & (inside['t'] <= settings.get('analysis.window_s'))
+            motors = np.array([inside['motor%d' % i][window] for i in range(1, 5)])
+            found = measure(inside, settings)
+            rows.append({'run': run.name, 'gust_number': gust['gust_number'],
+                         'battery_id': gust['follower_battery_id'],
+                         'battery_v': number(gust['follower_battery_v']),
+                         'peak_cm': found['peak_cm'], 'average_cm': found['average_cm'],
+                         'peak_tilt_deg': found['peak_tilt_deg'],
+                         'highest_motor': float(np.nanmax(motors))})
+    return [r for r in rows if np.isfinite(r['battery_v'])]
+
+
+def fit_bend(volts, values, bends):
+    """Fit 'flat, then a straight line below the bend'. Returns (bend, leftover error)."""
+    best = (np.nan, np.inf)
+    for bend in bends:
+        below = np.maximum(0, bend - volts)
+        table = np.stack([np.ones_like(volts), below], axis=1)
+        answer = np.linalg.lstsq(table, values, rcond=None)[0]
+        leftover = float(((values - table @ answer) ** 2).sum())
+        if leftover < best[1]:
+            best = (float(bend), leftover)
+    return best
+
+
+def battery_range(rows, settings, times=500):
+    """The voltage range where the drone behaves the same.
+
+    Fits a line that is flat and then bends. Below the bend the drone gets worse
+    or better. To be careful we use the upper end of the bend's error bar.
+    """
+    if len(rows) < 10:
+        return None
+    volts = np.array([r['battery_v'] for r in rows])
+    peaks = np.array([r['peak_cm'] for r in rows])
+    bends = np.linspace(*np.percentile(volts, [10, 90]), 41)
+    bend, leftover = fit_bend(volts, peaks, bends)
+    flat = float(((peaks - peaks.mean()) ** 2).sum())
+    dice = np.random.default_rng(settings.get('analysis.random_seed'))
+    # Could a flat line look this bent by luck? Shuffle the voltages and see.
+    gain = 1 - leftover / flat
+    by_luck = np.mean([1 - fit_bend(dice.permutation(volts), peaks, bends)[1] / flat >= gain
+                       for _ in range(times)])
+    result = {'tested_from_v': float(volts.min()), 'tested_to_v': float(volts.max()),
+              'gusts': len(rows), 'chance_bend_is_luck': float(by_luck)}
+    if by_luck > 0.05:
+        return result | {'min_usable_v': float(volts.min()), 'max_usable_v': float(volts.max()),
+                         'bend_v': np.nan, 'note': 'no clear change over the tested range'}
+    redrawn = []
+    for _ in range(times):
+        pick = dice.integers(0, len(rows), len(rows))
+        redrawn.append(fit_bend(volts[pick], peaks[pick], bends)[0])
+    return result | {'min_usable_v': float(np.ceil(100 * np.percentile(redrawn, 97.5)) / 100),
+                     'max_usable_v': float(volts.max()), 'bend_v': bend, 'note': ''}
+
+
+# ---------- how much gusts vary ----------
+
+def gust_spread(gusts, settings):
+    """How much the error changes from gust to gust, and what 80 gusts can then detect."""
+    values = np.array([g['average_cm'] for g in gusts])
+    if len(values) < 5:
+        return []
+    share = values.std(ddof=1) / values.mean()
+    n = settings.get('gusts_needed.per_condition')
+    types = len(settings.get('analysis.primary_gusts'))
+    # 2.8 = 1.96 + 0.84: a 5% false alarm rate and an 80% chance to catch a real effect.
+    return [{'gusts': len(values), 'average_cm': values.mean(), 'spread_percent': 100 * share,
+             'smallest_benefit_seen_one_gust_type_percent': 100 * 2.8 * share * np.sqrt(2 / n),
+             'smallest_benefit_seen_all_gust_types_percent':
+                 100 * 2.8 * share * np.sqrt(2 / (n * types))}]
+
+
+def suggested_settings(travel, battery, calm_winds, settings):
+    """Numbers a person can copy into shared/settings.toml after checking them."""
+    rows = []
+
+    def suggest(name, value, why):
+        rows.append({'setting': name, 'value': value, 'where_it_comes_from': why})
+    height = settings.get('positions.follower_height_m')
+    for spot in ('main', 'near'):
+        distance = settings.get('positions.follower_from_flaps_%s_m' % spot)
+        for r in travel:
+            if abs(r['from_flaps_m'] - distance) < 0.02 and abs(r['z_m'] - height) < 0.02:
+                suggest('reference.travel_time_%s_ms' % spot, round(r['travel_ms']),
+                        '%s, %d gusts' % (r['gust_type'], r['gusts']))
+                if spot == 'main':
+                    suggest('reference.strength_m_s', round(r['peak_m_s'], 2),
+                            '%s, average peak' % r['gust_type'])
+    if battery:
+        why = battery['note'] or 'the drone changes below %.2f V' % battery['bend_v']
+        suggest('battery.min_usable_v', battery['min_usable_v'], why)
+        suggest('battery.max_usable_v', battery['max_usable_v'], 'highest voltage tested')
+    if len(calm_winds) > 2:
+        suggest('limits.max_pre_gust_wind_m_s',
+                round(float(np.mean(calm_winds) + 3 * np.std(calm_winds, ddof=1)), 3),
+                'average before %d gusts, plus 3 standard deviations' % len(calm_winds))
+    return rows
