@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -167,6 +168,18 @@ class PlanTest(FolderTest):
         gust = GustPlan(plan.file).next()
         self.assertEqual(gust['planned_number'], 1)
         self.assertEqual(GustPlan(plan.file).attempt(gust), 2)
+
+    def test_finding_the_next_gust_stays_fast_when_the_plan_is_nearly_full(self):
+        # The boards stop themselves after 1 s of silence, so a slow search could trip that.
+        plan = self.plan([('T1', 'G-fast')] * 2080)
+        with open(plan.progress_file, 'w') as f:
+            f.write('planned_number,run_name,gust_number,valid,discard_reason\n')
+            f.writelines('%d,run,%d,1,\n' % (n, n) for n in range(1, 2080))
+        plan = GustPlan(plan.file)
+        start = time.perf_counter()
+        gust = plan.next()
+        self.assertLess(time.perf_counter() - start, 0.05)
+        self.assertEqual(gust['planned_number'], 2080)
 
 
 class SessionTest(FolderTest):
