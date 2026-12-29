@@ -1,0 +1,42 @@
+# Files the programs make when they run. Raw flight logs go in the team's
+# Drive folder (06 Flight Data), not here.
+fly_both_log.txt
+fly_both_flights.csv
+cache/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Arduino build output
+build/
+*.hex
+*.elf
+
+# Passwords and keys. This repo is public.
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+
+# Forms, photos, video and office files stay in Drive
+*.pdf
+*.docx
+*.xlsx
+*.heic
+*.HEIC
+*.jpg
+*.jpeg
+*.mov
+*.MOV
+*.mp4
+*.m4a
+
+# Mac and editor files
+.DS_Store
+.vscode/
+.idea/
