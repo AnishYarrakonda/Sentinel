@@ -160,7 +160,8 @@ def main(words=None):
     if not all(os.path.exists(file) for file in saved):
         with tempfile.TemporaryDirectory() as folder:
             for file, fitted in zip(saved, pretend_training(folder)):
-                save_new(file, fitted)
+                if not os.path.exists(file):     # a gust session only makes learning.json
+                    save_new(file, fitted)
     fitted = []
     for file in saved:
         with open(file) as f:
