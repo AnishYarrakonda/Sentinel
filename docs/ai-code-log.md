@@ -22,6 +22,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 28 Dec 2026 | `shared/settings.toml` | More `[analysis]` settings, and pretend values for them, added by Claude | Prompt 8 below |
 | 28 Dec 2026 | `control/`, `estimator/`, `tests/test_control.py`, `tests/test_estimator.py`, `docs/controller-design-note.md`, the new groups in `shared/settings.toml`, a one-line fix in `sim/wind.py` with its test, and small changes to the READMEs, `requirements.txt` and `.gitignore` | All written by Claude. The PID numbers come from Bitcraze's firmware, release 2026.08. The learning idea comes from Lamb et al., arXiv 2310.09502 | Prompt 9 below |
 | 28 Dec 2026 | `control/follower.py`, `control/warning_response.py`, `control/freeze.py`, `tests/test_control.py`, `rig/BENCH-CHECKLIST.md`, `firmware/rig_controller/README.md`, `README.md` | Changed by Claude after a review: a reset also forgets the last warning, the freeze covers the gust types, the radio delay, the path, the fans and the warning route, and a warning to keep hands off the flaps while the servo has power | Prompt 10 below |
+| 28 Dec 2026 | `rig/session.py`, `tests/test_rig.py` | Changed by Claude after a review: only gusts without a flap switch time, two in a row, end a session. A drone a little off its spot doesn't | Review comment on pull request 11: "Please count only gusts with no flap switch time or a board fault, and add a test." |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
