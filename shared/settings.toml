@@ -204,7 +204,7 @@ low_step_m = 0.40              # 18 points, for the all-on pattern
 low_height_m = 0.90
 heights_m = [0.80, 0.90, 1.00, 1.10, 1.20, 1.30]   # at the follower spot
 record_s = 30
-air_settle_s = 5               # NOT on the page: wait this long after the fans are steady
+air_settle_s = "unknown: the page doesn't say how long to wait after the fans are steady. Suggested: 5"
 
 [estimator]                    # see estimator/README.md
 history_ms = 100               # plan
@@ -439,6 +439,7 @@ acc_noise_g = 0.01
 "gusts.G-asym.reference_strength_m_s" = 1.4
 "fans.stops_at_zero" = true
 "fans.settle_s" = 4
+"wind_map.air_settle_s" = 5
 "wind_sensor.board_5v_v" = 5.02
 "wind_sensor.zero_wind_v" = 1.35
 "battery.min_usable_v" = 3.6

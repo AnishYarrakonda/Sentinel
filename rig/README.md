@@ -139,7 +139,7 @@ At every point:
 - **ENTER, Ctrl-C, or anything but the exact word stops everything.** So does everything in the list above. A half-recorded point is kept but never counts.
 - It says how to go on later, such as `--from 12`. The analysis puts runs with the same pattern and speed together.
 - If the sensor gives nothing, it asks for the point again, once. Then it stops.
-- `--real` refuses until all of these are true in the settings: the fan hold is lifted, the Phase 0 page is approved (`flight.phase_0_page_approved`), and `run.purpose` is `calibration`. Only a person changes those.
+- `--real` refuses until all of these are true in the settings: the fan hold is lifted, the Phase 0 page is approved (`flight.phase_0_page_approved`), and `run.purpose` is `calibration`. Only a person changes those. It also refuses while `air_settle_s` or the fan speed is unknown.
 
 ## Flying with it
 

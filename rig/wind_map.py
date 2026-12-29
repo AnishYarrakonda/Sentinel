@@ -66,6 +66,7 @@ def check_before_start(settings, simulated):
     if make_sensor(settings) is None:
         raise SettingWrong('There is no wind sensor in the settings (wind_sensor.kind).')
     settings.get('fans.settle_s')
+    settings.get('wind_map.air_settle_s')
     speeds = set(speeds_for(settings).values())
     if len(speeds) > 1 and settings.get('fans.speed_from') == 'hubs':
         raise SettingWrong('This pattern needs some fans off, and the hubs give every fan the '

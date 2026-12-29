@@ -809,6 +809,9 @@ class WindMapTest(FolderTest):
                                    ('wind_sensor.kind', 'none', 'no wind sensor')):
             with self.assertRaisesRegex(SettingWrong, words):
                 check_wind_map(ready.changed({name: value}), False)
+        for name in ('wind_map.air_settle_s', 'run.fan_percent', 'wind_sensor.zero_wind_v'):
+            with self.assertRaises(SettingUnknown):
+                check_wind_map(ready.changed({name: 'unknown'}), False)
         del ready._values['flight']
         with self.assertRaisesRegex(SettingWrong, 'not approved'):
             check_wind_map(ready, False)
