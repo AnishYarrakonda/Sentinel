@@ -170,12 +170,8 @@ class RadioDrone:
         """Emergency stop. The motors stay locked until the drone is turned off and on."""
         return send(self.scf, self.scf.cf.supervisor.send_emergency_stop)
 
-    def still_here(self):
-        """After the first one of these, the drone cuts its own motors if it hears none for 1 s."""
-        return send(self.scf, self.scf.cf.supervisor.send_emergency_stop_watchdog)
-
     def send_packet(self, data):
-        """To the warning app on the drone."""
+        """To our app on the drone."""
         return send(self.scf, self.scf.cf.appchannel.send_packet, data)
 
     def ping(self):

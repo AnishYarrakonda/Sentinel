@@ -48,7 +48,8 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `control/` and `estimator/` | Yes, 68 tests, and whole pretend gusts | No. The drone app compiles and fits, but isn't on a drone | No |
 | `analysis/` | Yes, 40 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
 | `rig/` and `fan_pico` | Yes, 110 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
-| `flight/` | Yes, 58 tests: every path and every rule that ends a flight | No | **Not flown yet** |
+| `flight/` | Yes, 65 tests: every path and every rule that ends a flight | No | **Not flown yet** |
+| `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
 | `flight/gust_session.py` | Yes, 27 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The app for the drones isn't built yet | No |
 
@@ -69,6 +70,8 @@ An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. B
 | Someone presses ENTER twice, or Ctrl+C | Motors cut, drops | Motors cut, drops |
 
 If the program itself crashes or is closed, both drones also cut their motors.
+
+This table is for `fly_both.py`. The programs in `flight/` land a drone gently when its radio is lost, but only with our app on the drones ([how](flight/README.md)). They refuse to fly without it.
 
 **After any of these:** the program locks the motors and stops. Check both drones, then run it again. It never restarts them by itself after a problem, because that can twitch the props while someone is reaching for one.
 

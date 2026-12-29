@@ -1,1 +1,2 @@
+obj-y += landing.o
 obj-y += warning_app.o
