@@ -2,7 +2,9 @@
 
 **What this is:** the program for our 3 Raspberry Pi Picos. Each Pico runs some of the 35 fans, so rows or patterns can be on while others are off. It only acts when the computer sends a command over USB.
 
-**How it has been tested:** in simulation, and by running this exact file with MicroPython on a computer with pretend pins. **Never on a real Pico, and no fan has been connected.** The wiring below is a proposal.
+**How it has been tested:** in simulation, and by running this exact file with MicroPython on a computer with pretend pins. On 29 Dec 2026 it also ran on one real Pico (MicroPython 1.29.0, USB, set as board 1), and the replies to `s`, `f`, `x` and one second of quiet matched the table below.
+
+**Speed control of a real fan has not worked yet.** In the first one-fan tests that evening, the fan either got no power or ran at full speed whatever it was told. It also stayed at full speed when its speed wire was joined to ground, with no Pico involved, so the cause may be the plug, the wire or the fan. It isn't found yet. Not tested either: the program starting by itself after a replug. The wiring below is still a proposal.
 
 `main.py` is the whole program. It is written in MicroPython, which is Python for small boards.
 
@@ -67,7 +69,7 @@ Two things to undo first:
 
 ## Level shifters: what to check
 
-We ordered a 12-pack, but our notes don't say which type. It matters:
+Ours is a Coliao 12-pack of small boards with 4 channels and 4 tiny transistors, so the first row of this table. The mark on the transistors hasn't been read. The type matters:
 
 | Type | Turns the signal around? | Pico starting up or unplugged |
 |---|---|---|
@@ -75,8 +77,8 @@ We ordered a 12-pack, but our notes don't say which type. It matters:
 | Chip such as 74HCT245 or 74AHCT125 running on 5 V, plus a 10 kΩ resistor from each input to GND | No | The fan should stop, because the resistor holds the signal at 0 |
 | A single transistor per fan | **Yes.** Set `INVERTED = True` in `main.py` | The fan goes to full speed |
 
-This table is worked out from how the parts are built, not measured. The bench checklist has the test. Sources: [how the transistor type works (NXP)](https://www.mouser.com/pdfDocs/AN10441.pdf), and [a fan with no speed signal runs at full speed (Noctua)](https://noctua.at/en/support/faqs/microcontroller-guide-pwm-setup-and-rpm-monitoring).
+This table is worked out from how the parts are built. One part was measured on 29 Dec 2026: one channel of one of our boards, with a multimeter, 5 V from USB and no fan. The fan side read 0.19 V in one test and 5.19 V in the other. We read that as 0.19 V with the program running and 5.19 V with no program on the Pico, which matches the first row. A fully unplugged Pico wasn't tested. The bench checklist has the full test. Sources: [how the transistor type works (NXP)](https://www.mouser.com/pdfDocs/AN10441.pdf), and [a fan with no speed signal runs at full speed (Noctua)](https://noctua.at/en/support/faqs/microcontroller-guide-pwm-setup-and-rpm-monitoring).
 
-So, until someone measured it: **a dead Pico can mean full speed. The fan power switch is the real emergency stop.** Turn the boards on first and the fan power last. When you finish, fan power off first.
+So, until the unplugged case is measured with a fan: **a dead Pico can mean full speed. The fan power switch is the real emergency stop.** Turn the boards on first and the fan power last. When you finish, fan power off first.
 
 **Does 0 percent stop a fan?** The maker says [0 rpm below 5 percent](https://www.arctic.de/us/P14-Pro-PST/ACFAN00314A). Nobody has checked ours yet: `python -m rig.bench one-fan R1C1`.
