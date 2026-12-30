@@ -5,7 +5,7 @@
 > **Update, 28 Dec 2026.** The rest of this page is from November, before the plan changed.
 > - The review committee approved the plan and Addendum 1 on 26 Dec. Data and calibration flights still wait for the Phase 0 rule page.
 > - On the FainWan hub, the speed signal goes into an empty **fan** header (FAN-4: pin 1 to GND, pin 4 to Arduino pin 11), because its own PWM input header has no ground. This worked for columns C1 and C2 on 25 Nov.
-> - This program still sets **one speed for all fans**. Separate control of each fan is the job of 3 Raspberry Pi Picos. Their program is in [`fan_pico`](../fan_pico/README.md), not tried on a real Pico yet.
+> - This program still sets **one speed for all fans**. Separate control of each fan is the job of 3 Raspberry Pi Picos. Their program is in [`fan_pico`](../fan_pico/README.md), tried on one real Pico, but it hasn't controlled a real fan's speed yet.
 > - Bench checks 1 and 2 passed on 24 Nov. Check 3 was partly done on 25 Nov (C1 and C2 changed speed). We have no record of checks 4 to 6, the servo and flap ones.
 > - Since version 1.1 it refuses a gust (`ERR,SWITCH_STUCK`) if the "fully open" switch is already pressed. The Arduino still has version 1 until someone uploads the newest one.
 > - **New in version 1.2:** it reports the flap switch the moment the flaps are open, also during a gust. `t` answers with its clock. And with the fans on or the flaps open, it **stops everything after 1 second without a command** (`FAULT,QUIET`). So in the Serial Monitor `f 30` runs for only 1 second. Use `python -m rig.bench console`, which keeps telling it that someone is there. The newer steps are in [the bench checklist](../../rig/BENCH-CHECKLIST.md).
