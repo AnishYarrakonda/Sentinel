@@ -46,7 +46,7 @@ It checks all four paths against the room, flies one pretend gust with the real 
 
 For each path it says how much room is left if a drone is already at its 0.30 m limit, and what blocks each base station's view.
 
-**The furniture, the room's length and the shape past the cooler are guesses.** They are in `shared/settings.toml`, marked GUESS, under `[sim.furniture]`, `[sim.room_shape]` and `[sim.stands_in_for]`. After measuring something, put the real number there and run it again. The white cabinet matters most: its height and front edge decide if base station 2 can see the drones.
+**The furniture, the room's length and the shape past the cooler are guesses.** They are in `shared/settings.toml`, marked GUESS, under `[sim.furniture]`, `[sim.room_shape]` and `[sim.stands_in_for]`. After measuring something, put the real number there and run it again. The white cabinet matters most, because it hid a real drone from base station 2 on 30 Dec. It was moved that day and its new spot isn't measured, so it is **left out of the pretend room**. Until it's back in, "sees everything" says nothing about the cabinet.
 
 A floor lamp stands beside the follower's spot and should be moved. `--as-it-is` checks the room with the lamp still there.
 

@@ -39,7 +39,7 @@ class TroubleTests(unittest.TestCase):
         self.assertGreater(gust.end[0], still.end[0] + 0.5)
 
     def test_it_notices_what_it_touches(self):
-        end = self.fly('pushed to the desk side', sim__furniture__desk__y_m=[-1.78, -0.25],
+        end = self.fly('pushed to the desk side', sim__furniture__desk__y_m=[-2.03, -0.25],
                        sim__furniture__desk__from_flaps_m=[1.5, 3.8],
                        sim__furniture__desk__height_m=1.5)
         self.assertEqual(end.hit, 'desk')

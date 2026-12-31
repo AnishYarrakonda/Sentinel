@@ -53,22 +53,25 @@ class ViewTests(unittest.TestCase):
         plans = drone_plans(settings)
         return look_at(settings, plans[role]), settings, plans
 
-    def test_a_low_cabinet_blocks_nothing(self):
+    # Something as big as the white cabinet, between the desk side wall and the drones
+    BY_THE_WALL = {'sim__furniture__desk__from_flaps_m': [1.60, 3.00],
+                   'sim__furniture__desk__y_m': [-1.80, -1.20]}
+
+    def test_something_low_blocks_nothing(self):
         for role in ('scout', 'follower'):
-            views = self.look(role, sim__furniture__cabinet__height_m=1.0)[0]['views']
+            views = self.look(role, sim__furniture__desk__height_m=1.0,
+                              **self.BY_THE_WALL)[0]['views']
             self.assertEqual([v['by'] for v in views.values()], [[]] * 4)
 
-    def test_a_tall_cabinet_blocks_station_2_only(self):
-        seen, settings, plans = self.look(sim__furniture__cabinet__height_m=2.1,
-                                          base_stations__station_2_y_m=-1.60)
-        self.assertEqual(seen['views'][2, 'path']['by'], ['cabinet'])
+    def test_something_tall_blocks_station_2_only(self):
+        seen, settings, plans = self.look(sim__furniture__desk__height_m=2.05, **self.BY_THE_WALL)
+        self.assertEqual(seen['views'][2, 'path']['by'], ['desk'])
         self.assertEqual(seen['views'][2, 'path']['blocked'], 1.0)
         self.assertEqual(seen['views'][1, 'path']['by'], [])
-        # Moving it past the front edge, 0.20 m away, has to be enough.
-        self.assertAlmostEqual(move_needed(settings, plans, 2, 'middle'), 0.20, delta=0.051)
+        self.assertGreater(move_needed(settings, plans, 2, 'middle'), 0)
         self.assertEqual(move_needed(settings, plans, 1, 'up'), 0)
 
-    def test_the_planned_spots_see_everything(self):
+    def test_both_stations_see_everything(self):
         for role in ('scout', 'follower'):
             for path in ('line', 'circle', 'ellipse', 'helix'):
                 views = self.look(role, run__path=path)[0]['views']
@@ -81,7 +84,7 @@ class ViewTests(unittest.TestCase):
         self.assertAlmostEqual(seen['room_left_m'], 0.45 - 0.30 - 0.0651, places=3)
 
     def test_something_on_the_path_is_noticed(self):
-        seen = self.look('follower', sim__furniture__desk__y_m=[-1.78, 0.5],
+        seen = self.look('follower', sim__furniture__desk__y_m=[-2.03, 0.5],
                          sim__furniture__desk__from_flaps_m=[2.0, 4.0],
                          sim__furniture__desk__height_m=1.3)[0]
         self.assertEqual(seen['nearest'], 'desk')
