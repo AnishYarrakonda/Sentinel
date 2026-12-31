@@ -23,6 +23,18 @@ uv run --with cflib python -m flight.fly_path --phase0 path --path circle --foll
 
 A `--phase0` flight goes around two extra times. The first and last lap don't count, because the drone speeds up and slows down in them.
 
+## One drone between the two X's
+
+`two_marks.py` is practice for Drone 1 alone, 0.4 m high with the fans off. `hover` goes up over X 1 and lands there. `trip` goes up over X 1, across to X 2 and lands there. Do the hover first: it also says if one motor works harder than the others. Point the front of the drone (the antenna side) at X 2.
+
+```bash
+python -m flight.two_marks trip --pretend                          # safe, no radio
+uv run --python 3.12 --with cflib==0.1.34 python -m flight.two_marks hover
+uv run --python 3.12 --with cflib==0.1.34 python -m flight.two_marks trip
+```
+
+It uses the drone's own Lighthouse numbers, with X 1 as zero, not the fan wall coordinates. If a base station or an X moves, change `X1` and `X2` in the file.
+
 ## Phase 0 in front of the fans
 
 `phase0.py` flies the follower alone, on plain PID, with no warning. Leave out `--real` for a pretend run.
@@ -91,6 +103,7 @@ If our own program keeps failing, it stops talking on purpose, so the drones lan
 | File | What it does |
 |---|---|
 | `fly_path.py` | The program a person runs for a path in still air |
+| `two_marks.py` | Practice with one drone between the two X's on the floor |
 | `phase0.py` | The program a person runs for Phase 0 flights in wind: one drone |
 | `gust_session.py` | The program a person runs for gusts: fan wall, drones, warning and controller together |
 | `flight.py` | One flight, step by step |
