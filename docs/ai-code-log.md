@@ -49,6 +49,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 29 Dec 2026 | `rig/gust_map.py`, `flight/phase0.py`, `sim/calibration_day.py`, `tests/test_calibration.py`, and changes in `rig/plan.py`, `rig/session.py`, `rig/wind_map.py`, `flight/gust_session.py`, `flight/gust_side.py`, `flight/fly_path.py`, `flight/paths.py`, `analysis/`, `sim/wind.py`, `shared/settings.toml`, the READMEs and the test workflow | All written by Claude: the Phase 0 programs that were missing, a rehearsal of the whole calibration, gusts that always start at the same spot of the path, and fixes in the Phase 0 analysis. Simulation only | Part of a note from another of the team's Claudes: "Follow the field manual and the Phase 0 rule page, step by step, running the real commands in pretend mode, through to the analysis of the pretend Phase 0 logs. Look for commands that fail, missing programs or outputs [...]. Fix code problems in small pull requests from the current main, with tests" |
 | 29 Dec 2026 | `warning/drone_app/src/wind_app.c`, `wind_app.h` and `Kbuild`, `tests/test_drone_app.py`, small changes in `warning_app.c`, `estimator/export_c.py`, two older tests and the READMEs. `wind_math.c` and `wind_math.h` moved from `estimator/onboard/` unchanged | All written by Claude: the scout's wind estimate and the gentle landing are now one drone app, because a drone holds only one. The landing always comes first. Tested on a computer and built with the maker's firmware, not on a drone | From a note by one team member's Claude: "Join the wind estimate app and the landing app into one drone app. [...] The gentle landing has to behave exactly as reviewed, and the wind estimate must never delay or block it." |
 | 29 Dec 2026 | `firmware/fan_pico/README.md` and one line in `firmware/rig_controller/README.md` | Text written by Claude, no code changed: what the first bench tests on a real Pico, level shifter and fan showed. A team member did the tests | No separate prompt. From the team's task list, written by Claude: "Update firmware/fan_pico/README.md. It still says the fan program has never run on a real Pico." |
+| 30 Dec 2026 | `flight/two_marks.py`, `tests/test_two_marks.py`, and the new part of `flight/README.md` | All written by Claude: a practice hover over X 1 and a trip from X 1 to X 2, on top of the flying and safety code that was already there. Simulation only | Prompt 18 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -193,3 +194,7 @@ The team captain asked for a different job to be done "before that". Claude took
 **Prompt 17 (28 Dec 2026).** Written by one team member's Claude after the team captain asked for it.
 
 > In the air, the first Ctrl+C lands every drone, and a second one at any time after cuts all motors. ENTER and Ctrl+C count together, so one of each also cuts.
+
+**Prompt 18 (30 Dec 2026).** The team captain, about a practice flight for Drone 1.
+
+> also ima put the propellors on the drone 1 set it down on X1 i want it to take off go forward and land exactly on X2
