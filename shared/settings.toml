@@ -423,22 +423,28 @@ width_m = 4.115                # measured
 ceiling_m = 2.423              # measured
 blank_wall_width_m = 1.732     # measured
 blank_wall_from_flaps_m = -0.934      # estimate
-blank_wall_to_cabinet_m = 2.469       # measured
+blank_wall_to_cabinet_m = "unknown: the cabinet was moved on 30 Dec 2026. Measure from the blank wall to its near side with a tape"
 cooler_corner_from_flaps_m = 4.206    # measured, minus the estimate above
-desk_side_wall_y_m = -1.78     # estimate, could be 0.15 off
-cooler_side_wall_y_m = 2.335   # estimate, could be 0.15 off
+desk_side_wall_y_m = -2.03     # tape: the X marks on the floor are 80 in from this wall. y = 0 is their line, where the middle of the fan wall is planned
+cooler_side_wall_y_m = 2.08    # the measured width, minus the line above
 far_wall_from_flaps_m = "unknown: the team guesses the room is about 25 ft long. Measure from the closed flaps to the far wall with a tape"
 furniture = "unknown: measure the desk, cabinet and bed with a tape. The simulator uses the guesses in [sim.furniture]"
 
-[base_stations]                # planned spots, not mounted yet
-station_1_channel = 1          # corner by the cooler
-station_1_from_flaps_m = 4.15
-station_1_y_m = 2.28
-station_1_height_m = 2.13
-station_2_channel = 2          # on the white cabinet
-station_2_from_flaps_m = 1.84  # GUESS: the cabinet's front edge, from photos. Farther back, the cabinet blocks its view
-station_2_y_m = -1.37          # GUESS, same. Measure both once it's mounted
-station_2_height_m = 2.13
+# Both are on the walls. The Crazyflie app worked these spots out on 30 Dec 2026, in Drone 1's position
+# setup. They aren't tape-measured. The app counts from the X 1 mark. "from_flaps" adds 0.742 m to that,
+# because X 1 is planned 66 in from the blank wall. That distance isn't confirmed yet.
+# If a station moves, do the position setup again and change these.
+# In that setup, samples worked at waist height but never at chest height. Why isn't known, so check that
+# tracking really works at the scout's 0.90 m and the follower's 1.20 m before any path flight.
+[base_stations]
+station_1_channel = 1          # above the side door
+station_1_from_flaps_m = 3.10
+station_1_y_m = 1.99
+station_1_height_m = 2.19
+station_2_channel = 2          # desk side wall, above the desk
+station_2_from_flaps_m = 3.53
+station_2_y_m = -1.94
+station_2_height_m = 2.30
 range_m = 6.0                  # maker
 best_below_station_m = 0.50    # maker: tracking works best this far or more below a station
 
@@ -540,18 +546,19 @@ acc_noise_g = 0.01
 # number here and change GUESS to measured.
 # from_flaps_m and y_m say where it starts and ends. height_m is how tall it is.
 [sim.furniture]
-cabinet = { from_flaps_m = [1.535, 2.32], y_m = [-1.78, -1.40], height_m = 2.05 }    # GUESS, except where it starts: measured to the blank wall, minus the flap estimate
-desk = { from_flaps_m = [2.40, 3.80], y_m = [-1.78, -1.10], height_m = 0.70 }        # GUESS
-monitors = { from_flaps_m = [2.45, 3.72], y_m = [-1.65, -1.45], height_m = 1.28 }    # GUESS
-cooler = { from_flaps_m = [3.75, 4.17], y_m = [2.00, 2.33], height_m = 0.91 }        # GUESS
-bed = { from_flaps_m = [4.45, 6.55], y_m = [1.50, 3.73], height_m = 0.60 }           # GUESS
-headboard = { from_flaps_m = [4.45, 6.55], y_m = [3.73, 3.845], height_m = 1.40 }    # GUESS
-dresser = { from_flaps_m = [6.50, 7.15], y_m = [-0.05, 0.80], height_m = 0.82 }      # GUESS
-bookshelf = { from_flaps_m = [5.70, 6.90], y_m = [-1.65, -1.17], height_m = 1.25 }   # GUESS
-treadmill = { from_flaps_m = [0.10, 1.50], y_m = [-1.70, -1.25], height_m = 0.15 }   # GUESS
+# The white cabinet is left out: it was moved on 30 Dec 2026 and its new spot isn't measured. It is about
+# 2.05 m tall, so it can block a base station. Put it back here once it is measured.
+desk = { from_flaps_m = [2.40, 3.80], y_m = [-2.03, -1.35], height_m = 0.70 }        # GUESS
+monitors = { from_flaps_m = [2.45, 3.72], y_m = [-1.90, -1.70], height_m = 1.28 }    # GUESS
+cooler = { from_flaps_m = [3.75, 4.17], y_m = [1.75, 2.08], height_m = 0.91 }        # GUESS
+bed = { from_flaps_m = [4.45, 6.55], y_m = [1.25, 3.48], height_m = 0.60 }           # GUESS
+headboard = { from_flaps_m = [4.45, 6.55], y_m = [3.48, 3.595], height_m = 1.40 }    # GUESS
+dresser = { from_flaps_m = [6.50, 7.15], y_m = [-0.30, 0.55], height_m = 0.82 }      # GUESS
+bookshelf = { from_flaps_m = [5.70, 6.90], y_m = [-1.90, -1.42], height_m = 1.25 }   # GUESS
+treadmill = { from_flaps_m = [0.10, 1.50], y_m = [-1.95, -1.50], height_m = 0.15 }   # GUESS
 
 [sim.furniture_to_move]        # should be gone before any flight. --as-it-is puts it back
-lamp = { from_flaps_m = [2.02, 2.52], y_m = [-1.34, -0.84], height_m = 1.48 }        # GUESS, with its heads sticking out 0.25 m all around
+lamp = { from_flaps_m = [2.02, 2.52], y_m = [-1.59, -1.09], height_m = 1.48 }        # GUESS, with its heads sticking out 0.25 m all around
 
 [sim.room_shape]
 wider_past_cooler_m = 1.51     # GUESS: the room gets this much wider past the corner by the cooler

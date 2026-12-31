@@ -24,7 +24,7 @@ PATHS = ('line', 'circle', 'ellipse', 'helix')
 STAMP, STAMP_SIZE = 'PRETEND DATA', 60
 COLOR = {'scout': '#257de0', 'follower': '#d9480f'}
 # Names that need to move over to stay readable, in meters
-NAME_MOVED = {'cabinet': (-0.65, 0.42), 'desk': (0, 0.22), 'cooler': (-0.45, 0)}
+NAME_MOVED = {'desk': (0, 0.22), 'cooler': (-0.45, 0)}
 FILL = {'wall': '#3a3a3a', 'fan wall': '#8a6d46', 'furniture': '#ecebe7'}
 
 
@@ -126,7 +126,7 @@ def draw(log_folder, file):
                     color='#c92a2a' if blocked else '#2b8a3e', ls=':' if blocked else '-')
         ax.plot(across(station[0]), station[1], 's', ms=12, color='#1f2a37', zorder=4)
         side = 1 if station[1] > 0 else -1       # write it outside the nearest wall
-        ax.annotate('base station %d (planned)' % number, (across(station[0]), station[1]),
+        ax.annotate('base station %d' % number, (across(station[0]), station[1]),
                     xytext=(0, 30 * side), textcoords='offset points', weight='bold',
                     ha='right' if side > 0 else 'center', va='center')
 
@@ -162,6 +162,7 @@ def main(words=None):
                         help='check with the things that should be moved still there')
     args = parser.parse_args(words)
     print('PRETEND DATA. The furniture and the room length are guesses. Not a result.')
+    print('The white cabinet is left out until its new spot is measured. It can block a station.')
     settings = sim_settings({'run.path': args.path, 'flight.phase_0_page_approved': True,
                              'wind_sensor.kind': 'rev_p'})     # only in this pretend copy
     print('\n'.join(report(settings, args.as_it_is)))
