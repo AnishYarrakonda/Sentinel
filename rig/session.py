@@ -54,10 +54,13 @@ class NoDrones:
 
 
 def settings_for(settings, gust):
-    return settings.changed({'run.test': gust['test'], 'run.gust_type': gust['gust_type'],
-                             'run.added_delay_ms': gust['added_delay_ms'],
-                             'run.spacing': gust['spacing'],
-                             'run.block_number': gust['block_number']})
+    changes = {'run.test': gust['test'], 'run.gust_type': gust['gust_type'],
+               'run.added_delay_ms': gust['added_delay_ms'], 'run.spacing': gust['spacing'],
+               'run.block_number': gust['block_number']}
+    if 'warning_lean_deg' in gust:       # Phase 0 only: this gust has its own warning lean
+        changes['warning_response.lean_deg_per_m_s'] = gust['warning_lean_deg'] / settings.get(
+            'gusts.%s.reference_strength_m_s' % gust['gust_type'])
+    return settings.changed(changes)
 
 
 def check_before_start(settings, plan, flight, simulated):
@@ -158,6 +161,13 @@ class GustRunner:
                     'controller': controller, 'warning': warning,
                     'gust_type': gust['gust_type'], 'spacing': gust['spacing'],
                     'added_delay_ms': gust['added_delay_ms']}
+            if 'warning_lean_deg' in gust:
+                told['warning_lean_deg'] = gust['warning_lean_deg']
+                now = self.time.now_us
+                self.event('lean_chosen', 'computer', 'follower', None, now, now,
+                           '%g degrees, starting %g ms early' % (
+                               gust['warning_lean_deg'],
+                               own.get('warning_response.start_early_ms')))
             self.wait_for_drones(told)
 
             wait = self.wait_for_spot(own, wait_s(own, self.plan.seed, gust['planned_number'],
