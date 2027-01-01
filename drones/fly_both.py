@@ -10,6 +10,8 @@
 # both land if an app stops answering in the air.
 # Each drone has its own start spot, in [start_spots] in shared/settings.toml. Two
 # drones don't even restart until a person has filled in both spots and confirmed them.
+# Two drones also don't fly if either one hardly hears a base station, because then it
+# can't really tell where it stands.
 # Everything printed is also saved in fly_both_log.txt next to this file, and
 # each flight's readings are saved in fly_both_flights.csv.
 #
@@ -25,6 +27,7 @@ import signal
 import sys
 import threading
 import time
+from collections import deque
 
 import cflib.crtp
 from cflib.crazyflie import Crazyflie
@@ -64,6 +67,9 @@ FLIGHT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fly_both
 FLIPPED = 0b11100000   # the drone's own flags for tumbled, locked and crashed
 ON_FLOOR = 0.07        # lower than this in a hover means it's on something, in meters
 MARK = 'system.testLogParam'   # a spare test number; goes back to 0 on restart
+# The angle each base station last gave. A new beam comes about 50 times a second.
+ANGLES = ('lighthouse.rawAngle0xlh2', 'lighthouse.rawAngle1xlh2')
+ANGLES_EVERY = 20      # ms
 GO_QUIET = False       # only landing_test.py turns this on. See hover()
 
 # "I'm still here", for our landing app on each drone (warning/drone_app/src/landing.c).
@@ -300,6 +306,48 @@ def start_watching(scf, info):
         extra.start()
     except (KeyError, AttributeError) as why:
         say('  (extra readings are off: %s)' % why)
+    if len(DRONES) > 1:
+        watch_stations(scf, info)
+
+
+def watch_stations(scf, info):
+    """Keep the newest base station angles, for station_problems()."""
+    from shared.settings import load
+    info['listen_s'] = load().get('flight.listen_s')
+    info['angles'] = deque(maxlen=round(1000 * info['listen_s'] / ANGLES_EVERY))
+    info['angles_time'] = 0.0
+    log = LogConfig(name='stations', period_in_ms=ANGLES_EVERY)
+    for which in ANGLES:
+        log.add_variable(which, 'float')
+
+    def save_angles(drone_ms, data, __):
+        info['angles'].append((1000 * drone_ms, tuple(data[which] for which in ANGLES)))
+        info['angles_time'] = time.time()
+
+    try:
+        scf.cf.log.add_config(log)
+        log.data_received_cb.add_callback(save_angles)
+        log.start()
+    except (KeyError, AttributeError) as why:    # station_problems() won't let it fly
+        say('  (no base station readings: %s)' % why)
+
+
+def station_problems(info):
+    """Does this drone hear both base stations well enough?
+
+    Returns (what stops a takeoff, what a person should only know about).
+    The rule and its limits are the ones in flight/two_marks.py.
+    """
+    from flight import two_marks
+    if time.time() - info['angles_time'] > 0.8:
+        return ['not sending base station readings'], []
+    watch = two_marks.StationWatch(1e6 * two_marks.LONGEST_BOTH_GONE_S, info['listen_s'])
+    for drone_us, angles in list(info['angles']):
+        watch.look(drone_us, angles)
+    problems, careful = two_marks.weak_signal(watch)
+    if watch.lost:       # the rule only counts gaps that are over, and this one isn't
+        problems.append('both base stations are gone right now')
+    return problems, careful
 
 
 def record(info, now, data):
@@ -348,7 +396,7 @@ def connect_and_listen(drones, infos, spots, gap):
     """Connect to both and make sure both stay connected."""
     for name in DRONES:
         scf = connect(name)
-        drones[name], infos[name] = scf, {'spot': spots[name], 'gap': gap}
+        drones[name], infos[name] = scf, {'name': name, 'spot': spots[name], 'gap': gap}
         set_param(scf, MARK, '77')
         set_param(scf, 'commander.enHighLevel', '1')
         start_watching(scf, infos[name])
@@ -387,6 +435,11 @@ def problems_before_flight(scf, info):
         problems.append('position is off. It reads x %.2f m, y %.2f m, height %.2f m, and its '
                         'start spot is x %.2f m, y %.2f m' % (
                             info['x'], info['y'], info['z'], *info['spot']))
+    if len(DRONES) > 1:
+        weak, careful = station_problems(info)
+        problems += weak
+        for text in careful:
+            say('  CAREFUL: %s: %s' % (info['name'], text))
     return problems
 
 

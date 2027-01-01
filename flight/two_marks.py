@@ -95,6 +95,25 @@ class StationWatch(TrackingWatch):
         return max((gap for _, gap in self.gaps), default=math.inf) / 1e6
 
 
+def weak_signal(watch):
+    """The signal rule, used here and in drones/fly_both.py.
+
+    Returns (what stops a takeoff, what a person should only know about).
+    """
+    problems, careful = [], []
+    for number, share in enumerate(watch.heard(), 1):
+        text = 'base station %d is heard only %.0f%% of the time' % (number, 100 * share)
+        if share < LEAST_HEARD:
+            problems.append(text + '. Clear its view or turn the drone')
+        elif share < WARN_HEARD:
+            careful.append(text)
+    gone = watch.longest_gone_s()
+    if gone > LONGEST_BOTH_GONE_S:
+        problems.append('both base stations were gone at once ' + (
+            'for %.2f s' % gone if math.isfinite(gone) else 'the whole time'))
+    return problems, careful
+
+
 class MarksFlight(Flight):
     """A flight that also refuses on a weak signal and lands if the position jumps."""
 
@@ -110,16 +129,10 @@ class MarksFlight(Flight):
     def signal_problems(self):
         found = []
         for drone in self.drones.values():
-            for number, share in enumerate(drone.tracking.heard(), 1):
-                text = 'base station %d is heard only %.0f%% of the time' % (number, 100 * share)
-                if share < LEAST_HEARD:
-                    found.append('%s: %s. Clear its view or turn the drone' % (drone.name, text))
-                elif share < WARN_HEARD:
-                    self.say('CAREFUL: ' + text)
-            gone = drone.tracking.longest_gone_s()
-            if gone > LONGEST_BOTH_GONE_S:
-                found.append('%s: both base stations were gone at once for %.2f s'
-                             % (drone.name, gone))
+            problems, careful = weak_signal(drone.tracking)
+            found += ['%s: %s' % (drone.name, text) for text in problems]
+            for text in careful:
+                self.say('CAREFUL: ' + text)
         return found
 
     def take_off(self):
