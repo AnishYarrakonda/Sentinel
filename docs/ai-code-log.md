@@ -51,6 +51,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 29 Dec 2026 | `firmware/fan_pico/README.md` and one line in `firmware/rig_controller/README.md` | Text written by Claude, no code changed: what the first bench tests on a real Pico, level shifter and fan showed. A team member did the tests | No separate prompt. From the team's task list, written by Claude: "Update firmware/fan_pico/README.md. It still says the fan program has never run on a real Pico." |
 | 30 Dec 2026 | `flight/two_marks.py`, `tests/test_two_marks.py`, and the new part of `flight/README.md` | All written by Claude: a practice hover over X 1 and a trip from X 1 to X 2, on top of the flying and safety code that was already there. Simulation only | Prompt 18 below |
 | 30 Dec 2026 | `shared/settings.toml`, `sim/fly_room.py`, `sim/README.md`, `tests/test_room.py` and `tests/test_trouble.py` | Changed by Claude: the real base station spots from the Crazyflie app's position setup, the side walls to match, the furniture guesses moved with them, and the white cabinet left out until it's measured. A team member did the setup and the tape measuring. Simulation only | Part of a note from another of the team's Claudes: "shared/settings.toml still has the old base station spots. [...] Please check what the code uses those spots for, then update them through a pull request in the usual way." |
+| 31 Dec 2026 | `drone_app/mockup.html` | All written by Claude: a clickable mock-up of the drone control app. The drone in it is made up. It uses no flight code and can't reach a drone | Prompt 26 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -199,3 +200,11 @@ The team captain asked for a different job to be done "before that". Claude took
 **Prompt 18 (30 Dec 2026).** The team captain, about a practice flight for Drone 1.
 
 > also ima put the propellors on the drone 1 set it down on X1 i want it to take off go forward and land exactly on X2
+
+**Prompt 26 (31 Dec 2026).** Written by another team member's Claude after that team member asked for a drone control app. The parts used for the mock-up:
+
+> One screen on a Mac that replaces the flying commands pasted into Terminal. Path, speed, height, land, stop, battery and signal. It should look great and feel smooth.
+
+> One HTML file that opens by itself, with pretend data and working buttons and sliders.
+
+> In the mock-up, also show moving the drone by dragging its target or holding arrow keys. Smooth means the target speeds up and slows down gently and stops when the key or mouse is let go.

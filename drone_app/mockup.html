@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<!-- MOCK-UP of the drone control app. Open it in a browser. The drone in it is made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SENTINEL drone control</title>
+<style>
+/* The colors mean something: violet is pretend, blue is the drone, yellow lands, red cuts. */
+:root{
+  --floor:#e9edf0;--panel:#f8fafb;--ink:#14202b;--soft:#51616f;--line:#cbd4db;--sunk:#dde4e9;
+  --drone:#0b62d6;--goal:#14202b;--pretend:#5b2bb5;--pretend-ink:#fff;
+  --land:#ffc60a;--land-ink:#1b1500;--cut:#c8102e;--cut-ink:#fff;
+  --violet:#5b2bb5;--good:#1d7a4c;--bad:#b3261e;--careful:#8a5a00;--grid:#d6dee4;
+  --r:10px;--size:16px;
+}
+:root[data-theme=dark]{
+  --floor:#10171d;--panel:#18222a;--ink:#edf2f5;--soft:#a3b3bf;--line:#31404b;--sunk:#24313b;
+  --drone:#62a8ff;--goal:#edf2f5;--pretend:#6a3bd0;--grid:#1d2830;
+  --cut:#e0213f;--violet:#b99bff;--good:#56c78d;--bad:#ff8a80;--careful:#f2bd4a;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--floor);color:var(--ink);
+  font:var(--size)/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif;overflow:hidden}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}
+h1{font-size:1rem;font-weight:700}
+h1 span{font-weight:500;color:var(--soft)}
+h2{font-size:1.35rem;font-weight:700;line-height:1.2;text-wrap:balance}
+h3,legend,.saved label{font-size:.875rem;font-weight:600;color:var(--soft)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--drone);outline-offset:2px}
+[hidden]{display:none!important}
+.hint{font-size:.875rem;color:var(--soft)}
+.row{display:flex;gap:8px;align-items:center}
+.row>select,.row>input{flex:1;min-width:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+.pretend{background:var(--pretend);color:var(--pretend-ink);display:flex;align-items:baseline;justify-content:center;
+  gap:18px;padding:5px 16px;flex-wrap:wrap}
+.pretend b{font-size:1.5rem;font-weight:800;letter-spacing:.06em;line-height:1.2}
+.pretend span{font-size:.9375rem}
+.bar{display:flex;align-items:center;gap:24px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+.steps{display:flex;gap:6px;list-style:none;margin:0 auto}
+.steps li{padding:3px 14px;border-radius:99px;color:var(--soft);font-size:.9375rem}
+.steps li[aria-current]{background:var(--ink);color:var(--panel);font-weight:600}
+
+main{display:grid;grid-template-columns:330px minmax(0,1fr) 250px;min-height:0;position:relative}
+.panel{background:var(--panel);padding:20px;overflow:auto;min-height:0}
+.flow{border-right:1px solid var(--line)}
+.gauges{border-left:1px solid var(--line);display:flex;flex-direction:column;gap:18px}
+.view{display:none;flex-direction:column;gap:14px}
+.view.on{display:flex}
+.view h3{margin-top:6px}
+.sky{min-width:0;min-height:0;position:relative}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#view.grab{cursor:grab}#view.grabbing{cursor:grabbing}
+
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{padding:0;margin-bottom:6px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--sunk);border-radius:var(--r);padding:3px}
+.seg button{border:0;background:none;border-radius:8px;padding:7px 6px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel);font-weight:600}
+.seg button:disabled{color:var(--soft);cursor:not-allowed;text-decoration:line-through}
+.seg+.hint{margin-top:5px}
+.flights{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.flights button{border:1.5px solid var(--line);background:none;border-radius:var(--r);padding:8px 4px 6px;display:grid;justify-items:center;gap:2px;font-size:.9375rem}
+.flights button:hover{border-color:var(--soft)}
+.flights button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--panel);font-weight:600}
+.flights svg{width:44px;height:28px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+.slider{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin-bottom:8px}
+.slider output{font-weight:700;font-variant-numeric:tabular-nums}
+.slider input{grid-column:1/-1}
+input[type=range]{--from:0%;--to:100%;appearance:none;width:100%;height:30px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:9px;background:linear-gradient(to right,var(--sunk) var(--from),var(--soft) var(--from) var(--to),var(--sunk) var(--to))}
+input[type=range]::-moz-range-track{height:8px;border-radius:9px;background:linear-gradient(to right,var(--sunk) var(--from),var(--soft) var(--from) var(--to),var(--sunk) var(--to))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:24px;height:24px;margin-top:-8px;border-radius:50%;background:var(--drone);border:3px solid var(--panel);box-shadow:0 0 0 1px var(--drone)}
+input[type=range]::-moz-range-thumb{width:19px;height:19px;border-radius:50%;background:var(--drone);border:3px solid var(--panel);box-shadow:0 0 0 1px var(--drone)}
+input[type=text],select{background:var(--floor);border:1.5px solid var(--line);border-radius:var(--r);padding:8px 10px;width:100%}
+.why:empty{display:none}
+.why{color:var(--careful);font-size:.9375rem}
+#check{position:sticky;bottom:-20px;margin-bottom:-4px;box-shadow:0 0 0 14px var(--panel);z-index:1;flex:none}
+.problem-pick{display:grid;gap:4px;font-size:.875rem;color:var(--soft)}
+.problem-pick select{color:var(--ink);font-size:1rem}
+
+.main{border:0;background:var(--ink);color:var(--panel);font-weight:700;border-radius:var(--r);padding:12px 18px;min-height:46px}
+.main:disabled{background:var(--sunk);color:var(--soft);cursor:not-allowed}
+.quiet{border:1.5px solid var(--line);background:none;border-radius:var(--r);padding:7px 14px;min-height:38px}
+.quiet:hover{border-color:var(--soft)}
+.view>.quiet{align-self:start}
+
+.wait,.progress,.meter{height:8px;border-radius:9px;background:var(--sunk);overflow:hidden}
+.wait i,.progress i,.meter i{display:block;height:100%;width:100%;background:var(--ink);transform-origin:left;transform:scaleX(0)}
+#go{font-size:1.6rem;font-weight:700;padding:8px 14px;margin-top:6px;border-color:var(--ink)}
+.checks{list-style:none;display:grid;gap:8px}
+.checks li{display:grid;grid-template-columns:22px 1fr;gap:2px 6px}
+.checks li::before{content:"✓";color:var(--good);font-weight:800}
+.checks li.bad::before{content:"✕";color:var(--bad)}
+.checks .fix{grid-column:2;color:var(--soft);font-size:.9375rem}
+#checks-bad li.bad{padding-bottom:8px;border-bottom:1px solid var(--line)}
+#checks-bad b{font-weight:600}
+dl{display:grid;grid-template-columns:1fr auto;gap:8px 12px}
+dt{color:var(--soft)}dd{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.lines{list-style:none;display:grid;gap:6px;font-size:.9375rem;overflow-wrap:anywhere}
+.pretend-word{color:var(--violet);font-weight:600;font-size:.9375rem}
+
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.pad button{border:1.5px solid var(--line);background:none;border-radius:var(--r);height:54px;font-size:.8125rem;line-height:1.15;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad button kbd{display:block;font:inherit;font-weight:700;font-size:1rem}
+.pad button.held{background:var(--drone);border-color:var(--drone);color:var(--panel)}
+#live-sliders{margin-top:12px}
+
+.gauge h3{margin-bottom:2px}
+.big{font-size:1rem;color:var(--soft)}
+.big b{font-size:2rem;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.gauge .big+.meter{margin-top:5px}
+.gauge .meter+.hint{margin-top:4px}
+.station{display:grid;grid-template-columns:72px 1fr 46px;gap:8px;align-items:center;font-size:.9375rem;margin-top:4px}
+.station b{text-align:right;font-variant-numeric:tabular-nums}
+.meter i.careful{background:var(--careful)}.meter i.bad{background:var(--bad)}
+.words{list-style:none;font-size:.875rem;display:grid;gap:5px}
+#clock{color:var(--soft);font-variant-numeric:tabular-nums}
+
+#settings{position:absolute;right:0;top:0;bottom:0;width:360px;max-width:100%;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:10px;box-shadow:-12px 0 30px #0002;z-index:5}
+#settings .head{justify-content:space-between}
+#settings h3{margin-top:10px}
+.toggle{display:flex;justify-content:space-between;align-items:center;padding:6px 0;gap:12px}
+.toggle input{width:20px;height:20px;accent-color:var(--drone)}
+.key{display:flex;justify-content:space-between;align-items:center;padding:4px 0}
+.key button{min-width:110px}
+.key button.waiting{border-color:var(--drone);color:var(--drone)}
+
+/* The stop bar is its own row of the page, so nothing can ever sit on top of it. */
+.stop{display:grid;grid-template-columns:1fr minmax(320px,46%);gap:20px;align-items:center;padding:12px 20px;background:var(--panel);border-top:1px solid var(--line);z-index:10;position:relative}
+#stop-text{display:grid}
+#stop-title{font-size:1.25rem}
+#stop-more{color:var(--soft)}
+#land{height:84px;border-radius:14px;border:0;background:var(--sunk);color:var(--soft);display:grid;align-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+#land b{font-size:2rem;font-weight:800;line-height:1.1;letter-spacing:.02em}
+#land span{font-size:.9375rem}
+body[data-air] #land{background:var(--land);color:var(--land-ink)}
+body[data-air] #land:hover{filter:brightness(1.05)}
+body[data-air][data-pressed] #land{background:var(--cut);color:var(--cut-ink)}
+body[data-air] #land:active{transform:translateY(2px)}
+
+@media (max-width:1060px){
+  :root{--size:15px}
+  main{grid-template-columns:290px minmax(0,1fr)}
+  .gauges{grid-column:1/-1;grid-row:2;border-left:0;border-top:1px solid var(--line);flex-direction:row;padding:12px 20px;gap:26px;max-height:170px}
+  .gauges>*{flex:1 0 140px}
+}
+@media (max-width:700px){
+  main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 38vh}
+  .flow{border:0;grid-row:1}.sky{grid-row:2}.gauges,.steps{display:none}
+  .bar{justify-content:space-between;padding:8px 14px}
+  .pretend span,#stop-more{display:none}
+  .stop{grid-template-columns:auto 1fr;padding:10px 14px}
+  #land{height:76px}#land b{font-size:1.5rem}
+}
+@media (prefers-reduced-motion:no-preference){#land,.seg button{transition:background-color .12s}}
+</style>
+</head>
+<body data-stage="ready">
+<header class="top">
+  <div class="pretend" role="note"><b>PRETEND DRONES</b><span id="pretend-note">This is a mock-up. Nothing real can move.</span></div>
+  <div class="bar">
+    <h1>SENTINEL <span>drone control</span></h1>
+    <ol class="steps" aria-label="Where you are">
+      <li data-step="ready">Set up</li><li data-step="checks">Checks</li>
+      <li data-step="fly">Fly</li><li data-step="over">How it went</li>
+    </ol>
+    <button class="quiet" id="open-settings" aria-expanded="false" aria-controls="settings">Settings</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel flow" aria-label="What to do now">
+
+    <div class="view" data-view="ready">
+      <h2>Choose a flight</h2>
+      <div class="saved" id="saved">
+        <label for="saved-list">Saved setup</label>
+        <div class="row"><select id="saved-list"></select>
+          <button class="quiet" id="saved-delete">Delete</button></div>
+      </div>
+      <fieldset><legend>Drone</legend><div class="seg" id="drones"></div>
+        <p class="hint" id="both-hint">Two at once isn't available yet. Each drone needs its own start spot first.</p></fieldset>
+      <fieldset><legend>Flight</legend><div class="flights" id="flights"></div></fieldset>
+      <fieldset id="sliders"><legend>Shape</legend><div id="slider-list"></div>
+        <p class="hint" id="fixed-hint"></p></fieldset>
+      <p class="why" id="fit" role="status"></p>
+      <div class="row" id="save-row"><input id="save-name" type="text" maxlength="40" placeholder="Name this setup" aria-label="Name this setup">
+        <button class="quiet" id="save">Save</button></div>
+      <label class="problem-pick" id="problem-row">Practice a problem
+        <select id="problem"></select></label>
+      <button class="main" id="check">Run the checks</button>
+    </div>
+
+    <div class="view" data-view="listening">
+      <h2>Checking the drone</h2>
+      <p>Keep it still. This takes a few seconds.</p>
+      <div class="wait"><i id="wait"></i></div>
+      <button class="quiet" data-do="cancel">Cancel</button>
+    </div>
+
+    <div class="view" data-view="asking">
+      <h2>Ready when you are</h2>
+      <p>Safety glasses on, supervisor here, everyone clear?</p>
+      <form id="go-form" autocomplete="off">
+        <label for="go">Type <b>go</b> and press ENTER to take off</label>
+        <input id="go" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="20">
+      </form>
+      <p class="hint">Anything else cancels. Keep this page in view while it flies. If it's hidden or closed for 1 second, the drone lands.</p>
+      <button class="quiet" data-do="cancel">Cancel</button>
+      <h3>Checks passed</h3><ul class="checks" id="checks-ok"></ul>
+    </div>
+
+    <div class="view" data-view="blocked">
+      <h2 id="blocked-title">Not flying</h2>
+      <ul class="checks" id="checks-bad"></ul>
+      <div class="row"><button class="main" id="again">Run the checks again</button>
+        <button class="quiet" data-do="back">Change the flight</button></div>
+    </div>
+
+    <div class="view" data-view="fly">
+      <h2 id="fly-title">Flying</h2>
+      <p id="fly-text"></p>
+      <div class="progress"><i id="progress"></i></div>
+      <div id="steer">
+        <h3>Move the target</h3>
+        <p class="hint">Hold a key or a button, or drag the target in the view. It slows down and stops when you let go.</p>
+        <div class="pad" id="pad"></div>
+        <div id="live-sliders"></div>
+      </div>
+    </div>
+
+    <div class="view" data-view="over">
+      <h2 id="over-title"></h2>
+      <p class="pretend-word">Pretend flight. These numbers test the program. They are not a result.</p>
+      <dl id="result"></dl>
+      <ul class="lines" id="result-lines"></ul>
+      <button class="main" id="new">Set up another flight</button>
+    </div>
+  </section>
+
+  <section class="sky" aria-label="Live view">
+    <canvas id="view" aria-label="The drone from above and from the side"></canvas>
+  </section>
+
+  <section class="panel gauges" aria-label="Instruments" id="gauges">
+    <div class="doing"><h2 id="doing">On the ground</h2><p id="clock">Motors off</p></div>
+    <div class="gauge" data-gauge="off"><h3>Off its spot</h3><p class="big"><b id="off">0</b> cm</p>
+      <div class="meter"><i id="off-bar"></i></div><p class="hint">Lands at <span id="off-limit">30</span> cm</p></div>
+    <div class="gauge" data-gauge="height"><h3>Height</h3><p class="big"><b id="height">0.00</b> m</p></div>
+    <div class="gauge" data-gauge="battery"><h3>Battery</h3><p class="big"><b id="battery">0.00</b> V</p>
+      <div class="meter"><i id="battery-bar"></i></div><p class="hint">Takes off above <span id="battery-go">4.1</span> V. Lands below <span id="battery-land">3.6</span> V</p></div>
+    <div class="gauge" data-gauge="signal"><h3>Base stations</h3>
+      <div class="station"><span>Station 1</span><div class="meter"><i id="station-1"></i></div><b id="station-1-text">0%</b></div>
+      <div class="station"><span>Station 2</span><div class="meter"><i id="station-2"></i></div><b id="station-2-text">0%</b></div></div>
+    <div class="gauge" data-gauge="speed-check"><h3>How smooth</h3>
+      <p class="hint"><span id="fps">0</span> pictures a second<br><span id="rate">0</span> commands a second<br>Longest gap <span id="gap">0</span> ms</p></div>
+    <div class="gauge" data-gauge="words"><h3>What happened</h3><ol class="words" id="words"></ol></div>
+  </section>
+
+  <aside id="settings" class="panel" aria-label="Settings" hidden>
+    <div class="row head"><h2>Settings</h2><button class="quiet" id="close-settings">Close</button></div>
+    <h3>Look</h3>
+    <div class="seg" id="theme"></div>
+    <h3>What shows</h3><div id="shows"></div>
+    <h3>Feel</h3><div id="feel"></div>
+    <h3>Keys</h3><p class="hint">Press one to change it. ENTER and Ctrl+C always land and can't be changed.</p>
+    <div id="keys"></div>
+    <button class="quiet" id="reset">Put everything back</button>
+  </aside>
+</main>
+
+<footer class="stop" aria-label="Stop">
+  <div id="stop-text"><b id="stop-title">On the ground</b><span id="stop-more"></span></div>
+  <button id="land" type="button"><b id="land-word">LAND</b><span id="land-more">or press ENTER</span></button>
+</footer>
+<div class="sr" role="alert" id="alert"></div>
+<script>
+'use strict';
+/* MOCK-UP ONLY. A made-up drone inside the page, so the screen can be tried with no program.
+   The real app replaces this whole part with our own flight code. */
+window.makeLink = () => {
+  const LIMITS = {off_m: 0.30, battery_go: 4.1, battery_land: 3.6};
+  const size = (v, name = 'Size') => ({id: 'size', name, unit: 'm', min: 0.1, max: 1.2, step: 0.05, value: v});
+  const more = [{id: 'speed', name: 'Speed', unit: 'm/s', min: 0.1, max: 0.5, step: 0.05, value: 0.3},
+    {id: 'height', name: 'Height', unit: 'm', min: 0.5, max: 1.6, step: 0.05, value: 1.2},
+    {id: 'laps', name: 'Laps', unit: '', min: 1, max: 20, step: 1, value: 5, digits: 0}];
+  const fixed = [{id: 'up', name: 'Time in the air', unit: 's', min: 5, max: 60, step: 1, value: 20, digits: 0}];
+  const note = 'Always 0.4 m high and 0.2 m/s, the numbers we practice with.';
+  const options = {
+    first: {drone: 'Drone 1', flight: 'hover'},
+    drones: [{name: 'Drone 1', ok: true}, {name: 'Drone 2', ok: true}, {name: 'Both', ok: false}],
+    flights: [{id: 'hover', name: 'Hover', sliders: fixed, note: 'Up over X 1 and back down. ' + note},
+      {id: 'trip', name: 'X 1 to X 2', sliders: [], note},
+      {id: 'line', name: 'Line', sliders: [size(0.6, 'Length'), ...more]},
+      {id: 'circle', name: 'Circle', sliders: [size(0.25, 'Width'), ...more]},
+      {id: 'ellipse', name: 'Ellipse', sliders: [size(0.4, 'Length'), ...more]},
+      {id: 'helix', name: 'Helix', sliders: [size(0.25, 'Width'), ...more]}],
+    problems: [{id: '', name: 'None'}, {id: 'battery', name: 'Low battery before takeoff'},
+      {id: 'turned', name: 'Drone turned the wrong way'}, {id: 'station', name: 'Base station 2 blocked'},
+      {id: 'push', name: 'Something pushes it in the air'}]};
+  const CHECKS = [['battery', 'Battery is full enough', 'The battery is at 3.92 V. It needs 4.1 V', 'Put in a charged battery.'],
+    ['turned', 'Pointing the right way', 'The drone is turned 48 degrees', 'Turn its front (the antenna side) toward X 2.'],
+    ['station', 'Both base stations are heard', 'Base station 2 is heard only 31% of the time', 'Move whatever blocks its view, or turn the drone.'],
+    ['', 'On its start spot', '', ''], ['', 'Radio link and readings', '', ''], ['', 'Landing app on the drone answers', '', '']];
+  let on, stage = 'ready', words = [], setup, problem = '', checks = [], presses = 0, plan, result = null, why = '';
+  let t = 0, n = 0, clock = performance.now(), due = 0, p = [0, 0, 0], v = [0, 0, 0], volts = 4.15, land = null, far = 0;
+  let shift = [0, 0, 0], drift = [0, 0, 0], want = [0, 0, 0], pull = null, rate = 0.2, pace = 1, lead = 0, gone = null, acted = 0;
+  const say = w => { words.push(w); };
+  const info = () => on.onInfo({stage, options, limits: LIMITS, words: words.slice(), checks, presses, result, why, can_steer: true,
+    listen_s: 2.5, live: [{id: 'pace', name: 'Flying speed', unit: '×', min: 0.5, max: 1.5, step: 0.05, value: 1},
+      {id: 'rate', name: 'Target speed', unit: 'm/s', min: 0.1, max: 0.4, step: 0.05, value: 0.2}]});
+  const go = s => { stage = s; info(); };
+
+  function makePlan(s) {
+    const marks = s.flight === 'hover' || s.flight === 'trip', get = id => s[s.flight + '.' + id];
+    const c = marks ? [0, 0] : [1.5, 0], z = marks ? 0.4 : +get('height'), speed = marks ? 0.2 : +get('speed');
+    const r = marks ? 0 : get('size') / 2, turn = 2 * Math.PI;
+    const shapes = {hover: () => [0, 0, 0], trip: u => [u, 0, 0],
+      line: u => [r * Math.cos(turn * u), 0, 0], circle: u => [r * Math.cos(turn * u), r * Math.sin(turn * u), 0],
+      ellipse: u => [r * Math.cos(turn * u), r / 2 * Math.sin(turn * u), 0],
+      helix: u => [r * Math.cos(6 * turn * u), r * Math.sin(6 * turn * u), -0.3 * Math.abs(2 * u - 1)]};
+    const shape = shapes[s.flight], laps = s.flight === 'trip' || s.flight === 'hover' ? 1 : +get('laps');
+    const pts = []; let long = 0;
+    for (let i = 0; i <= 240; i++) { pts.push(shape(i / 240)); if (i) long += Math.hypot(...pts[i].map((q, j) => q - pts[i - 1][j])); }
+    const lap = s.flight === 'hover' ? +get('up') : long / speed;
+    const first = pts[0], up = z + first[2], over = Math.hypot(first[0], first[1]) / speed;
+    const climb = up / 0.3 + 0.6, ready = climb + (marks ? (s.flight === 'trip' ? 2 : 0) : over + 0.6), flown = ready + lap * laps;
+    const ease = u => u * u * (3 - 2 * u), last = s.flight === 'trip' ? [1, 0] : [0, 0];
+    const back = marks ? (s.flight === 'trip' ? 2 : 0) : over + 0.6;
+    const spot = a => {
+      if (a < climb) return [c[0], c[1], up * ease(clamp(a / climb, 0, 1))];
+      if (a < ready) { const u = ease((a - climb) / (ready - climb)); return [c[0] + (marks ? 0 : first[0] * u), c[1] + (marks ? 0 : first[1] * u), up]; }
+      if (a < flown) { const u = (a - ready) / lap, q = shape(s.flight === 'trip' ? ease(u) : u % 1); return [c[0] + q[0], c[1] + q[1], z + q[2]]; }
+      const u = ease(clamp((a - flown) / (back || 1), 0, 1)), e = s.flight === 'trip' ? [1, 0, 0] : shape(0);
+      return s.flight === 'trip' ? [1, 0, z] : [c[0] + e[0] * (1 - u), c[1] + e[1] * (1 - u), z + e[2]];
+    };
+    return {spot, end: flown + back, last: [c[0] + last[0], c[1] + last[1]], start: c, z,
+      path: [[c[0], c[1], 0], [c[0], c[1], up], ...pts.map(q => [c[0] + q[0], c[1] + q[1], z + q[2]])],
+      marks: marks ? [{name: 'X 1', x: 0, y: 0}, {name: 'X 2', x: 1, y: 0}] : [], flaps_x: marks ? undefined : -0.75};
+  }
+  function preview(s) {
+    const m = makePlan(s), top = s.flight === 'helix' ? 0.8 : 0.5, ranges = {};
+    if (!m.marks.length) {
+      const h = s[s.flight + '.height'];
+      ranges.size = [0.1, s.flight === 'circle' || s.flight === 'helix' ? 1.0 : 1.2]; ranges.height = [top, 1.35];
+      const lap = (m.end - 5) / s[s.flight + '.laps'];
+      ranges.laps = [1, clamp(Math.floor(220 / lap), 1, 20)];
+      for (const id in ranges) s[s.flight + '.' + id] = clamp(s[s.flight + '.' + id], ...ranges[id]);
+    }
+    return {ok: true, why: [], ranges, ...makePlan(s), spot: undefined};
+  }
+  function takeOff() {
+    t = -0.3; presses = 0; land = null; far = 0; shift = [0, 0, 0]; drift = [0, 0, 0]; want = [0, 0, 0]; pull = null; lead = 0; pace = 1; rate = 0.2;
+    p = [...plan.start, 0]; v = [0, 0, 0]; words = []; say('Took off'); go('flying');
+  }
+  function comeDown(reason) {
+    if (!land) { land = {from: [...p], t: 0}; if (reason) say('Landing: ' + reason); go('landing'); }
+  }
+  function over(title) {
+    const name = options.flights.find(f => f.id === setup.flight).name;
+    result = {title, numbers: [['Flight', name], ['Time in the air', `${Math.max(t, 0).toFixed(0)} s`],
+      ['Farthest off its spot', `${(far * 100).toFixed(0)} cm`], ['Battery at the end', `${volts.toFixed(2)} V`]],
+      lines: ['Mock-up: nothing was saved.']};
+    land = null; go('over');
+  }
+  function oneStep(dt) {
+    let goal = null, off = 0;
+    if (stage === 'flying' || stage === 'landing') {
+      t += dt; volts -= 0.0011 * dt;
+      // The target speeds up and slows down gently, and stops when it's let go.
+      for (let i = 0; i < 3; i++) {
+        let aim = want[i] * rate;
+        if (pull && i < 2) { const left = pull[i] - shift[i]; aim = Math.sign(left) * Math.min(rate * 1.5, Math.sqrt(2 * 0.45 * Math.abs(left))); }
+        drift[i] += clamp(aim - drift[i], -0.5 * dt, 0.5 * dt);
+        const next = clamp(shift[i] + drift[i] * dt, i === 2 ? -0.15 : -0.6, i === 2 ? 0.5 : 0.6);
+        if (next !== shift[i] + drift[i] * dt) drift[i] = 0;
+        shift[i] = next;
+      }
+      if (stage === 'flying') {
+        lead += (pace - 1) * dt;
+        const q = plan.spot(Math.max(t + lead, 0)); goal = [q[0] + shift[0], q[1] + shift[1], q[2] + (q[2] > 0.2 ? shift[2] : 0)];
+        if (t + lead > plan.end) comeDown('');
+      }
+      if (land) { land.t += dt; goal = [land.from[0], land.from[1], Math.max(land.from[2] - 0.25 * land.t, 0)]; }
+      const pushed = problem === 'push' && t > 6 && t < 7.2 ? 2.6 : 0;
+      for (let i = 0; i < 3; i++) {
+        v[i] += (60 * (goal[i] - p[i]) - 11 * v[i] + (i === 1 ? pushed * 11 : 0) + (Math.random() - 0.5) * 2.4) * dt;
+        p[i] = i === 2 ? Math.max(0, p[i] + v[i] * dt) : p[i] + v[i] * dt;
+      }
+      off = Math.hypot(...p.map((q, i) => q - goal[i])); far = Math.max(far, off);
+      if (stage === 'flying' && off > 0.3) { say(`It was ${(off * 100).toFixed(0)} cm off its spot`); comeDown('too far off its spot'); }
+      if (land && p[2] < 0.02 && goal[2] === 0) over(words.some(w => w.startsWith('Landing:')) ? 'Landed early' : 'Flew it all');
+    } else if (stage === 'cut') {
+      v[2] -= 9.81 * dt; p[2] = Math.max(0, p[2] + v[2] * dt); if (!p[2]) { stage = 'landing'; over('Motors cut. It dropped'); }
+    }
+    const doing = {flying: 'Flying', landing: 'Landing gently', over: 'On the ground'}[stage] || 'On the ground';
+    return {n: ++n, stage, at: clock, t, end: plan ? plan.end : 0, p: [...p], g: goal, yaw: problem === 'turned' ? 48 : 0,
+      v: problem === 'battery' ? 3.92 : volts, s: [1, problem === 'station' ? 0.31 : 1], off, doing, shift: [...shift], rate: 50, gap: 20};
+  }
+  function run() {
+    const now = performance.now();
+    if (now - clock > 1000 && (stage === 'flying')) comeDown('this page was hidden or froze');
+    if (now - clock > 400) clock = now - 20;
+    while (clock + 20 <= now) { clock += 20; const f = oneStep(0.02); if (setup || stage !== 'ready') on.onFrame(f); }
+    requestAnimationFrame(run);
+  }
+  return {
+    start(hooks) { on = hooks; setTimeout(() => { info(); run(); }, 0); },
+    async send(what, data) {
+      if (what === 'preview') { if (stage === 'ready') { setup = data.setup; plan = makePlan(setup); p = [...plan.start, 0]; } return preview(data.setup); }
+      if (what === 'check') {
+        setup = {...data.setup}; problem = data.problem; plan = makePlan(setup); p = [...plan.start, 0]; volts = 4.15; go('listening');
+        setTimeout(() => {
+          if (stage !== 'listening') return;
+          checks = CHECKS.map(([id, name, bad, fix]) => ({name, ok: !id || id !== problem, problem: bad, fix}));
+          go(checks.every(c => c.ok) ? 'asking' : 'blocked');
+        }, 2500);
+      } else if (what === 'line' && stage === 'asking') {
+        if (data.text.trim().toLowerCase() === 'go') takeOff();
+        else { checks = []; why = 'Not flying. You didn\'t type go'; go('blocked'); }
+      } else if (what === 'cancel' || what === 'back') { words = []; go('ready'); }
+      else if (what === 'press' && (stage === 'flying' || stage === 'landing')) {
+        presses++;
+        if (presses > 1) { say('Motors cut'); stage = 'cut'; v[2] = 0; } else { say('You pressed ' + data.from); comeDown('you asked'); }
+        info2();
+      } else if (what === 'steer') {
+        if (data.push) want = data.push;
+        if ('drag' in data) pull = data.drag;
+        if (data.pace) pace = data.pace;
+        if (data.rate) rate = data.rate;
+      }
+    }};
+  function info2() { const was = stage; if (was === 'cut') stage = 'landing'; info(); stage = was; }
+};
+</script>
+<script>
+'use strict';
+/* The screen. It shows what the program says and sends back what the person does.
+   It never decides anything about safety: the flight program does that.
+
+   window.makeLink() gives the connection to the program. */
+
+const $ = id => document.getElementById(id);
+const all = (where, root = document) => [...root.querySelectorAll(where)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const AIR = new Set(['flying', 'landing']);
+const STEP_OF = {ready: 'ready', listening: 'checks', asking: 'checks', blocked: 'checks',
+                 flying: 'fly', landing: 'fly', over: 'over'};
+
+// ---------- what this person likes, kept in this browser ----------
+
+const DEFAULTS = {
+  theme: 'auto', feelKeys: 1, feelDrag: 1,
+  shows: {off: true, height: true, battery: true, signal: true, words: true, trail: true,
+          side: true, 'speed-check': false},
+  keys: {away: 'ArrowUp', fans: 'ArrowDown', cooler: 'ArrowLeft', desk: 'ArrowRight',
+         up: 'w', down: 's'}};
+const SHOWS = {off: 'Off its spot', height: 'Height', battery: 'Battery', signal: 'Base stations',
+               words: 'What happened', trail: 'Trail behind the drone', side: 'View from the side',
+               'speed-check': 'How smooth it runs'};
+const MOVES = {away: ['Forward', [1, 0, 0]], fans: ['Back', [-1, 0, 0]],
+               cooler: ['Left', [0, 1, 0]], desk: ['Right', [0, -1, 0]],
+               up: ['Higher', [0, 0, 1]], down: ['Lower', [0, 0, -1]]};
+function remember(name, value) { try { localStorage.setItem(name, JSON.stringify(value)); } catch {} }
+function recall(name) { try { return JSON.parse(localStorage.getItem(name)); } catch { return null; } }
+function likesFrom(old) {
+  old = old || {};
+  return {...DEFAULTS, ...old, shows: {...DEFAULTS.shows, ...old.shows},
+          keys: {...DEFAULTS.keys, ...old.keys}};
+}
+let likes = likesFrom(recall('sentinel-likes'));
+let saved = recall('sentinel-setups') || {};
+
+// ---------- the newest things the program said ----------
+
+let info = null;               // changes now and then: stage, checks, words, result
+let plan = null;               // the answer to the last preview: path, allowed ranges
+let frames = [];               // the last few moments, to draw smoothly between them
+let trail = [];
+let setup = null;
+let answering = false, askAgain = false;
+const inAir = () => !!info && AIR.has(info.stage);
+
+const link = window.makeLink();
+
+function send(what, data) {
+  return Promise.resolve(link.send(what, data)).catch(() => undefined);
+}
+
+// ---------- stopping. Read this part first ----------
+
+/* One press = one call to press(). The program counts them, not this page:
+   the first lands, the second cuts. */
+function press(from) {
+  send('press', {from, at: performance.timeOrigin + performance.now()});
+  if (inAir()) $('land').animate?.([{transform: 'scale(.985)'}, {transform: 'none'}], 120);
+}
+
+addEventListener('keydown', event => {
+  const enter = event.key === 'Enter', ctrlC = event.ctrlKey && event.key.toLowerCase() === 'c';
+  if (!enter && !ctrlC) return;
+  if (inAir()) {
+    // Before anything else on the page sees it, so a button with the focus can't add a second press.
+    event.preventDefault(); event.stopImmediatePropagation();
+    if (!event.repeat) press(enter ? 'ENTER' : 'Ctrl+C');
+  } else if (enter && event.repeat) {
+    event.preventDefault(); event.stopImmediatePropagation();      // a held key never answers a question
+  }
+}, true);
+addEventListener('keyup', event => {
+  if (event.key === 'Enter' && inAir()) { event.preventDefault(); event.stopImmediatePropagation(); }
+}, true);
+
+const land = $('land');
+land.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || !info) return;
+  event.preventDefault();
+  if (inAir()) press('button');
+});
+land.addEventListener('click', event => {       // only the space bar or a screen reader: detail is 0
+  if (event.detail === 0 && inAir()) press('button');
+});
+
+// ---------- before takeoff ----------
+
+$('go-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const text = $('go').value;
+  $('go').value = '';
+  send('line', {text});
+});
+all('[data-do]').forEach(b => b.addEventListener('click', () => send(b.dataset.do)));
+$('check').addEventListener('click', () => send('check', {setup, problem: $('problem').value}));
+$('again').addEventListener('click', () => send('check', {setup, problem: $('problem').value}));
+$('new').addEventListener('click', () => send('back'));
+
+const ICONS = {hover: '<path d="M22 24V9m-5 5 5-5 5 5M12 25h20"/>',
+  trip: '<path d="M6 20V10h32v10M2 24l8 0M34 24h8"/>', line: '<path d="M6 14h32m-5-5 5 5-5 5M11 9l-5 5 5 5"/>',
+  circle: '<circle cx="22" cy="14" r="10"/>', ellipse: '<ellipse cx="22" cy="14" rx="17" ry="9"/>',
+  helix: '<path d="M10 23c0-5 24-3 24-7S10 15 10 11s24-3 24-7"/>'};
+
+function buildSetup() {
+  setup = setup || {...info.options.first};
+  $('drones').innerHTML = ''; $('flights').innerHTML = '';
+  for (const d of info.options.drones) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = d.name; b.disabled = !d.ok; b.dataset.id = d.name;
+    b.onclick = () => { setup.drone = d.name; changed(); };
+    $('drones').append(b);
+  }
+  for (const f of info.options.flights) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.id = f.id;
+    b.innerHTML = `<svg viewBox="0 0 44 28" aria-hidden="true">${ICONS[f.id] || ''}</svg>`;
+    b.append(f.name);
+    b.onclick = () => { setup.flight = f.id; buildSliders(); changed(); };
+    $('flights').append(b);
+  }
+  $('problem-row').hidden = !(info.options.problems || []).length;
+  $('problem').innerHTML = '';
+  for (const p of info.options.problems || []) $('problem').add(new Option(p.name, p.id));
+  buildSliders(); listSaved(); changed();
+}
+const flightNow = () => info.options.flights.find(f => f.id === setup.flight);
+
+function slider(s, value, onInput) {
+  const row = document.createElement('div');
+  row.className = 'slider';
+  const id = 'slider-' + s.id;
+  const label = document.createElement('label'); label.htmlFor = id; label.textContent = s.name;
+  const out = document.createElement('output'); out.htmlFor = id;
+  const input = Object.assign(document.createElement('input'),
+    {type: 'range', id, min: s.min, max: s.max, step: s.step});
+  input.value = value;
+  const shown = v => `${Number(v).toFixed(s.digits ?? 2)} ${s.unit}`.trim();
+  const paint = () => { out.value = shown(input.value); input.setAttribute('aria-valuetext', out.value); };
+  input.range = (lo, hi) => {             // the part of the slider the checks allow
+    const share = v => 100 * (v - s.min) / (s.max - s.min);
+    input.allowed = [lo, hi];
+    input.style.setProperty('--from', share(lo) + '%'); input.style.setProperty('--to', share(hi) + '%');
+  };
+  input.addEventListener('input', () => {
+    const [lo, hi] = input.allowed || [s.min, s.max];
+    if (+input.value < lo - 1e-9 || +input.value > hi + 1e-9) input.value = clamp(+input.value, lo, hi);
+    paint(); onInput(+input.value);
+  });
+  input.show = v => { input.value = v; paint(); };
+  input.range(s.min, s.max); paint();
+  row.append(label, out, input);
+  return {row, input};
+}
+let sliders = {};
+function buildSliders() {
+  const f = flightNow();
+  $('slider-list').innerHTML = ''; sliders = {};
+  $('sliders').querySelector('legend').textContent = f.sliders.length ? 'Shape and speed' : 'Height and speed';
+  for (const s of f.sliders) {
+    const key = f.id + '.' + s.id;
+    if (setup[key] === undefined) setup[key] = s.value;
+    const made = slider(s, setup[key], v => { setup[key] = v; changed(); });
+    sliders[s.id] = made.input; $('slider-list').append(made.row);
+  }
+  $('fixed-hint').textContent = f.note || '';
+}
+/* Ask the program what this setup looks like and if it fits. One question at a time, so a
+   fast slider can't pile them up. */
+async function changed() {
+  for (const b of $('drones').children) b.setAttribute('aria-pressed', b.dataset.id === setup.drone);
+  for (const b of $('flights').children) b.setAttribute('aria-pressed', b.dataset.id === setup.flight);
+  if (answering) { askAgain = true; return; }
+  answering = true;
+  do {
+    askAgain = false;
+    const answer = await send('preview', {setup});
+    if (!answer) continue;
+    plan = answer;
+    for (const [id, [lo, hi]] of Object.entries(answer.ranges || {})) sliders[id]?.range(lo, hi);
+    const why = answer.why || [];
+    $('fit').textContent = why.length ? "Doesn't fit: " + why.join('. ') : '';
+    $('check').disabled = !answer.ok;
+  } while (askAgain);
+  answering = false;
+}
+
+function listSaved() {
+  const names = Object.keys(saved).sort();
+  $('saved').hidden = !names.length;
+  $('saved-list').innerHTML = '';
+  $('saved-list').add(new Option('Pick one', ''));
+  for (const name of names) $('saved-list').add(new Option(name, name));
+}
+$('saved-list').addEventListener('change', () => {
+  const one = saved[$('saved-list').value];
+  if (one) { setup = {...info.options.first, ...one}; buildSliders(); changed(); }
+});
+$('saved-delete').addEventListener('click', () => {
+  delete saved[$('saved-list').value]; remember('sentinel-setups', saved); listSaved();
+});
+function saveSetup() {
+  const name = $('save-name').value.trim();
+  if (!name) { $('save-name').focus(); return; }
+  saved[name] = {...setup}; remember('sentinel-setups', saved); listSaved();
+  $('saved-list').value = name; $('save-name').value = '';
+}
+$('save').addEventListener('click', saveSetup);
+$('save-name').addEventListener('keydown', e => { if (e.key === 'Enter') saveSetup(); });
+
+// ---------- moving the target while it flies ----------
+
+const held = new Set();
+let drag = null;
+function push() {
+  const way = [0, 0, 0];
+  for (const m of held) MOVES[m][1].forEach((v, i) => way[i] += v);
+  send('steer', {push: way.map(v => clamp(v, -1, 1) * likes.feelKeys)});
+  all('#pad button').forEach(b => b.classList.toggle('held', held.has(b.dataset.move)));
+}
+function hold(move, on) {
+  if (on === held.has(move)) return;
+  on ? held.add(move) : held.delete(move);
+  push();
+}
+function letGo() {
+  if (held.size) { held.clear(); push(); }
+  if (drag) { drag = null; send('steer', {drag: null}); $('view').classList.remove('grabbing'); }
+}
+const keyName = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+const typing = e => e.target.matches?.('input,select,textarea');
+addEventListener('keydown', event => {
+  if (!inAir() || !info.can_steer || typing(event) || event.ctrlKey || event.metaKey || event.altKey) return;
+  const move = Object.keys(MOVES).find(m => likes.keys[m] === keyName(event));
+  if (move) { event.preventDefault(); hold(move, true); }
+});
+addEventListener('keyup', event => {
+  const move = Object.keys(MOVES).find(m => likes.keys[m] === keyName(event));
+  if (move) hold(move, false);
+});
+addEventListener('blur', letGo);
+document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+
+const NAMES = {ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ' ': 'Space'};
+const keyText = k => NAMES[k] || (k.length === 1 ? k.toUpperCase() : k);
+function buildPad() {
+  $('pad').innerHTML = '';
+  for (const m of [null, 'away', null, 'up', 'cooler', 'fans', 'desk', 'down']) {
+    if (!m) { $('pad').append(document.createElement('span')); continue; }
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.move = m;
+    b.innerHTML = `<kbd>${keyText(likes.keys[m])}</kbd>`; b.append(MOVES[m][0]);
+    b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); hold(m, true); });
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(end, () => hold(m, false));
+    $('pad').append(b);
+  }
+}
+let liveSliders = {};
+function buildLive() {
+  $('live-sliders').innerHTML = ''; liveSliders = {};
+  for (const s of info.live || []) {
+    const made = slider(s, s.value, v => send('steer', {[s.id]: v}));
+    liveSliders[s.id] = made.input; $('live-sliders').append(made.row);
+  }
+}
+
+// ---------- what the program says ----------
+
+function onInfo(news) {
+  const before = info;
+  info = news;
+  document.body.dataset.stage = info.stage;
+  document.body.toggleAttribute('data-air', inAir());
+  document.body.toggleAttribute('data-pressed', inAir() && info.presses > 0);
+  if (!before) buildSetup();
+  if (!before || before.stage !== info.stage) newStage(before && before.stage);
+  const view = AIR.has(info.stage) ? 'fly' : info.stage;
+  all('.view').forEach(v => v.classList.toggle('on', v.dataset.view === view));
+  all('.steps li').forEach(li => li.dataset.step === STEP_OF[info.stage]
+    ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current'));
+  $('land-word').textContent = inAir() && info.presses > 0 ? 'CUT MOTORS, IT DROPS' : 'LAND';
+  $('land-more').textContent = !inAir() ? 'Works once it is flying'
+    : info.presses > 0 ? 'or press ENTER again' : 'or press ENTER';
+  $('stop-title').textContent = info.stage === 'landing' ? (info.presses ? 'Landing gently' : 'Landing')
+    : info.stage === 'flying' ? 'In the air' : 'On the ground';
+  $('stop-more').textContent = !inAir() ? '' : info.presses
+    ? 'A second press stops the motors and it falls.' : 'Once lands it gently. Twice cuts the motors.';
+  checks(); words(); result();
+  const limits = info.limits;
+  $('off-limit').textContent = Math.round(limits.off_m * 100);
+  $('battery-go').textContent = limits.battery_go; $('battery-land').textContent = limits.battery_land;
+  $('steer').hidden = !info.can_steer || info.stage !== 'flying';
+  $('view').classList.toggle('grab', !$('steer').hidden);
+  if (info.stage !== 'flying') letGo();
+}
+function newStage(before) {
+  if (info.stage === 'asking') { $('go').value = ''; setTimeout(() => $('go').focus(), 0); }
+  if (info.stage === 'flying') {
+    document.activeElement?.blur(); trail = []; buildLive();
+    if (innerWidth < 1060) closeSettings();
+  }
+  if (info.stage === 'listening') {
+    $('wait').animate([{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}],
+      {duration: info.listen_s * 1000, fill: 'forwards'});
+  }
+  if (info.stage === 'ready' && before) { trail = []; changed(); }
+  const title = {flying: 'Flying', landing: 'Landing', over: 'It is down', blocked: 'Not flying',
+                 asking: 'Checks passed. Type go to fly'}[info.stage];
+  if (title) $('alert').textContent = title;
+}
+function item(c) {
+  const li = document.createElement('li');
+  if (c.ok) { li.textContent = c.name; return li; }
+  li.className = 'bad';
+  const b = document.createElement('b'); b.textContent = c.problem; li.append(b);
+  if (c.fix) { const s = document.createElement('span'); s.className = 'fix'; s.textContent = c.fix; li.append(s); }
+  return li;
+}
+function checks() {
+  const list = info.checks || [];
+  $('checks-ok').replaceChildren(...list.filter(c => c.ok).map(item));
+  $('checks-bad').replaceChildren(...[...list].sort((a, b) => a.ok - b.ok).map(item));
+  const bad = list.filter(c => !c.ok).length;
+  $('blocked-title').textContent = bad ? `Not flying: ${bad} thing${bad > 1 ? 's' : ''} to fix` : (info.why || 'Not flying');
+}
+function words() {
+  $('words').replaceChildren(...(info.words || []).slice(-7).reverse().map(w => {
+    const li = document.createElement('li'); li.textContent = w; return li; }));
+}
+function result() {
+  const r = info.result;
+  if (!r) return;
+  $('over-title').textContent = r.title;
+  $('result').replaceChildren(...r.numbers.flatMap(([name, value]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = name; dd.textContent = value; return [dt, dd]; }));
+  $('result-lines').replaceChildren(...r.lines.map(t => {
+    const li = document.createElement('li'); li.textContent = t; return li; }));
+}
+let offset = null;             // this page's clock minus the program's, for smooth drawing
+function onFrame(f) {
+  f.here = performance.now();
+  const way = f.here - f.at;
+  offset = offset === null || way < offset || way > offset + 400 ? way : offset + (way - offset) * 0.002;
+  frames.push(f);
+  if (frames.length > 40) frames.shift();
+  if (AIR.has(f.stage) && likes.shows.trail) {
+    trail.push(f.p); if (trail.length > 1500) trail.shift();
+  }
+}
+function onGone(text) {
+  $('pretend-note').textContent = text; $('alert').textContent = text;
+  document.body.dataset.gone = ''; $('stop-title').textContent = text;
+}
+
+// ---------- drawing ----------
+
+const canvas = $('view'), ctx = canvas.getContext('2d');
+let colors = {}, size = [0, 0], dpr = 1, camera = null;
+function readColors() {
+  const css = getComputedStyle(document.documentElement);
+  for (const n of ['floor', 'panel', 'ink', 'soft', 'line', 'drone', 'goal', 'grid', 'land', 'violet', 'bad'])
+    colors[n] = css.getPropertyValue('--' + n).trim();
+}
+new ResizeObserver(() => {
+  const box = canvas.getBoundingClientRect(); dpr = Math.min(devicePixelRatio || 1, 2);
+  size = [box.width, box.height]; canvas.width = box.width * dpr; canvas.height = box.height * dpr;
+}).observe(canvas);
+
+/* A moment 50 ms ago, between two frames. Waiting that little makes the motion even. */
+function moment(now) {
+  if (!frames.length) return null;
+  const at = now - offset - 50;
+  let i = frames.length - 1;
+  while (i > 0 && frames[i - 1].at > at) i--;
+  const b = frames[i], a = frames[i - 1];
+  if (!a || b.at <= at || b.at === a.at) return b;
+  const s = clamp((at - a.at) / (b.at - a.at), 0, 1), mix = (p, q) => p && q ? p.map((v, k) => v + (q[k] - v) * s) : q;
+  return {...b, p: mix(a.p, b.p), g: mix(a.g, b.g), shift: mix(a.shift, b.shift)};
+}
+function bounds(shift) {
+  const xs = plan.path.map(p => p[0]), ys = plan.path.map(p => p[1]), zs = plan.path.map(p => p[2]);
+  const edge = 0.42, [dx, dy] = shift || [0, 0];
+  return {x0: Math.min(...xs) - edge + Math.min(0, dx), x1: Math.max(...xs) + edge + Math.max(0, dx),
+          y0: Math.min(...ys) - edge + Math.min(0, dy), y1: Math.max(...ys) + edge + Math.max(0, dy),
+          z1: Math.max(...zs) + 0.35 + Math.max(0, shift ? shift[2] : 0)};
+}
+function glide(to, dt) {       // the view eases to a new size instead of jumping
+  if (!camera) return camera = {...to};
+  const part = matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 1 - Math.exp(-dt / 120);
+  for (const k in to) camera[k] += (to[k] - camera[k]) * part;
+  return camera;
+}
+let top_ = null, lastDraw = 0, pictures = 0, countedAt = 0;
+function line(points, color, width, dash) {
+  ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+}
+function text(words, x, y, color, px = 13, align = 'left', weight = 500) {
+  ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.font = `${weight} ${px}px "Avenir Next","Segoe UI",system-ui,sans-serif`; ctx.fillText(words, x, y);
+}
+function ring(x, y, r, color, width, dash, fill) {
+  ctx.beginPath(); ctx.arc(x, y, Math.max(r, 0), 0, 7);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (width) { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); }
+}
+function draw(now) {
+  requestAnimationFrame(draw);
+  const dt = now - lastDraw; lastDraw = now; pictures++;
+  if (now - countedAt > 1000) {
+    $('fps').textContent = window.fps = Math.round(1000 * pictures / (now - countedAt)); pictures = 0; countedAt = now;
+  }
+  const m = moment(now);
+  if (!plan || !size[0]) return;
+  const [W, H] = size, sideW = likes.shows.side && W > 420 ? Math.min(W * 0.3, 260) : 0, pad = 30;
+  const air = !!m && AIR.has(m.stage), shift = m && m.shift || [0, 0, 0];
+  const b = glide(bounds(air ? shift : null), dt);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = colors.floor; ctx.fillRect(0, 0, W, H);
+
+  // ---- from above. The drone's front (downwind) is up, the cooler side is left.
+  const w = W - sideW - 2 * pad, h = H - 2 * pad - 22;
+  const k = Math.min(w / (b.y1 - b.y0), h / (b.x1 - b.x0));
+  const cx = pad + w / 2, cy = pad + 22 + h / 2, mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+  const at = (x, y) => [cx - (y - my) * k, cy - (x - mx) * k];
+  top_ = {back: (px, py) => [mx - (py - cy) / k, my - (px - cx) / k], k};
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W - sideW, H); ctx.clip();
+  const step = k > 260 ? 0.1 : k > 110 ? 0.25 : 0.5, [gx1, gy1] = top_.back(0, 0), [gx0, gy0] = top_.back(W - sideW, H);
+  for (let x = Math.ceil(gx0 / step) * step; x < gx1; x += step) line([at(x, gy0), at(x, gy1)], colors.grid, 1);
+  for (let y = Math.ceil(gy0 / step) * step; y < gy1; y += step) line([at(gx0, y), at(gx1, y)], colors.grid, 1);
+  for (const mark of plan.marks || []) {
+    const [x, y] = at(mark.x, mark.y), r = Math.max(9, 0.085 * k);
+    line([[x - r, y - r], [x + r, y + r]], colors.soft, 5); line([[x + r, y - r], [x - r, y + r]], colors.soft, 5);
+    text(mark.name, x + r + 12, y, colors.soft, 14, 'left', 600);
+  }
+  if (plan.flaps_x !== undefined && plan.flaps_x > gx0) {
+    const [, y] = at(plan.flaps_x, 0);
+    line([[0, y], [W, y]], colors.soft, 6); text('Fan wall. This app never turns it on', cx, y - 16, colors.soft, 13, 'center');
+  }
+  const moved = plan.path.map(p => at(p[0] + shift[0], p[1] + shift[1]));
+  line(moved, colors.soft, 2.5, [2, 7]);
+  if (air && trail.length > 1) {
+    ctx.globalAlpha = 0.45; line(trail.map(p => at(p[0], p[1])), colors.drone, 3); ctx.globalAlpha = 1;
+  }
+  const p = m && (air || m.stage === 'over') ? m.p : [...plan.start, 0];
+  const [x, y] = at(p[0], p[1]);
+  if (air && m.g) {
+    const [a, c] = at(m.g[0], m.g[1]), limit = info.limits.off_m * k;
+    ring(a, c, limit, colors.line, 1.5, [5, 6]);
+    line([[a, c], [x, y]], colors.ink, 1.5); ring(a, c, drag ? 15 : 11, colors.goal, 2.5);
+    line([[a - 4, c], [a + 4, c]], colors.goal, 2); line([[a, c - 4], [a, c + 4]], colors.goal, 2);
+  }
+  drone(x, y, Math.max(20, 0.05 * k), (m && m.yaw || 0) * Math.PI / 180);
+  const bar = step * (step < 0.25 ? 5 : 2);
+  line([[pad, H - 18], [pad + bar * k, H - 18]], colors.ink, 3); text(`${bar} m`, pad + bar * k + 8, H - 18, colors.ink, 13);
+  text('From above', pad, 24, colors.ink, 15, 'left', 600);
+  ctx.restore();
+
+  // ---- from the side
+  if (sideW) {
+    const left = W - sideW, floorY = H - 44, tall = floorY - 62;
+    ctx.fillStyle = colors.panel; ctx.fillRect(left, 0, sideW, H); line([[left, 0], [left, H]], colors.line, 1);
+    text('From the side', left + 16, 24, colors.ink, 15, 'left', 600);
+    const kz = tall / b.z1, kx = Math.min(kz, (sideW - 84) / (b.x1 - b.x0 - 0.6)), up = z => floorY - z * kz;
+    const over = v => left + 46 + (sideW - 62) / 2 + (v - mx) * kx;
+    for (let z = 0; z <= b.z1; z += b.z1 > 1.2 ? 0.5 : 0.2) {
+      line([[left + 46, up(z)], [W - 12, up(z)]], colors.grid, 1); text(z.toFixed(1), left + 38, up(z), colors.soft, 12, 'right');
+    }
+    line([[left + 40, floorY], [W - 10, floorY]], colors.ink, 3); text('meters up', left + 16, H - 18, colors.soft, 12);
+    line(plan.path.map(q => [over(q[0] + shift[0]), up(q[2] + (q[2] > 0 ? shift[2] : 0))]), colors.soft, 2.5, [2, 7]);
+    if (air && m.g) ring(over(m.g[0]), up(m.g[2]), 9, colors.goal, 2.5);
+    const sx = over(p[0]), sy = up(Math.max(p[2], 0)) - 4;
+    line([[sx - 15, sy], [sx + 15, sy]], colors.drone, 5); line([[sx - 17, sy - 6], [sx - 7, sy - 6]], colors.drone, 2.5);
+    line([[sx + 7, sy - 6], [sx + 17, sy - 6]], colors.drone, 2.5);
+  }
+  text('PRETEND', W - sideW - 16, 24, colors.violet, 15, 'right', 800);
+  if (m) { gauges(m, now); link.drawn?.(frames[frames.length - 1].n); }
+}
+function drone(x, y, r, yaw) {       // the front has the two darker motors and the pointer
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw - Math.PI / 2);
+  const a = r * 0.72;
+  line([[-a, -a], [a, a]], colors.drone, r * 0.2); line([[-a, a], [a, -a]], colors.drone, r * 0.2);
+  for (const [u, v] of [[a, a], [a, -a], [-a, a], [-a, -a]])
+    ring(u, v, r * 0.46, colors.drone, 2.5, null, u > 0 ? colors.drone : colors.panel);
+  ctx.beginPath(); ctx.moveTo(r * 1.5, 0); ctx.lineTo(r * 1.15, -r * 0.24); ctx.lineTo(r * 1.15, r * 0.24);
+  ctx.fillStyle = colors.drone; ctx.fill(); ctx.restore();
+}
+let gaugesAt = 0;
+const bar = (id, share, level) => { const e = $(id); e.style.transform = `scaleX(${clamp(share, 0, 1)})`; e.className = level || ''; };
+function gauges(m, now) {
+  if (now - gaugesAt < 100) return;      // numbers that change faster can't be read
+  gaugesAt = now;
+  const limits = info.limits, air = AIR.has(m.stage);
+  const off = air && Number.isFinite(m.off) ? m.off : 0;
+  $('off').textContent = air && !Number.isFinite(m.off) ? '?' : (off * 100).toFixed(0);
+  bar('off-bar', off / limits.off_m, off > limits.off_m * 0.8 ? 'bad' : off > limits.off_m / 2 ? 'careful' : '');
+  $('height').textContent = Number.isFinite(m.p[2]) ? Math.max(m.p[2], 0).toFixed(2) : '?';
+  $('battery').textContent = m.v.toFixed(2);
+  bar('battery-bar', (m.v - limits.battery_land + 0.05) / (4.2 - limits.battery_land + 0.05),
+    m.v < limits.battery_land + 0.1 ? 'bad' : m.v < limits.battery_land + 0.25 ? 'careful' : '');
+  m.s.forEach((share, i) => {
+    bar(`station-${i + 1}`, share, share < 0.5 ? 'bad' : share < 0.8 ? 'careful' : '');
+    $(`station-${i + 1}-text`).textContent = Math.round(share * 100) + '%';
+  });
+  $('doing').textContent = m.doing;
+  $('clock').textContent = air ? m.stage === 'landing' ? 'Coming down' :
+    `${Math.max(m.t, 0).toFixed(0)} s of about ${m.end.toFixed(0)} s` : 'Motors off';
+  $('fly-title').textContent = m.doing; $('fly-text').textContent = air ? $('clock').textContent : '';
+  $('progress').parentElement.hidden = m.stage !== 'flying';
+  $('progress').style.transform = `scaleX(${clamp(m.t / m.end, 0, 1)})`;
+  $('rate').textContent = Math.round(m.rate || 0); $('gap').textContent = Math.round(m.gap || 0);
+}
+
+// ---------- dragging the target ----------
+
+function spotAt(event) {
+  const box = canvas.getBoundingClientRect();
+  return top_.back(event.clientX - box.left, event.clientY - box.top);
+}
+canvas.addEventListener('pointerdown', event => {
+  const f = frames[frames.length - 1];
+  if (!inAir() || !info.can_steer || info.stage !== 'flying' || !f?.g || event.button) return;
+  const [x, y] = spotAt(event);
+  if (Math.hypot(x - f.g[0], y - f.g[1]) * top_.k > 60) return;      // has to start on the target
+  canvas.setPointerCapture(event.pointerId); canvas.classList.add('grabbing');
+  drag = {x, y, shift: f.shift.slice()};
+});
+canvas.addEventListener('pointermove', event => {
+  if (!drag) return;
+  const [x, y] = spotAt(event);
+  send('steer', {drag: [drag.shift[0] + (x - drag.x) * likes.feelDrag, drag.shift[1] + (y - drag.y) * likes.feelDrag]});
+});
+for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, letGo);
+
+// ---------- settings ----------
+
+function keepLikes() { remember('sentinel-likes', likes); applyLikes(); }
+const dark = matchMedia('(prefers-color-scheme: dark)');
+function applyLikes() {
+  const theme = likes.theme === 'auto' ? (dark.matches ? 'dark' : 'light') : likes.theme;
+  document.documentElement.dataset.theme = theme; readColors();
+  all('#theme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === likes.theme));
+  all('[data-gauge]').forEach(g => g.hidden = !likes.shows[g.dataset.gauge]);
+  if (!likes.shows.trail) trail = [];
+  buildPad();
+}
+dark.addEventListener('change', applyLikes);
+function buildSettings() {
+  $('theme').innerHTML = ''; $('shows').innerHTML = ''; $('feel').innerHTML = '';
+  for (const [id, name] of [['auto', 'Same as Mac'], ['light', 'Light'], ['dark', 'Dark']]) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id; b.textContent = name;
+    b.onclick = () => { likes.theme = id; keepLikes(); }; $('theme').append(b);
+  }
+  for (const [id, name] of Object.entries(SHOWS)) {
+    const l = document.createElement('label'), i = document.createElement('input');
+    l.className = 'toggle'; l.append(name, i); i.type = 'checkbox'; i.checked = likes.shows[id];
+    i.onchange = () => { likes.shows[id] = i.checked; keepLikes(); }; $('shows').append(l);
+  }
+  for (const [id, name] of [['feelKeys', 'Keys and buttons'], ['feelDrag', 'Dragging']]) {
+    const made = slider({id, name, unit: '×', min: id === 'feelKeys' ? 0.2 : 0.25, max: id === 'feelKeys' ? 1 : 2, step: 0.05}, likes[id],
+      v => { likes[id] = v; remember('sentinel-likes', likes); });
+    $('feel').append(made.row);
+  }
+  buildKeys();
+}
+let waitingFor = null;
+function buildKeys(note) {
+  $('keys').innerHTML = '';
+  for (const [m, [name]] of Object.entries(MOVES)) {
+    const d = document.createElement('div'), b = document.createElement('button');
+    d.className = 'key'; d.append(name, b); b.type = 'button'; b.className = 'quiet' + (waitingFor === m ? ' waiting' : '');
+    b.textContent = waitingFor === m ? 'Press a key' : keyText(likes.keys[m]);
+    b.onclick = () => { waitingFor = m; buildKeys(); }; $('keys').append(d);
+  }
+  if (note) { const p = document.createElement('p'); p.className = 'why'; p.textContent = note; $('keys').append(p); }
+}
+addEventListener('keydown', event => {
+  if (!waitingFor || $('settings').hidden) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  const name = keyName(event), move = waitingFor;
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(name)) return;
+  waitingFor = null;
+  const taken = Object.keys(MOVES).find(m => m !== move && likes.keys[m] === name);
+  if (name === 'Escape') return buildKeys();
+  if (['Enter', 'Tab', ' '].includes(name) || event.ctrlKey || event.metaKey)
+    return buildKeys("That key can't be used. ENTER and Ctrl+C always land, and Tab and Space work the buttons.");
+  if (taken) return buildKeys(`${keyText(name)} is already used for ${MOVES[taken][0]}.`);
+  likes.keys[move] = name; keepLikes(); buildKeys();
+}, true);
+function closeSettings() { waitingFor = null; $('settings').hidden = true; $('open-settings').setAttribute('aria-expanded', false); }
+$('open-settings').addEventListener('click', () => {
+  const open = $('settings').hidden;
+  if (!open) return closeSettings();
+  buildSettings(); applyLikes(); $('settings').hidden = false; $('open-settings').setAttribute('aria-expanded', true);
+});
+$('close-settings').addEventListener('click', closeSettings);
+$('reset').addEventListener('click', () => { likes = likesFrom(null); keepLikes(); buildSettings(); applyLikes(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+
+applyLikes();
+link.start({onInfo, onFrame, onGone});
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
