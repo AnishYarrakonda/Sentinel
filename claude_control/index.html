@@ -513,7 +513,7 @@ function drawMain(force, v) {
 }
 function drawStart() {
   const text = !readError ? h('p', {}, 'Reading the sheet') : h('div', { class: 'warn stack' }, h('h2', {}, readError.code === 'NO_SHEET' ? 'The page can\u2019t reach its sheet' : 'Couldn\u2019t read the sheet'), h('p', {}, readError.message),
-    readError.code === 'NO_SHEET' && h('p', {}, 'Stop here and tell Vedhanth\u2019s Claude. Please don\u2019t give the page a bigger permission.'), h('div', {}, button('again', 'Try again', refresh)));
+    readError.code === 'NO_SHEET' && h('p', {}, 'Open it from the sheet instead: the menu Claude control, then Open. If you already did, stop and tell Vedhanth\u2019s Claude. Please don\u2019t give it a bigger permission.'), h('div', {}, button('again', 'Try again', refresh)));
   patch($('band'), 'band', h('div', { class: 'wrap stack' }, h('h1', {}, 'Claude control'), text), true);
 }
 function drawSaves() {

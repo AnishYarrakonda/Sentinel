@@ -2,7 +2,10 @@
   "timeZone": "America/Los_Angeles",
   "exceptionLogging": "NONE",
   "runtimeVersion": "V8",
-  "oauthScopes": ["https://www.googleapis.com/auth/spreadsheets.currentonly"],
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/spreadsheets.currentonly",
+    "https://www.googleapis.com/auth/script.container.ui"
+  ],
   "webapp": {
     "access": "MYSELF",
     "executeAs": "USER_ACCESSING"
