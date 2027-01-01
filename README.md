@@ -51,7 +51,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `flight/` | Yes, 71 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
 | `flight/gust_session.py` | Yes, 27 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
-| `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 35 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
+| `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 37 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The drones' app builds, but isn't on a drone | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
