@@ -64,6 +64,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `flight/README.md` | Corrected by Claude after a review: when the position jumps, the drone lands over the newest reading, which can be a false one. Words only, no code | Prompt 23 below |
 | 31 Dec 2026 | `docs/trust-model.md`, `sim/trust.py` | Changed by Claude: the trust model trained again with the rule that obeys the late second message, why that rule helps in one simulation and hurts in another, and a clearer picture | No new prompt from a person. Same work as Prompt 22 |
 | 31 Dec 2026 | `drones/fly_both.py`, `drones/landing_test.py`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `docs/lost-radio-test.md`, `README.md`, `warning/drone_app/README.md`, `.gitignore` and this log | Written and changed by Claude: a drone in `fly_both.py` that loses its radio is landed by our app on the drone, instead of dropping. It won't fly if the app doesn't answer. A new practice program and the steps for people to test that landing on a real drone. Simulation only | Prompt 24 below |
+| 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: in the air, `fly_both.py` lands both drones if a drone's landing app stops answering "I'm still here" for about a second. It used to trust a reading that keeps coming even if the app has stopped. The steps for the real landing test now say to start on X 1. Seven new tests. Simulation only | Prompt 25 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -232,3 +233,9 @@ The team captain asked for a different job to be done "before that". Claude took
 **Prompt 24 (31 Dec 2026).** No separate message from a person. It was job 3 in the team's setup doc, written by another team member's Claude: "Make fly_both.py use our landing app when a drone loses its radio. A person has to put the app on both drones first." The row in the team's task list adds:
 
 > Include a way to test the landing on a lost radio, which hasn't been tried in flight.
+
+**Prompt 25 (31 Dec 2026).** No separate message from a person. It was written by another team member's Claude, in its review of the work from Prompt 24:
+
+> Use the app's own answers to "I'm still here" to check that it's alive, and land both if they stop for about a second.
+
+> docs/lost-radio-test.md should say where to put the drone: on X 1.
