@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Claude control</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light;--bg:#f1f2f3;--card:#fff;--ink:#14171a;--mute:#525a61;--line:#d3d7da;--edge:#7d858c;--acc:#ffd84a;
+  --band:var(--acc);--bandink:#14171a;--bandmute:#383d41;--work:#0b6b3a;--wait:#8a4b00;--pause:#1d4fa8;--bad:#b3261e;--gap:16px;--pad:20px}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121416;--card:#1c1f22;--ink:#eef0f1;--mute:#a7afb6;--line:#363b40;--edge:#7b848b;
+  --band:#2a2f34;--bandink:#eef0f1;--bandmute:#c3c9ce;--work:#7fe0a8;--wait:#ffc26b;--pause:#9cc3ff;--bad:#ffb0a8}
+:root[data-acc=orange]{--acc:#ff9d5c}:root[data-acc=mint]{--acc:#6fdcb1}:root[data-acc=sky]{--acc:#7cc7ff}
+:root[data-acc=pink]{--acc:#ff9ecb}:root[data-acc=silver]{--acc:#cdd3d8}
+:root[data-size=large]{font-size:112.5%}:root[data-size=huge]{font-size:130%}
+:root[data-room=compact]{--gap:10px;--pad:13px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;padding-bottom:88px}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}
+h1{font-size:1.7rem;line-height:1.1;letter-spacing:-.02em}h2{font-size:1.25rem;line-height:1.2;letter-spacing:-.01em}h3{font-size:1.15rem;line-height:1.25}
+p,li,h1,h2,h3,span{overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.mute{color:var(--mute)}.small{font-size:.875rem}.bad{color:var(--bad)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grow{flex:1 1 12rem}
+.stack{display:grid;gap:10px}
+button,select,input,textarea{font:inherit;color:inherit}
+button,.link{min-height:44px;min-width:44px;padding:8px 14px;border:1.5px solid var(--edge);border-radius:8px;background:transparent;cursor:pointer;font-weight:600;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:inherit;transition:background .12s,transform .12s}
+button:hover:not(:disabled),.link:hover{background:color-mix(in srgb,var(--ink) 9%,transparent)}button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--acc);color:#14171a;border-color:#14171a}button.pri:hover:not(:disabled){background:color-mix(in srgb,var(--acc) 82%,#fff)}
+input,select,textarea{width:100%;min-height:44px;padding:9px 12px;border:1.5px solid var(--edge);border-radius:8px;background:var(--bg);font-size:max(1rem,16px)}
+textarea{min-height:84px;resize:vertical;display:block}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--ink);flex:none}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+label{font-weight:600;font-size:.9375rem}
+svg{display:block;flex:none}
+.demo{background:#14171a;color:#fff;padding:8px 0}.demo button{border-color:#fff;min-height:44px;padding:4px 12px;font-size:.875rem}.demo button:hover:not(:disabled){background:#3a4046}.demo :focus-visible{outline-color:#fff}
+.demo b{letter-spacing:.02em}
+.band{background:var(--band);color:var(--bandink);padding:18px 0 24px;border-bottom:5px solid var(--acc)}
+.band .top button,.band .all button{border-color:var(--bandink)}
+.band .top{justify-content:space-between;margin-bottom:16px}
+.band .search{flex:1 1 14rem;max-width:22rem}.band .search input{background:var(--card);border-color:var(--bandink);color:var(--ink)}
+.band .mute{color:var(--bandmute)}
+.cards{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+.card{background:var(--card);color:var(--ink);border-radius:14px;padding:var(--pad);border:1px solid var(--line)}
+.band .card{border-color:transparent;display:flex;flex-direction:column;gap:10px}.band .card .mute{color:var(--mute)}
+.band .card .doing{font-size:1.0625rem;flex:1}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.state{display:inline-flex;align-items:center;gap:7px;font-weight:700}
+.state.working{color:var(--work)}.state.waiting{color:var(--wait)}.state.paused{color:var(--pause)}.state.unknown{color:var(--mute)}
+.ask{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:8px}
+.all{margin-top:16px;gap:10px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;font-size:.875rem}
+.steps li{border-top:5px solid var(--line);padding-top:5px;color:var(--mute)}.steps li.on{border-color:var(--ink);color:var(--ink);font-weight:600}
+main{padding-top:var(--gap)}
+.cols{display:grid;gap:var(--gap);align-items:start}.cols.two{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.cols>div{display:grid;gap:var(--gap)}
+section.card>h2{margin-bottom:12px}
+.item{padding:14px 0;border-top:1px solid var(--line);display:grid;gap:10px}.item:first-of-type{border-top:0;padding-top:0}
+.suggest{background:var(--bg);border-radius:8px;padding:10px 12px}
+.pick{display:flex;flex-wrap:wrap;gap:6px;border:0;padding:0;margin:0}
+.pick label{position:relative;display:inline-flex}.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pick span{min-height:44px;padding:9px 14px;border:1.5px solid var(--edge);border-radius:8px;display:inline-flex;align-items:center;gap:8px}
+.pick input:checked+span{background:var(--acc);color:#14171a;border-color:#14171a}.pick input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
+.sw{width:16px;height:16px;border-radius:50%;border:1px solid #14171a}
+.job{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 8px;align-items:center;padding:10px 0;border-top:1px solid var(--line);background:var(--card)}
+.job:first-child{border-top:0}.job .what{display:grid;gap:2px}.job .ud{display:flex;gap:4px}.job .ud button{padding:0}
+.job .who{grid-column:2/-1;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.job .who select{width:auto;flex:0 1 13rem}
+.grip{border:0;padding:0;cursor:grab;touch-action:none;color:var(--mute);font-variant-numeric:tabular-nums}
+.job.drag{position:relative;z-index:2;box-shadow:0 6px 24px #0005;border-radius:8px}.job.over{box-shadow:0 -4px 0 var(--ink)}.job.overend{box-shadow:0 4px 0 var(--ink)}
+.bar{height:10px;border-radius:5px;background:var(--bg);border:1px solid var(--edge);overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}
+.two2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:var(--pad);margin-top:var(--gap)}.note ul{display:grid;gap:8px;margin-top:10px}.note li{padding-left:18px;position:relative}.note li::before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:2px;background:var(--ink)}
+.warn{background:var(--card);border:2px solid var(--bad);border-radius:12px;padding:12px 16px;margin-bottom:var(--gap)}
+.since{margin-bottom:var(--gap);display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+#saves{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;gap:8px;justify-items:center;padding:12px 16px max(12px,env(safe-area-inset-bottom,0px));pointer-events:none}
+#saves>div{pointer-events:auto;background:#14171a;color:#fff;border:1px solid #6d757c;border-radius:12px;padding:10px 16px;max-width:620px;box-shadow:0 6px 24px #0006}
+#saves .err{border:2px solid #ffb0a8}#saves button{border-color:#fff}#saves button:hover{background:#3a4046}#saves :focus-visible{outline-color:#fff}
+dialog{border:1px solid var(--edge);border-radius:16px;background:var(--card);color:var(--ink);padding:22px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+dialog::backdrop{background:#0009}dialog .stack{gap:18px}.set{display:grid;gap:8px}
+.line{display:flex;align-items:center;gap:8px}.line label{flex:1;display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500}.line button{padding:0}
+kbd{font:600 .875rem ui-monospace,Menlo,Consolas,monospace;border:1.5px solid var(--edge);border-radius:5px;padding:2px 8px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}summary::before{content:"+";width:1.2em;font-weight:700}details[open]>summary::before{content:"\2212"}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:600px){h1{font-size:1.45rem}.band .search{max-width:none;order:3;flex-basis:100%}dialog{padding:18px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div id="demo" class="demo" hidden></div>
+<div id="band" class="band"></div>
+<main class="wrap" id="main">
+  <div id="notes"></div>
+  <div id="cols" class="cols"></div>
+  <div class="note">
+    <h2>What this page can't do</h2>
+    <ul>
+      <li>A button saves an order in the sheet. It doesn't reach into a Claude. Each Claude sees it the next time it reads the sheet, and that can take hours.</li>
+      <li>To stop a Claude at once, open that Claude and press stop.</li>
+      <li>It never controls a drone, fan, servo or motor.</li>
+      <li>Nothing here approves a flight, a fan test, a safety switch, the Phase 0 page, a payment, an email, sharing, deleting or a plan change.</li>
+      <li>Any Claude can write in the sheet, so a row isn't proof that a person said it.</li>
+      <li>Usage is only what someone typed or a limit message said. The page can't look it up.</li>
+    </ul>
+  </div>
+</main>
+<div id="saves" role="status" aria-live="polite"></div>
+<div id="say" class="sr" role="status" aria-live="polite"></div>
+<dialog id="who" aria-labelledby="whoTitle"></dialog>
+<dialog id="settings" aria-labelledby="setTitle"></dialog>
+<dialog id="keys" aria-labelledby="keysTitle"></dialog>
+<script>
+{
+'use strict';
+const CLAUDES = ['Vedhanth', 'Anish', 'Shreyas'];
+const MIN = 60000, HOUR = 60 * MIN;
+const SECTIONS = { questions: 'Questions for people', send: 'Send an order', jobs: 'Jobs, most important first', history: 'Orders so far', usage: 'Usage' };
+const BASE = { name: '', theme: 'auto', accent: 'yellow', size: 'normal', room: 'roomy', refresh: 60, keys: true,
+  order: Object.keys(SECTIONS), hidden: [], claudes: CLAUDES, hiddenClaudes: [], look: null };
+const $ = id => document.getElementById(id);
+
+/* ---------- Building the page. Text always goes in as text, never as HTML. ---------- */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') { el.value = v; }
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(3)) if (kid !== null && kid !== undefined && kid !== false && kid !== '') el.append(kid);
+  return el;
+}
+const ICONS = {
+  working: 'M3 2l10 6-10 6z', waiting: 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm1 3v4.4l3 1.8-1 1.6-4-2.4V4z', paused: 'M3 2h4v12H3zM9 2h4v12H9z',
+  unknown: 'M2 7h12v2H2z', up: 'M8 3l6 7H2z', down: 'M8 13L2 6h12z', grip: 'M4 3h8v2H4zM4 7h8v2H4zM4 11h8v2H4z',
+};
+function icon(name) {
+  const svg = document.createElementNS('http:\/\/www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('width', 16); svg.setAttribute('height', 16); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http:\/\/www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICONS[name]); path.setAttribute('fill', 'currentColor');
+  svg.append(path); return svg;
+}
+function button(key, label, onclick, props) { return h('button', { type: 'button', 'data-k': key, onclick, ...props }, label); }
+
+/* ---------- What the page knows ---------- */
+let server = null, prefs = { ...BASE }, ops = [], readAt = 0, offset = 0, readError = null, reading = false, epoch = 0;
+let search = '', shownOrders = 15, jobsMoved = false, dragging = false, timer = 0;
+const drafts = {}, editing = {}, opened = {}, last = {}, late = new Set();
+const now = () => Date.now() + offset;
+
+/* ---------- Times and words ---------- */
+const part = (ms, o) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', ...o }).format(ms);
+const day = ms => part(ms, { day: 'numeric' }) + ' ' + part(ms, { month: 'short' });
+function at(ms) {
+  const clock = part(ms, { hour: 'numeric', minute: '2-digit' });
+  return day(ms) === day(now()) && now() - ms < 24 * HOUR ? clock : day(ms) + ', ' + clock;
+}
+function ago(ms) {
+  const m = Math.floor((now() - ms) / MIN);
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 48 * 60 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' days ago';
+}
+const possessive = who => who + "'s Claude";
+const firstName = text => text.trim().split(/\s+/)[0].slice(0, 20);
+
+/* ---------- Talking to the sheet ---------- */
+const inGoogle = Boolean(window.google && google.script && google.script.run);
+const demo = !inGoogle && !/(^|\.)(googleusercontent|google)\.com$/.test(location.hostname);
+function call(fn, ...args) {
+  const work = demo ? pretend(fn, args) : !inGoogle ? Promise.reject(new Error('Google did not load the page fully. Load it again.')) :
+    new Promise((yes, no) => google.script.run.withSuccessHandler(yes).withFailureHandler(no)[fn](...args));
+  const tooLong = new Promise((_, no) => setTimeout(() => no(new Error('No answer after 30 seconds. It may or may not be saved. Trying again is safe.')), 30000));
+  return Promise.race([work, tooLong]).then(r => {
+    if (!r) throw new Error('Google sent back nothing.');
+    if (!r.ok) { const e = new Error(r.error); e.code = r.code; throw e; }
+    return r;
+  });
+}
+function take(state) {
+  if (!server) {
+    const saved = state.settings || {};
+    prefs = tidy({ ...BASE, ...saved });
+    applyLook();
+    if (!prefs.name) askWho();
+  }
+  server = state; offset = state.now - Date.now(); readAt = state.now; readError = null;
+}
+async function refresh() {
+  if (reading || ops.some(o => o.status === 'saving')) return;
+  reading = true; const mine = epoch; draw();
+  try { const r = await call('getState'); if (mine === epoch) take(r.state); }
+  catch (e) { if (mine === epoch) readError = e; }
+  reading = false; draw(); plan();
+}
+function plan() {
+  clearTimeout(timer);
+  if (prefs.refresh && !document.hidden) timer = setTimeout(refresh, prefs.refresh * 1000);
+}
+
+/* A click shows at once. It is sent in the background, one at a time, in order. */
+function save(op) {
+  ops.push({ n: Math.random(), status: 'saving', ...op }); epoch++; draw(true); pump();
+}
+let pumping = false;
+async function pump() {
+  if (pumping) return; pumping = true;
+  for (let op; (op = ops.find(o => o.status === 'saving'));) {
+    try { const r = await call(op.fn, ...op.args); epoch++; take(r.state); op.status = 'saved'; if (op.then) op.then(); setTimeout(() => { ops = ops.filter(o => o !== op); draw(); }, 2500); }
+    catch (e) { op.status = 'failed'; op.error = e.message; op.code = e.code; }
+    draw();
+  }
+  pumping = false;
+  if (ops.some(o => o.status === 'failed')) refresh(); else plan();
+}
+/* The sheet as it will look once everything still being saved is in it. */
+function view() {
+  const v = { ...server, orders: server.orders.slice(), jobs: server.jobs.map(j => ({ ...j })), questions: server.questions.map(q => ({ ...q })), claudes: server.claudes.map(c => ({ ...c })) };
+  for (const op of ops) if (op.status === 'saving' && op.apply) op.apply(v);
+  return v;
+}
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+
+/* ---------- Orders ---------- */
+function lastAsk(v, who) { return v.orders.filter(o => o.for === who && (o.kind === 'PAUSE' || o.kind === 'RESUME') && !o.takenBack).pop(); }
+function sendOrder(forWhom, kind, text, extra) {
+  const id = newId();
+  save({ fn: 'sendOrder', args: [id, forWhom, kind, text, prefs.name], label: kind === 'PAUSE' ? 'Pause' : kind === 'RESUME' ? 'Resume' : 'Order',
+    apply: v => (forWhom === 'all' ? CLAUDES : [forWhom]).forEach(who => {
+      const ask = lastAsk(v, who);
+      if ((kind === 'PAUSE' || kind === 'RESUME') && ask && ask.kind === kind && !ask.seen && !ask.done) return;
+      v.orders.push({ id: 'O-' + id + '-' + who, time: now(), from: prefs.name, for: who, kind, text, seen: '', result: '', done: '', saving: true });
+    }), ...extra });
+}
+function takeBack(list) {
+  const ids = list.map(o => o.id);
+  save({ fn: 'takeBack', args: [ids, prefs.name], label: 'Taking it back',
+    apply: v => { v.orders = v.orders.map(o => ids.includes(o.id) && !o.seen ? { ...o, takenBack: true, saving: true, result: 'Taken back by ' + prefs.name, done: 'now' } : o); } });
+}
+const canTakeBack = o => !o.seen && !o.done && !o.result && !o.saving;
+function seenWords(o) {
+  if (!o.seen) return 'Not seen yet';
+  return o.seenAt ? 'Seen by ' + possessive(o.for) + ', ' + at(o.seenAt) : 'Seen by ' + o.seen;
+}
+function steps(o) {
+  const done = o.done && !o.takenBack;
+  return h('ol', { class: 'steps', 'aria-label': 'How far the order got' },
+    h('li', { class: o.saving ? '' : 'on' }, o.saving ? 'Saving' : 'Saved' + (o.time ? ', ' + at(o.time) : '')),
+    h('li', { class: o.seen ? 'on' : '' }, seenWords(o)),
+    h('li', { class: done ? 'on' : '' }, done ? 'Done' + (o.doneAt ? ', ' + at(o.doneAt) : '') : 'Not done yet'));
+}
+
+/* ---------- The three cards at the top ---------- */
+function claudeCard(c, v) {
+  const ask = lastAsk(v, c.name), old = !c.report || now() - c.report > 2 * HOUR;
+  const state = old && c.state !== 'paused' ? 'unknown' : c.state;
+  const words = { working: 'Working', waiting: 'Waiting', paused: 'Paused', unknown: 'Unknown' };
+  const waiting = ask && !ask.seen && !ask.done;
+  let line = '';
+  if (ask && ask.kind === 'PAUSE') {
+    if (ask.saving) line = 'Saving the pause';
+    else if (waiting) line = 'Pause asked, not seen yet';
+    else if (c.state !== 'paused' && !ask.done) line = 'Pause seen. It has not said it paused yet';
+    else if (c.state !== 'paused') line = 'It marked the pause done, but its state does not say paused';
+  } else if (ask) {
+    if (ask.saving) line = 'Saving the resume';
+    else if (waiting) line = 'Resume asked, not seen yet';
+    else if (c.state === 'paused') line = 'Resume seen. It still says paused';
+  }
+  const resume = !waiting && (c.state === 'paused' || (ask && ask.kind === 'PAUSE'));
+  let action;
+  if (waiting) action = button('act-' + c.name, 'Take back the ' + ask.kind.toLowerCase(), () => takeBack([ask]), { disabled: ask.saving, 'aria-label': 'Take back the ' + ask.kind.toLowerCase() + ' for ' + possessive(c.name) });
+  else action = button('act-' + c.name, [icon(resume ? 'working' : 'paused'), resume ? 'Resume' : 'Pause'], () => sendOrder(c.name, resume ? 'RESUME' : 'PAUSE', ''),
+    { class: 'pri', 'aria-label': (resume ? 'Resume ' : 'Pause ') + possessive(c.name), 'aria-describedby': 'notnow-' + c.name });
+  const news = c.report ? (old ? 'No news since ' + at(c.report) : 'Reported ' + ago(c.report) + ', at ' + at(c.report))
+    : c.reportText ? 'The time of its last report can\u2019t be read: ' + c.reportText : 'It hasn\u2019t reported yet';
+  return h('article', { class: 'card', 'aria-label': possessive(c.name) },
+    h('div', { class: 'head' }, h('h2', {}, possessive(c.name)), h('span', { class: 'state ' + state }, icon(state), words[state])),
+    h('p', { class: 'doing' }, c.doing || 'It hasn\u2019t said what it\u2019s doing.'),
+    h('p', { class: 'small mute' }, news + (state === 'unknown' && c.state !== 'unknown' ? '. It last said: ' + c.state : '') + '.'),
+    line && h('div', { class: 'ask' }, h('p', { class: 'small' }, h('b', {}, line + '.')), steps(ask)),
+    h('div', { class: 'row' }, action, /^https:\/\//i.test(c.link) && h('a', { class: 'link', href: c.link, target: '_blank', rel: 'noopener noreferrer', 'data-k': 'open-' + c.name }, 'Open this Claude')),
+    h('p', { class: 'small mute', id: 'notnow-' + c.name }, 'A pause isn\u2019t instant. To stop it at once, open this Claude and press stop.'));
+}
+function bandPart(v) {
+  const list = prefs.claudes.filter(n => !prefs.hiddenClaudes.includes(n)).map(n => v.claudes.find(c => c.name === n));
+  return h('div', { class: 'wrap' },
+    h('div', { class: 'row top' },
+      h('div', {}, h('h1', {}, 'Claude control'), h('p', { class: 'small mute' }, prefs.name ? 'You are ' + prefs.name + '. ' : '', reading ? 'Reading the sheet' : 'Sheet read at ' + at(readAt))),
+      h('div', { class: 'search' }, h('label', { class: 'sr', for: 'search' }, 'Search questions, jobs and orders'),
+        h('input', { id: 'search', type: 'search', 'data-k': 'search', placeholder: 'Search', value: search, autocomplete: 'off', oninput: e => { search = e.target.value; drawMain(); } })),
+      h('div', { class: 'row' }, button('refresh', 'Read again', refresh, { disabled: reading }), button('settings', 'Settings', openSettings))),
+    h('div', { class: 'cards' }, list.map(c => claudeCard(c, v))),
+    h('div', { class: 'row all' }, button('pauseall', [icon('paused'), 'Pause all three'], () => sendOrder('all', 'PAUSE', '')), button('resumeall', [icon('working'), 'Resume all three'], () => sendOrder('all', 'RESUME', '')),
+      h('p', { class: 'small grow' }, 'Pause means: finish the current small step, push it, start nothing new. Each Claude sees it the next time it reads the sheet.')));
+}
+
+/* ---------- The cards below ---------- */
+const match = (...texts) => !search.trim() || texts.join(' ').toLowerCase().includes(search.trim().toLowerCase());
+const nothing = (have, none) => h('p', { class: 'mute' }, have ? 'Nothing here matches \u201c' + search.trim() + '\u201d.' : none);
+function box(key, label, props) {
+  return h('textarea', { id: key, 'data-k': key, 'aria-label': label, maxlength: 1000, value: drafts[key] || '', oninput: e => { drafts[key] = e.target.value; }, ...props });
+}
+function answer(q, text, draftKey) {
+  if (!text.trim()) return complain(draftKey, 'Type an answer first.');
+  const words = text.trim();
+  delete drafts[draftKey]; delete editing[q.id];
+  save({ fn: 'answerQuestion', args: [q.id, words, q.answer, prefs.name], label: 'Answer', undo: () => { drafts[draftKey] = words; editing[q.id] = true; },
+    apply: v => { const row = v.questions.find(x => x.id === q.id); if (row) Object.assign(row, { answer: words, by: prefs.name, time: now(), saving: true }); } });
+}
+function complain(key, text) { const el = $(key); if (el) el.focus(); $('say').textContent = text; if (el) { el.setCustomValidity(text); el.reportValidity(); el.addEventListener('input', () => el.setCustomValidity(''), { once: true }); } }
+function question(q) {
+  const key = 'q-' + q.id, open = !q.answer || editing[q.id];
+  return h('div', { class: 'item' },
+    h('h3', {}, q.question || 'This question has no text.'),
+    h('p', { class: 'small mute' }, [q.for && 'For ' + q.for, q.td, q.id].filter(Boolean).join(', ')),
+    q.answer && h('p', {}, h('b', {}, q.saving ? 'Saving: ' : 'Saved: '), q.answer, h('span', { class: 'small mute' }, ' (' + (q.by || 'no name') + (q.time ? ', ' + at(q.time) : '') + ')')),
+    q.answer && !open && button('edit-' + q.id, 'Change the answer', () => { editing[q.id] = true; drafts[key] = q.answer; draw(true); $(key) && $(key).focus(); }, { disabled: q.saving }),
+    open && q.suggested && q.suggested !== q.answer && h('div', { class: 'suggest stack' }, h('p', {}, h('b', {}, 'Suggested: '), q.suggested),
+      h('div', {}, button('use-' + q.id, 'Use this', () => answer(q, q.suggested, key), { class: 'pri', 'aria-label': 'Use this: ' + q.suggested }))),
+    open && h('div', { class: 'stack' }, box(key, 'Your answer to: ' + q.question, { placeholder: q.suggested ? 'Or type another answer' : 'Type an answer' }),
+      h('div', { class: 'row' }, button('save-' + q.id, 'Save answer', () => answer(q, drafts[key] || '', key)),
+        editing[q.id] && button('cancel-' + q.id, 'Keep the old answer', () => { delete editing[q.id]; delete drafts[key]; draw(true); }))));
+}
+const draw1 = {
+  questions(v) {
+    const all = v.questions.filter(q => match(q.id, q.td, q.question, q.suggested, q.for, q.answer));
+    const mine = q => prefs.name && q.for.toLowerCase().includes(prefs.name.toLowerCase()) ? 0 : 1;
+    const open = all.filter(q => !q.answer).sort((a, b) => mine(a) - mine(b)), done = all.filter(q => q.answer);
+    return [open.length ? open.map(question) : nothing(v.questions.some(q => !q.answer), 'No questions are waiting.'),
+      done.length > 0 && more('answered', 'Answered (' + done.length + ')', done.slice().reverse().map(question)),
+      h('p', { class: 'small mute' }, 'The Claude that asked reads your answer the next time it opens the sheet. An answer here can\u2019t approve a flight, a fan test or anything else on the list at the bottom.')];
+  },
+  send() {
+    const to = drafts.to || 'all';
+    const go = () => {
+      const words = (drafts.order || '').trim(); if (!words) return complain('order', 'Type the order first.');
+      delete drafts.order; sendOrder(to, 'ORDER', words, { undo: () => { drafts.order = words; drafts.to = to; } });
+    };
+    return [h('div', { class: 'stack' },
+      h('fieldset', { class: 'pick' }, h('legend', { class: 'sr' }, 'Who is it for?'), [['all', 'All three'], ...CLAUDES.map(c => [c, possessive(c)])].map(([k, t]) => radio('to', k, t, to, x => { drafts.to = x; draw(true); }))),
+      box('order', 'Your order', { placeholder: 'A short order, such as: do TD901 before anything else' }),
+      h('div', { class: 'row' }, button('sendorder', 'Send order', go, { class: 'pri' }), h('p', { class: 'small mute grow' }, 'No passwords, addresses or other private details.')))];
+  },
+  jobs(v) {
+    const list = v.jobs.filter(j => match(j.td, j.job, j.whoText, j.state)), all = v.jobs, locked = Boolean(search.trim());
+    return [list.length ? h('ol', { id: 'joblist' }, list.map(j => jobRow(j, all, locked))) : nothing(all.length, 'The Jobs tab is empty.'),
+      locked && list.length > 0 && h('p', { class: 'small mute' }, 'Clear the search to change the order.'),
+      jobsMoved && h('div', { class: 'suggest row' }, h('p', { class: 'grow' }, 'You changed the jobs. Send the new list to the Claudes as an order?'), button('tell', 'Send the new list', tell, { class: 'pri' }), button('notell', 'No need', () => { jobsMoved = false; draw(true); })),
+      h('p', { class: 'small mute' }, 'INCOMPLETE TASKS is still the real task list. This only points to its TD numbers.')];
+  },
+  usage(v) { return [v.claudes.map(usageRow)]; },
+  history(v) {
+    const groups = new Map();
+    for (const o of v.orders) { const key = o.id.replace(/-(Vedhanth|Anish|Shreyas)$/, ''); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(o); }
+    const all = [...groups.values()].reverse(), list = all.filter(g => match(...g.map(o => [o.id, o.kind, o.text, o.from, o.for, o.result].join(' '))));
+    return [list.length ? list.slice(0, shownOrders).map(orderItem) : nothing(all.length, 'No orders yet.'),
+      list.length > shownOrders && button('older', 'Show older orders', () => { shownOrders += 15; draw(true); }),
+      v.older > 0 && h('p', { class: 'small mute' }, v.older + ' older finished orders are only in the sheet.')];
+  },
+};
+function more(key, title, kids) {
+  return h('details', { open: opened[key], ontoggle: e => { opened[key] = e.target.open; } }, h('summary', { 'data-k': key }, title), kids);
+}
+function radio(name, key, text, current, pick, extra) {
+  return h('label', {}, h('input', { type: 'radio', name, value: key, 'data-k': name + '-' + key, checked: key === current, onchange: () => pick(key) }), h('span', {}, extra, text));
+}
+function orderItem(g) {
+  const o = g[0], names = { PAUSE: 'Pause', RESUME: 'Resume', PRIORITY: 'New job order', ORDER: 'Order' }, back = g.filter(canTakeBack);
+  return h('div', { class: 'item' },
+    h('p', {}, h('b', {}, names[o.kind] + (g.length === 3 ? ' for all three' : ' for ' + g.map(x => possessive(x.for)).join(' and '))), o.kind === 'ORDER' || o.kind === 'PRIORITY' ? ': ' + o.text : '',
+      h('span', { class: 'small mute' }, ' (' + (o.from || 'no name') + ')')),
+    g.map(x => h('div', { class: 'stack' }, g.length > 1 && h('p', { class: 'small' }, h('b', {}, possessive(x.for))),
+      x.takenBack ? h('p', { class: 'small' }, x.result + '. ' + (x.seen ? 'But it was already seen: ' + x.seen + '.' : 'No Claude had seen it.')) : steps(x),
+      x.result && !x.takenBack && h('p', { class: 'small' }, 'Result: ' + x.result))),
+    back.length > 0 && h('div', {}, button('back-' + o.id, back.length < g.length ? 'Take back the unseen ones' : 'Take it back', () => takeBack(back))));
+}
+
+/* ---------- Jobs: buttons, and dragging with a mouse or a finger ---------- */
+function move(td, before) {
+  const jobs = view().jobs, from = jobs.findIndex(j => j.td === td), put = list => {
+    const i = list.findIndex(j => j.td === td), [row] = list.splice(i, 1), to = before ? list.findIndex(j => j.td === before) : list.length;
+    list.splice(to < 0 ? i : to, 0, row); return list;
+  };
+  const to = put(jobs).findIndex(j => j.td === td);
+  if (from === to) return;
+  save({ fn: 'moveJob', args: [td, before], label: 'Job order', apply: v => put(v.jobs), then: () => { jobsMoved = true; } });
+  $('say').textContent = td + ' is now number ' + (to + 1) + ' of ' + jobs.length + '.';
+}
+function tell() {
+  const jobs = view().jobs, words = jobs.slice(0, 20).map((j, i) => (i + 1) + '. ' + j.td + (j.who ? ' (' + possessive(j.who) + ')' : '')).join(', ');
+  jobsMoved = false; sendOrder('all', 'PRIORITY', ('Do the jobs in this order: ' + words + '.').slice(0, 1000));
+}
+function jobRow(j, all, locked) {
+  const i = all.findIndex(x => x.td === j.td), key = 'job-' + j.td;
+  return h('li', { class: 'job', 'data-td': j.td },
+    h('button', { type: 'button', class: 'grip', 'data-k': 'grip-' + j.td, tabindex: -1, 'aria-hidden': 'true', disabled: locked, title: 'Drag to move', onpointerdown: startDrag }, icon('grip'), String(i + 1)),
+    h('div', { class: 'what' }, h('span', {}, h('b', {}, j.td), ' ', j.job), j.state && h('span', { class: 'small mute' }, j.state)),
+    h('div', { class: 'ud' }, button('up-' + j.td, icon('up'), () => move(j.td, all[i - 1].td), { disabled: locked || i === 0, 'aria-label': 'Move ' + j.td + ' up' }),
+      button('down-' + j.td, icon('down'), () => move(j.td, all[i + 2] ? all[i + 2].td : ''), { disabled: locked || i === all.length - 1, 'aria-label': 'Move ' + j.td + ' down' })),
+    h('div', { class: 'who' }, h('select', { id: key, 'data-k': key, 'aria-label': 'Whose Claude does ' + j.td, onchange: e => assign(j, e.target.value) },
+      !j.who && h('option', { value: '', selected: true }, j.whoText || 'Nobody yet'), CLAUDES.map(c => h('option', { value: c, selected: c === j.who }, possessive(c))))));
+}
+function assign(j, who) {
+  if (!who) return;
+  save({ fn: 'assignJob', args: [j.td, who, j.who], label: 'Job', apply: v => { const row = v.jobs.find(x => x.td === j.td); if (row) row.who = who; }, then: () => { jobsMoved = true; } });
+}
+function startDrag(e) {
+  if (e.button || dragging) return; e.preventDefault();
+  const row = e.currentTarget.closest('li'), grip = e.currentTarget, list = [...$('joblist').children], rest = list.filter(x => x !== row), top = e.clientY + scrollY;
+  const tops = rest.map(x => { const r = x.getBoundingClientRect(); return r.top + r.height / 2 + scrollY; });
+  let target = null, moved = false;
+  dragging = true; grip.setPointerCapture(e.pointerId); row.classList.add('drag');
+  const clear = () => rest.forEach(x => x.classList.remove('over', 'overend'));
+  const go = ev => {
+    const y = ev.clientY + scrollY; moved = moved || Math.abs(y - top) > 5;
+    row.style.transform = 'translateY(' + (y - top) + 'px)';
+    if (ev.clientY < 60) scrollBy(0, -12); else if (ev.clientY > innerHeight - 60) scrollBy(0, 12);
+    target = tops.findIndex(t => y < t); clear();
+    if (target >= 0) rest[target].classList.add('over'); else if (rest.length) rest[rest.length - 1].classList.add('overend');
+  };
+  const stop = ev => {
+    grip.removeEventListener('pointermove', go); grip.removeEventListener('pointerup', stop); grip.removeEventListener('pointercancel', stop);
+    clear(); row.classList.remove('drag'); row.style.transform = ''; dragging = false;
+    if (ev.type === 'pointerup' && moved) move(row.dataset.td, target >= 0 ? rest[target].dataset.td : ''); draw(true);
+  };
+  grip.addEventListener('pointermove', go); grip.addEventListener('pointerup', stop); grip.addEventListener('pointercancel', stop);
+}
+
+/* ---------- Usage ---------- */
+function usageRow(c) {
+  const age = c.checked ? now() - c.checked : Infinity, key = 'use-' + c.name, edit = editing[key];
+  const five = age <= 5 * HOUR ? c.fiveHour : null, week = age <= 7 * 24 * HOUR ? c.weekly : null;
+  const why = (value, read, old) => value !== null ? value + '%' : read !== null && c.checked ? 'Unknown now. ' + old : 'Unknown';
+  const meter = (label, value, text) => h('div', { class: 'stack', style: 'gap:4px' }, h('p', { class: 'small' }, h('b', {}, label + ': '), text),
+    value !== null && h('div', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + value + '%' })));
+  const field = (id, label) => h('div', { class: 'set' }, h('label', { for: key + id }, label), h('input', { id: key + id, 'data-k': key + id, inputmode: 'decimal', autocomplete: 'off', value: drafts[key + id] || '', oninput: e => { drafts[key + id] = e.target.value; } }));
+  const store = () => {
+    const a = (drafts[key + 'a'] || '').trim().replace('%', ''), b = (drafts[key + 'b'] || '').trim().replace('%', ''), how = drafts[key + 'how'] || '';
+    const wrong = x => x && !(/^\d{1,3}(\.\d+)?$/.test(x) && Number(x) <= 100);
+    if (wrong(a)) return complain(key + 'a', 'Type a number from 0 to 100.'); if (wrong(b)) return complain(key + 'b', 'Type a number from 0 to 100.');
+    if (!a && !b) return complain(key + 'a', 'Type at least one number.');
+    delete editing[key];
+    save({ fn: 'setUsage', args: [c.name, a, b, how, prefs.name], label: 'Usage', undo: () => { editing[key] = true; }, then: () => ['a', 'b', 'how'].forEach(x => delete drafts[key + x]),
+      apply: v => { Object.assign(v.claudes.find(x => x.name === c.name), { fiveHour: a ? Number(a) : null, weekly: b ? Number(b) : null, checked: now(), how: 'Typed by ' + prefs.name + (how ? ': ' + how : '') }); } });
+  };
+  return h('div', { class: 'item' }, h('h3', {}, possessive(c.name)),
+    meter('5-hour limit used', five, why(five, c.fiveHour, 'The last number is more than 5 hours old.')),
+    meter('Weekly limit used', week, why(week, c.weekly, 'The last number is more than a week old.')),
+    h('p', { class: 'small mute' }, c.checked ? 'Checked ' + at(c.checked) + '. ' : c.checkedText ? 'Checked: ' + c.checkedText + '. ' : 'Nobody has checked yet. ', c.how),
+    !edit ? h('div', {}, button('edit' + key, 'Type new numbers', () => { editing[key] = true; draw(true); $(key + 'a').focus(); }, { 'aria-label': 'Type new usage numbers for ' + possessive(c.name) })) :
+      h('div', { class: 'stack' }, h('div', { class: 'two2' }, field('a', '5-hour, %'), field('b', 'Weekly, %')), field('how', 'How do you know?'),
+        h('p', { class: 'small mute' }, 'Leave a box empty if you don\u2019t know. It is saved as Unknown.'),
+        h('div', { class: 'row' }, button('store' + key, 'Save usage', store, { class: 'pri' }), button('stop' + key, 'Cancel', () => { delete editing[key]; draw(true); }))));
+}
+
+/* ---------- Notes at the top: problems, and what changed ---------- */
+function notesPart(v) {
+  const warn = (title, text, act) => h('div', { class: 'warn stack', role: 'alert' }, h('p', {}, h('b', {}, title), ' ', text), act);
+  return h('div', {},
+    readError && warn('Couldn\u2019t read the sheet.', readError.message + ' You are looking at what we read at ' + at(readAt) + '.', h('div', {}, button('again', 'Try again', refresh))),
+    v.problems.length > 0 && h('div', { class: 'warn' }, h('p', {}, h('b', {}, 'The sheet needs fixing.'), ' Everything else still works.'), h('ul', { class: 'small' }, v.problems.slice(0, 8).map(p => h('li', {}, p)), v.problems.length > 8 && h('li', {}, 'And ' + (v.problems.length - 8) + ' more.'))),
+    sincePart(v));
+}
+function sincePart(v) {
+  const look = prefs.look; if (!look) return h('div', { class: 'since' }, h('p', {}, 'To see what changed next time you come here, press this before you go.'), button('read', 'Remember this moment', remember));
+  const count = (n, one, many) => n ? [n + ' ' + (n === 1 ? one : many)] : [], after = ms => ms && ms > look.t;
+  const fresh = [
+    ...v.claudes.filter(c => after(c.report)).map(c => possessive(c.name) + ' reported'),
+    ...count(v.questions.filter(q => !look.q.includes(q.id) && !q.answer).length, 'new question', 'new questions'),
+    ...count(v.questions.filter(q => after(q.time) && q.answer && q.by !== prefs.name).length, 'question answered', 'questions answered'),
+    ...count(v.orders.filter(o => after(o.time) && o.from !== prefs.name).length, 'new order from someone else', 'new orders from others'),
+    ...count(v.orders.filter(o => after(o.seenAt)).length, 'order seen', 'orders seen'),
+    ...count(v.orders.filter(o => after(o.doneAt) && !o.takenBack).length, 'order done', 'orders done')];
+  return h('div', { class: 'since' }, h('p', {}, h('b', {}, 'Since you last looked (' + at(look.t) + '): '), fresh.length ? fresh.join(', ') + '.' : 'nothing new.'), fresh.length > 0 && button('read', 'Mark as read', remember));
+}
+function remember() { prefs.look = { t: Math.floor(readAt), q: server.questions.slice(-150).map(q => q.id.slice(0, 20)) }; keep(); draw(true); }
+
+/* ---------- Drawing: only what changed, and never under someone who is typing ---------- */
+const typing = el => { const a = document.activeElement; return a && el.contains(a) && a.matches('input:not([type=radio]):not([type=checkbox]),textarea,select'); };
+function patch(holder, name, fresh, force) {
+  if (!force && typing(holder)) { late.add(name); return; }
+  late.delete(name);
+  const was = fresh.outerHTML, old = last[name], here = old && old.el.parentNode === holder;
+  if (here && old.was === was) return;
+  const a = document.activeElement, key = a && holder.contains(a) ? a.dataset.k : null, spot = key && a.matches('textarea,input[type=search],input:not([type])') ? [a.selectionStart, a.selectionEnd] : null;
+  if (here) old.el.replaceWith(fresh); else holder.append(fresh);
+  last[name] = { el: fresh, was };
+  if (key) {
+    const el = [...holder.querySelectorAll('[data-k]')].find(x => x.dataset.k === key && !x.disabled) || holder.querySelector('h2');
+    if (el) { if (!el.matches('button,a,input,select,textarea,summary')) el.tabIndex = -1; el.focus({ preventScroll: true }); if (spot && el.setSelectionRange) el.setSelectionRange(...spot); }
+  }
+}
+function draw(force) {
+  drawSaves();
+  if (!server) return drawStart();
+  const v = view();
+  patch($('band'), 'band', bandPart(v), force && document.activeElement.id !== 'search');
+  drawMain(force, v);
+}
+const wide = matchMedia('(min-width:960px)');
+function drawMain(force, v) {
+  v = v || view();
+  patch($('notes'), 'notes', notesPart(v), force);
+  const keys = prefs.order.filter(k => !prefs.hidden.includes(k)), two = wide.matches && keys.length > 1, plan = keys.join() + two;
+  const cols = $('cols');
+  if (cols.dataset.plan !== plan) {
+    cols.dataset.plan = plan; cols.className = 'cols' + (two ? ' two' : ''); cols.replaceChildren();
+    const sides = two ? [h('div'), h('div')] : [h('div')]; cols.append(...sides);
+    keys.forEach((k, i) => sides[i % sides.length].append(h('div', { id: 's-' + k })));
+  }
+  for (const k of keys) if (!(k === 'jobs' && dragging)) patch($('s-' + k), k, h('section', { class: 'card', 'aria-labelledby': 't-' + k }, h('h2', { id: 't-' + k }, SECTIONS[k]), draw1[k](v)), force);
+}
+function drawStart() {
+  const text = !readError ? h('p', {}, 'Reading the sheet') : h('div', { class: 'warn stack' }, h('h2', {}, readError.code === 'NO_SHEET' ? 'The page can\u2019t reach its sheet' : 'Couldn\u2019t read the sheet'), h('p', {}, readError.message),
+    readError.code === 'NO_SHEET' && h('p', {}, 'Stop here and tell Vedhanth\u2019s Claude. Please don\u2019t give the page a bigger permission.'), h('div', {}, button('again', 'Try again', refresh)));
+  patch($('band'), 'band', h('div', { class: 'wrap stack' }, h('h1', {}, 'Claude control'), text), true);
+}
+function drawSaves() {
+  const bits = ops.filter(o => o.status === 'failed').map(o => h('div', { class: 'err stack' }, h('p', {}, h('b', {}, o.label + ': not saved.'), ' ', o.error),
+    h('div', { class: 'row' }, button('retry' + o.n, 'Try again', () => { o.status = 'saving'; epoch++; draw(true); pump(); }), button('drop' + o.n, o.undo ? 'Put it back in the box' : 'Forget it', () => { ops = ops.filter(x => x !== o); if (o.undo) o.undo(); draw(true); }))));
+  const busy = ops.filter(o => o.status === 'saving').length, ok = ops.filter(o => o.status === 'saved');
+  if (busy) bits.push(h('div', {}, 'Saving')); else if (ok.length) bits.push(h('div', {}, 'Saved in the sheet'));
+  const fresh = h('div', {}, bits); if ($('saves').dataset.was === fresh.innerHTML) return;
+  $('saves').dataset.was = fresh.innerHTML; $('saves').replaceChildren(...fresh.childNodes);
+}
+
+/* ---------- Settings, kept for each person ---------- */
+function tidy(p) {
+  const list = (have, all) => [...(Array.isArray(have) ? have : []).filter((x, i, a) => all.includes(x) && a.indexOf(x) === i), ...all.filter(x => !(Array.isArray(have) && have.includes(x)))];
+  const some = (have, all) => (Array.isArray(have) ? have : []).filter(x => all.includes(x));
+  p.order = list(p.order, Object.keys(SECTIONS)); p.claudes = list(p.claudes, CLAUDES); p.hidden = some(p.hidden, p.order); p.hiddenClaudes = some(p.hiddenClaudes, CLAUDES);
+  p.refresh = [0, 30, 60, 300].includes(p.refresh) ? p.refresh : 60; p.name = typeof p.name === 'string' ? p.name : '';
+  if (!p.look || typeof p.look.t !== 'number' || !Array.isArray(p.look.q)) p.look = null;
+  return p;
+}
+const night = matchMedia('(prefers-color-scheme:dark)');
+function applyLook() {
+  const d = document.documentElement.dataset;
+  d.theme = prefs.theme === 'auto' ? (night.matches ? 'dark' : 'light') : prefs.theme; d.acc = prefs.accent; d.size = prefs.size; d.room = prefs.room;
+}
+let keepTimer = 0, keepError = '';
+function keep() {
+  applyLook(); clearTimeout(keepTimer);
+  keepTimer = setTimeout(() => call('saveSettings', JSON.stringify(prefs)).then(() => { keepError = ''; }, e => { keepError = e.message; }).then(() => { const el = $('keepsaid'); if (el) el.textContent = keepError ? 'Settings not saved: ' + keepError : 'Settings saved.'; }), 500);
+}
+function askWho() {
+  const box = $('who'), use = name => {
+    name = firstName(name); if (!name || name.includes('@')) return complain('whoname', name ? 'Type a first name, not an email.' : 'Type your first name.');
+    prefs.name = name; keep(); box.close(); draw(true);
+  };
+  box.replaceChildren(h('form', { class: 'stack', onsubmit: e => { e.preventDefault(); use($('whoname').value); } }, h('h2', { id: 'whoTitle' }, 'Who are you?'), h('p', {}, 'The page only keeps your first name, to show who sent an order or an answer. Nobody checks it.'),
+    h('div', { class: 'row' }, CLAUDES.map(n => button('who-' + n, n, () => use(n), { class: 'pri' }))), h('div', { class: 'set' }, h('label', { for: 'whoname' }, 'Somebody else? Type your first name'), h('input', { id: 'whoname', maxlength: 40, autocomplete: 'off' })), h('div', {}, h('button', { type: 'submit' }, 'Use this name'))));
+  box.oncancel = e => { if (!prefs.name) e.preventDefault(); };
+  if (!box.open) box.showModal();
+}
+function openSettings() {
+  const box = $('settings');
+  const change = (key, value) => { prefs[key] = value; keep(); plan(); draw(true); openSettings(); };
+  const pick = (key, title, list) => h('fieldset', { class: 'pick' }, h('legend', { style: 'font-weight:600;margin-bottom:6px;padding:0' }, title), list.map(([k, t, color]) => radio('set-' + key, k, t, prefs[key], x => change(key, x), color && h('i', { class: 'sw', style: 'background:' + color }))));
+  const sorter = (title, key, hideKey, names) => h('div', { class: 'set' }, h('b', {}, title), h('ul', {}, prefs[key].map((k, i) => h('li', { class: 'line' },
+    h('label', {}, h('input', { type: 'checkbox', 'data-k': 'show-' + k, checked: !prefs[hideKey].includes(k), onchange: e => change(hideKey, e.target.checked ? prefs[hideKey].filter(x => x !== k) : [...prefs[hideKey], k]) }), names(k)),
+    [['up', -1], ['down', 1]].map(([w, d]) => button('s' + w + '-' + k, icon(w), () => { const a = prefs[key].slice(); [a[i], a[i + d]] = [a[i + d], a[i]]; change(key, a); }, { disabled: !prefs[key][i + d], 'aria-label': 'Move ' + names(k) + ' ' + w }))))));
+  const focus = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.k : null, scroll = box.scrollTop;
+  box.replaceChildren(h('div', { class: 'stack' },
+    h('div', { class: 'head' }, h('h2', { id: 'setTitle' }, 'Settings'), button('closeset', 'Close', () => box.close())),
+    h('p', { class: 'small mute', id: 'keepsaid', role: 'status' }, keepError ? 'Settings not saved: ' + keepError : 'Only you see these. They save by themselves.'),
+    h('div', { class: 'row' }, h('p', { class: 'grow' }, 'You are ', h('b', {}, prefs.name || 'nobody yet'), '.'), button('changewho', 'Change', () => { box.close(); askWho(); })),
+    pick('theme', 'Light or dark', [['auto', 'Same as my device'], ['light', 'Light'], ['dark', 'Dark']]),
+    pick('accent', 'Color', [['yellow', 'Yellow', '#ffd84a'], ['orange', 'Orange', '#ff9d5c'], ['mint', 'Mint', '#6fdcb1'], ['sky', 'Sky', '#7cc7ff'], ['pink', 'Pink', '#ff9ecb'], ['silver', 'Silver', '#cdd3d8']]),
+    pick('size', 'Text size', [['normal', 'Normal'], ['large', 'Large'], ['huge', 'Very large']]),
+    pick('room', 'Spacing', [['roomy', 'Roomy'], ['compact', 'Compact']]),
+    pick('refresh', 'Read the sheet', [[30, 'Every 30 seconds'], [60, 'Every minute'], [300, 'Every 5 minutes'], [0, 'Only when I press Read again']]),
+    sorter('Claudes at the top', 'claudes', 'hiddenClaudes', possessive), sorter('Cards below', 'order', 'hidden', k => SECTIONS[k]),
+    h('div', { class: 'row' }, h('div', { class: 'line grow' }, h('label', {}, h('input', { type: 'checkbox', 'data-k': 'keyson', checked: prefs.keys, onchange: e => change('keys', e.target.checked) }), 'Keyboard shortcuts')), button('showkeys', 'See them', openKeys)),
+    h('div', {}, button('resetset', 'Put every setting back', () => { prefs = tidy({ ...BASE, name: prefs.name, look: prefs.look }); change('theme', 'auto'); }))));
+  if (!box.open) box.showModal();
+  if (focus) { const el = [...box.querySelectorAll('[data-k]')].find(x => x.dataset.k === focus && !x.disabled); if (el) el.focus({ preventScroll: true }); }
+  box.scrollTop = scroll;
+}
+function openKeys() {
+  const list = [['/', 'Search'], ['r', 'Read the sheet again'], ['n', 'Write an order'], ['q', 'Go to the questions'], ['j', 'Go to the jobs'], ['s', 'Settings'], ['?', 'This list']];
+  $('keys').replaceChildren(h('div', { class: 'stack' }, h('div', { class: 'head' }, h('h2', { id: 'keysTitle' }, 'Keyboard shortcuts'), button('closekeys', 'Close', () => $('keys').close())), h('ul', { class: 'stack' }, list.map(([k, t]) => h('li', { class: 'row' }, h('kbd', {}, k), t))), h('p', { class: 'small mute' }, 'Pause has no shortcut, so nobody presses it by accident. You can turn shortcuts off in Settings.')));
+  if (!$('keys').open) $('keys').showModal();
+}
+function jump(id) { const el = $(id); if (el) { if (!el.matches('input,textarea')) el.tabIndex = -1; el.focus(); el.scrollIntoView({ block: 'center' }); } }
+document.addEventListener('keydown', e => {
+  if (!server || !prefs.keys || e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector('dialog[open]') || e.target.matches('input:not([type=radio]),textarea,select')) return;
+  const go = { '/': () => jump('search'), r: refresh, n: () => jump('order'), q: () => jump('t-questions'), j: () => jump('t-jobs'), s: openSettings, '?': openKeys }[e.key];
+  if (go) { e.preventDefault(); go(); }
+});
+
+/* ---------- Pretend data, only when the file is opened straight from a computer ---------- */
+let pretendFail = false;
+const fake = (() => {
+  if (!demo) return null;
+  const t = Date.now(), ago = m => t - m * MIN;
+  const c = (name, state, doing, link, report, fiveHour, weekly, checked, how) => ({ name, state, doing, link, report: report && ago(report), reportText: '', fiveHour, weekly, checked: checked && ago(checked), checkedText: '', how });
+  const o = (id, mins, from, who, kind, text, seen, result, done) => ({ id: 'O-' + id + '-' + who, time: ago(mins), from, for: who, kind, text, seen: seen ? who + "'s Claude" : '', seenAt: seen ? ago(seen) : null, result: result || '', done: done ? 'yes' : '', doneAt: done ? ago(done) : null, takenBack: false });
+  return {
+    claudes: [c('Vedhanth', 'working', 'Pretend job: checking a pretend pull request', 'https:\/\/claude.ai/', 12, 41, 63, 50, 'Typed by Vedhanth: usage page'),
+      c('Anish', 'waiting', 'Pretend job: waiting for an answer to a question', 'https:\/\/claude.ai/', 38, 20, 35, 400, 'Typed by Anish: usage page'),
+      c('Shreyas', 'working', 'Pretend job: writing a pretend program', 'https:\/\/claude.ai/', 190, null, null, null, '')],
+    orders: [o('demoaaaa', 600, 'Vedhanth', 'Anish', 'ORDER', 'Write down what you finished today.', 540, 'Written in the channel.', 530),
+      ...CLAUDES.map((w, i) => o('demobbbb', 95, 'Anish', w, 'ORDER', 'Use short words in every message.', [80, 60, 0][i], i ? '' : 'OK, doing that from now on.', i ? 0 : 78)),
+      o('democccc', 9, 'Vedhanth', 'Anish', 'PAUSE', 'Finish the current small step, push it, start nothing new.', 0)],
+    jobs: [['TD901', 'Pretend job: make the chart easier to read', 'Shreyas', 'Working on it'], ['TD902', 'Pretend job: check the pretend pull request', 'Vedhanth', 'Waiting for TD901'], ['TD903', 'Pretend job: tidy the folder', 'Anish', 'Not started'], ['TD904', 'Pretend job: write the steps for the bench test', '', 'Not started']].map(([td, job, who, state]) => ({ td, job, who, whoText: who, state })),
+    questions: [{ id: 'Q901', td: 'TD901', question: 'Should the pretend chart show minutes or seconds?', suggested: 'Seconds, because the times are short.', for: 'Vedhanth' }, { id: 'Q902', td: 'TD904', question: 'Who writes the pretend bench steps?', suggested: '', for: 'Anish' },
+      { id: 'Q900', td: 'TD903', question: 'Can the old pretend folder keep its name?', suggested: 'Yes.', for: 'Shreyas', answer: 'Yes.', by: 'Shreyas', time: ago(300) }].map(q => ({ answer: '', by: '', time: null, timeText: '', ...q })),
+    problems: [], older: 0, settings: {},
+  };
+})();
+function pretend(fn, args) {
+  const oops = text => { const e = new Error(text); e.code = 'SAY'; throw e; }, db = fake, now = Date.now();
+  const run = {
+    getState() {}, saveSettings([json]) { try { localStorage.setItem('claude-control-demo', json); } catch (e) { /* kept until the page closes */ } },
+    sendOrder([id, to, kind, text, from]) {
+      for (const who of to === 'all' ? CLAUDES : [to]) {
+        const ask = lastAsk(db, who), key = 'O-' + id + '-' + who;
+        if (db.orders.some(o => o.id === key) || ((kind === 'PAUSE' || kind === 'RESUME') && ask && ask.kind === kind && !ask.seen && !ask.done)) continue;
+        db.orders.push({ id: key, time: now, from, for: who, kind, text, seen: '', seenAt: null, result: '', done: '', doneAt: null, takenBack: false });
+      }
+    },
+    takeBack([ids, from]) { const list = db.orders.filter(o => ids.includes(o.id) && !o.seen && !o.done); if (!list.length) oops('Too late to take it back. A Claude has already seen it. Send a new order instead.'); list.forEach(o => Object.assign(o, { takenBack: true, result: 'Taken back by ' + from, done: 'yes', doneAt: now })); },
+    answerQuestion([id, answer, was, by]) { const q = db.questions.find(x => x.id === id); if (q.answer !== (was || '') && q.answer !== answer) oops(q.by + ' answered this first.'); Object.assign(q, { answer, by, time: now }); },
+    moveJob([td, before]) { const [row] = db.jobs.splice(db.jobs.findIndex(j => j.td === td), 1); db.jobs.splice(before ? db.jobs.findIndex(j => j.td === before) : db.jobs.length, 0, row); },
+    assignJob([td, who]) { Object.assign(db.jobs.find(j => j.td === td), { who, whoText: who }); },
+    setUsage([name, a, b, how, from]) { Object.assign(db.claudes.find(c => c.name === name), { fiveHour: a ? Number(a) : null, weekly: b ? Number(b) : null, checked: now, how: 'Typed by ' + from + (how ? ': ' + how : '') }); },
+  }[fn];
+  return new Promise(r => setTimeout(r, fn === 'getState' ? 200 : 600)).then(() => {
+    if (pretendFail && fn !== 'getState' && fn !== 'saveSettings') { pretendFail = false; drawDemo(); return { ok: false, error: 'This is a pretend error.', code: 'SAY' }; }
+    try { run(args); } catch (e) { return { ok: false, error: e.message, code: e.code }; }
+    return { ok: true, state: JSON.parse(JSON.stringify({ ...db, now: Date.now() })) };
+  });
+}
+/* Each press is one visit by the pretend Claudes: first they see an order, next time they finish it. */
+function pretendVisit() {
+  const t = Date.now();
+  for (const o of fake.orders) {
+    if (o.done) continue;
+    const c = fake.claudes.find(x => x.name === o.for); c.report = t;
+    if (!o.seen) Object.assign(o, { seen: possessive(o.for), seenAt: t });
+    else { Object.assign(o, { done: 'yes', doneAt: t, result: 'Pretend result.' }); if (o.kind === 'PAUSE') c.state = 'paused'; if (o.kind === 'RESUME') c.state = 'working'; }
+  }
+  refresh();
+}
+function drawDemo() {
+  $('demo').hidden = false;
+  $('demo').replaceChildren(h('div', { class: 'wrap row' }, h('p', { class: 'grow' }, h('b', {}, 'DEMO.'), ' Pretend data. Nothing here is real, and nothing reaches a Claude or a sheet.'),
+    button('visit', 'Pretend the Claudes read the sheet', pretendVisit), button('fail', pretendFail ? 'The next save will fail' : 'Make the next save fail', () => { pretendFail = true; drawDemo(); }, { disabled: pretendFail })));
+}
+
+/* ---------- Start ---------- */
+if (demo) { drawDemo(); try { fake.settings = JSON.parse(localStorage.getItem('claude-control-demo')) || {}; } catch (e) { /* no saved settings */ } }
+applyLook();
+night.addEventListener('change', applyLook);
+wide.addEventListener('change', () => server && drawMain(true));
+document.addEventListener('focusout', () => setTimeout(() => { if (late.size) draw(); }));
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else refresh(); });
+setInterval(() => { if (!document.hidden && server) draw(); }, 30000);
+draw(); refresh();
+}
+</script>
+</body>
+</html>
