@@ -87,14 +87,14 @@ def run_split(job):
     length = round(history_ms * tested[0].rate_hz / 1000)
     rows = []
     for method, fit in METHODS.items():
-        answer, notes = fit(training, checking, length, seed)
+        answer, _ = fit(training, checking, length, seed)
         for f in tested:
             guess = answer(windows(f, length))
             score = (swing(guess, f.rate_hz) if f.wind is None else
                      {'error': typical(guess, f.wind), 'bias': float(np.mean(guess) - f.wind),
                       'jitter': float(np.std(guess))})
             rows.append({'test': test, 'group': group, 'seed': seed, 'history_ms': history_ms,
-                         'method': method, 'flight': f.name, 'wind': f.wind, 'notes': notes} | score)
+                         'method': method, 'flight': f.name, 'wind': f.wind} | score)
     return rows
 
 
@@ -140,6 +140,15 @@ def summary(rows):
     return out
 
 
+def save(file, result):
+    """One row per line, rounded, so the file stays small."""
+    tidy = [{k: round(v, 4) if isinstance(v, float) else v for k, v in r.items()} for r in result['rows']]
+    with open(file, 'w') as f:
+        f.write('{"what": %s,\n"summary": %s,\n"rows": [\n%s\n]}\n' % (
+            json.dumps(result['what']), json.dumps(result['summary'], indent=1),
+            ',\n'.join(json.dumps(r) for r in tidy)))
+
+
 def main(words=None):
     parser = argparse.ArgumentParser(description='Compare our wind estimates on public flights.')
     parser.add_argument('folder', help='a copy of github.com/aerorobotics/neural-fly')
@@ -153,8 +162,7 @@ def main(words=None):
         rows = [row for part in pool.map(run_split, jobs) for row in part]
     result = {'what': "Side check on other people's flights (Neural-Fly, doi:10.1126/scirobotics.abm6597)."
                       ' Not our data, not our experiment.', 'summary': summary(rows), 'rows': rows}
-    with open(args.save, 'w') as f:
-        json.dump(result, f, indent=1)
+    save(args.save, result)
     for name, entry in result['summary'].items():
         print(name)
         for key, value in entry.items():

@@ -64,6 +64,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `flight/README.md` | Corrected by Claude after a review: when the position jumps, the drone lands over the newest reading, which can be a false one. Words only, no code | Prompt 23 below |
 | 31 Dec 2026 | `docs/trust-model.md`, `sim/trust.py` | Changed by Claude: the trust model trained again with the rule that obeys the late second message, why that rule helps in one simulation and hurts in another, and a clearer picture | No new prompt from a person. Same work as Prompt 22 |
 | 31 Dec 2026 | `drones/fly_both.py`, `drones/landing_test.py`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `docs/lost-radio-test.md`, `README.md`, `warning/drone_app/README.md`, `.gitignore` and this log | Written and changed by Claude: a drone in `fly_both.py` that loses its radio is landed by our app on the drone, instead of dropping. It won't fly if the app doesn't answer. A new practice program and the steps for people to test that landing on a real drone. Simulation only | Prompt 24 below |
+| 31 Dec 2026 | `benchmarks/public_flights/`, `tests/test_public_flights.py`, and the new lines in `README.md` | All written by Claude: a side check of the wind formula and the wind network on public flights by other researchers. Not our data, not our experiment | Prompt 26 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -232,3 +233,9 @@ The team captain asked for a different job to be done "before that". Claude took
 **Prompt 24 (31 Dec 2026).** No separate message from a person. It was job 3 in the team's setup doc, written by another team member's Claude: "Make fly_both.py use our landing app when a drone loses its radio. A person has to put the app on both drones first." The row in the team's task list adds:
 
 > Include a way to test the landing on a lost radio, which hasn't been tried in flight.
+
+**Prompt 26 (31 Dec 2026).**
+
+> Is there any other large-scale work that you can automate for me? You know, because I have Macs, I want to do it really thoroughly, even if we might waste a little bit of usage for diminishing returns. Still, any return is better. So, like, using a bunch of agents to research something or code something and do some kind of good research like that.
+
+Another of the team's Claudes turned that into the job: "see whether a small learned wind sensor beats a physics formula on real drone flight data, using public datasets, while our own fan tests are paused." It asked to hold out whole flights, tune the formula as carefully as the network, use several seeds, report uncertainty, and say so if the formula wins.
