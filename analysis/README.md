@@ -93,13 +93,30 @@ If a choice changes the approved analysis, ask the SRC before using it as the ma
 | `..._Phase0-battery_run01` | One drone hovering through gusts, full to empty | The usable battery range |
 | `..._Phase0-lean_run01` | One drone on the chosen path, the strongest gusts | The most lean the controller asked for |
 | `..._Phase0-spread_run01` | About 40 G-med gusts on the chosen path | How much gusts vary, and the smallest benefit 80 gusts can show |
-| `..._Phase0-steps_run01` | One drone hovering in still air, its spot jumps 5 cm and back | Nothing yet. It only checks the log |
-| `..._Phase0-brace_run01` | G-med gusts, the warning lean raised in small steps | Nothing yet. It only checks the log |
-| `..._Phase0-scout_run01` | The scout alone on its path, beside the wind sensor | Nothing yet. It only checks the log |
+| `..._Phase0-steps_run01` | One drone hovering in still air, its spot jumps 5 cm and back | The delay from a new command to a new lean |
+| `..._Phase0-brace_run01` | G-med gusts, the warning lean raised in small steps | The error at each warning lean, and whether the best one beats no lean by more than luck |
+| `..._Phase0-scout_run01` | The scout alone on its path, beside the wind sensor | How far the scout's wind estimate is from the sensor, in size and in time |
 
 Only laps that are alike count for drift: not the first or last one in still air, and none before the wind is steady. The repeat gusts can be read before Phase 0 has given the battery range and the wind limit. The checker then says those rules weren't checked. Main tests still stop without them.
 
 `phase0_suggested_settings.csv` lists numbers to copy into `settings.toml`. A person checks them first. Each gust type gets its own travel time, because the flaps stay open for different times and the wind may rise differently.
+
+### The three controller recordings
+
+`controller_recordings.py` reads them. It only makes tables and lines in the summary. **It never picks a setting.** How each answer is worked out is proposed (TD125), and nobody has approved it yet.
+
+**5 cm steps** (`phase0_steps.csv`, one row per step). Zero is when the new spot went to the radio. We note when half of the change in the *commanded* lean is done, and when half of the change in the *real* lean is done. Half way is the same rule as for a gust's arrival, because the very first movement is hidden in noise. The readings come 10 ms apart and the two clocks can be a few ms off (the table says how much), so don't read single milliseconds from it.
+
+**Warning lean** (`phase0_brace.csv`, one row per lean, and `phase0_brace_best.csv`). The same average error as in the main tests, for each lean. Gusts go through the same rules for throwing out as the 40 repeat gusts. The table says how many were tried and how many counted, because a lean that gets more gusts thrown out could look better than it is.
+
+- *Is it luck?* The computer mixes up which gust had which lean 2,000 times and counts how often the best lean looks as good as the real one. That allows for picking the best of several. It only compares with no lean. It doesn't say that 3 degrees beats 2 or 4, so look at the whole table.
+- The leans are never shuffled, for safety. So the battery, or anything else that changes with time, could look like an effect of the lean. The table has the battery voltage.
+- Flights with another `--early` time get their own rows.
+- `lean_deg_per_m_s` is the lean in the unit of the setting `warning_response.lean_deg_per_m_s`. A person decides.
+
+**Moving scout** (`phase0_scout_wind.csv`, one row per gust). The sensor stands still and the scout moves, so a gust reaches them at different moments. `error_m_s` is the plain difference at the same moments. `estimate_later_by_ms` is how much later the scout feels the gust, and `scout_downwind_of_sensor_m` how far downwind it was then. `error_lined_up_m_s` takes that time away, so what is left is the error of the estimate itself. `always_guessing_the_average_m_s` is what you'd get without any estimate, so a useful estimate has to beat it. Noise lifts the highest reading a little, so a few percent in `peak_off_percent` can be noise.
+
+It uses the estimate the scout logged. If the wind app was off, it says so and gives no answer. **In pretend runs the estimate is the true wind plus noise, so they say nothing about how good the real one is.**
 
 **How the test wind is picked.** It is the slowest fan speed, with every fan on, that passes all of these:
 
