@@ -65,6 +65,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `docs/trust-model.md`, `sim/trust.py` | Changed by Claude: the trust model trained again with the rule that obeys the late second message, why that rule helps in one simulation and hurts in another, and a clearer picture | No new prompt from a person. Same work as Prompt 22 |
 | 31 Dec 2026 | `drones/fly_both.py`, `drones/landing_test.py`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `docs/lost-radio-test.md`, `README.md`, `warning/drone_app/README.md`, `.gitignore` and this log | Written and changed by Claude: a drone in `fly_both.py` that loses its radio is landed by our app on the drone, instead of dropping. It won't fly if the app doesn't answer. A new practice program and the steps for people to test that landing on a real drone. Simulation only | Prompt 24 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: in the air, `fly_both.py` lands both drones if a drone's landing app stops answering "I'm still here" for about a second. It used to trust a reading that keeps coming even if the app has stopped. The steps for the real landing test now say to start on X 1. Seven new tests. Simulation only | Prompt 25 below |
+| 31 Dec 2026 | `drone_app/` (the programs, the page, its README and `browser_check.js`), `tests/test_drone_control_app.py`, the new `[drone_app]` group in `shared/settings.toml`, `README.md`, `.gitignore` and this log | All written by Claude: the drone control app, one screen to set up, check, fly, watch and stop a flight. It uses the flying and safety code in `flight/` as it was. Pretend drones only, and it can't open the radio. 43 new tests. Simulation only | Prompt 26 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -239,3 +240,15 @@ The team captain asked for a different job to be done "before that". Claude took
 > Use the app's own answers to "I'm still here" to check that it's alive, and land both if they stop for about a second.
 
 > docs/lost-radio-test.md should say where to put the drone: on X 1.
+
+**Prompt 26 (31 Dec 2026).** Written by another team member's Claude after that team member asked for a drone control app. The main parts:
+
+> One screen on a Mac that replaces the flying commands pasted into Terminal. Path, speed, height, land, stop, battery and signal. It should look great and feel smooth. Simulation only. Don't connect to a drone or open the radio.
+
+> Use flight/flight.py (Flight), flight/safety.py and the plans in flight/paths.py and flight/two_marks.py as they are. Don't write a second flight loop or copy a rule.
+
+> ENTER or Ctrl+C once lands gently, a second time cuts the motors, however long after. The LAND button counts as the same press, in the same counter.
+
+> If the page closes, freezes or stops talking to the program for about 1 second in the air, the drones land gently.
+
+> A person types go for every flight. No go button, no saved go, no automatic next flight.

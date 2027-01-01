@@ -213,6 +213,17 @@ cut_if_off_spot_m = 1.0        # landing isn't working, so the motors stop. Same
 cut_if_above_ceiling_gap_m = 0.3  # same, when a drone gets this close to the ceiling
 max_reading_gap_ms = 50        # a longer hole in the follower's readings counts as a lost radio packet
 
+[drone_app]                    # the drone control app, see drone_app/README.md
+real_flights_allowed = false   # SAFETY SWITCH. Only a person changes it. The app has no real flights yet, so true does nothing
+port = 8017                    # proposed: the page is at this address on this computer only
+page_gone_s = 1.0              # proposed, our guess: it lands if the page hasn't shown anything new for this long
+# How far the sliders go: [smallest, biggest]. All proposed. The checks can stop them sooner.
+size_m = [0.10, 1.20]          # the line's and the ellipse's length, the circle's and the helix's width
+speed_m_s = [0.10, 0.50]
+height_m = [0.50, 1.60]
+laps = [1, 20]
+hover_s = [5, 20]              # time over X 1
+
 [flight_area]                  # the clear box. Measure it with a tape before the first path flight
 from_flaps_end_m = "unknown: measure from the closed flaps to the nearest thing downwind, such as the bed"
 desk_side_y_m = "unknown: measure from the middle of the fan wall to the nearest thing on the desk side, and write it as a minus number"

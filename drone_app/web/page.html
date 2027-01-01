@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SENTINEL drone control</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body data-stage="ready">
+<header class="top">
+  <div class="pretend" role="note"><b>PRETEND DRONES</b><span id="pretend-note">Nothing real can move. Real flights are off.</span></div>
+  <div class="bar">
+    <h1>SENTINEL <span>drone control</span></h1>
+    <ol class="steps" aria-label="Where you are">
+      <li data-step="ready">Set up</li><li data-step="checks">Checks</li>
+      <li data-step="fly">Fly</li><li data-step="over">How it went</li>
+    </ol>
+    <button class="quiet" id="open-settings" aria-expanded="false" aria-controls="settings">Settings</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel flow" aria-label="What to do now">
+
+    <div class="view" data-view="ready">
+      <h2>Choose a flight</h2>
+      <div class="saved" id="saved">
+        <label for="saved-list">Saved setup</label>
+        <div class="row"><select id="saved-list"></select>
+          <button class="quiet" id="saved-delete">Delete</button></div>
+      </div>
+      <fieldset><legend>Drone</legend><div class="seg" id="drones"></div>
+        <p class="hint" id="both-hint">Two at once isn't available yet. Each drone needs its own start spot first.</p></fieldset>
+      <fieldset><legend>Flight</legend><div class="flights" id="flights"></div></fieldset>
+      <fieldset id="sliders"><legend>Shape</legend><div id="slider-list"></div>
+        <p class="hint" id="fixed-hint"></p></fieldset>
+      <p class="why" id="fit" role="status"></p>
+      <div class="row" id="save-row"><input id="save-name" type="text" maxlength="40" placeholder="Name this setup" aria-label="Name this setup">
+        <button class="quiet" id="save">Save</button></div>
+      <label class="problem-pick" id="problem-row">Practice a problem
+        <select id="problem"></select></label>
+      <button class="main" id="check">Run the checks</button>
+    </div>
+
+    <div class="view" data-view="listening">
+      <h2>Checking the drone</h2>
+      <p>Keep it still. This takes a few seconds.</p>
+      <div class="wait"><i id="wait"></i></div>
+      <button class="quiet" data-do="cancel">Cancel</button>
+    </div>
+
+    <div class="view" data-view="asking">
+      <h2>Ready when you are</h2>
+      <p>Safety glasses on, supervisor here, everyone clear?</p>
+      <form id="go-form" autocomplete="off">
+        <label for="go">Type <b>go</b> and press ENTER to take off</label>
+        <input id="go" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="20">
+      </form>
+      <p class="hint">Anything else cancels. Keep this page in view while it flies. If it's hidden or closed for 1 second, the drone lands.</p>
+      <button class="quiet" data-do="cancel">Cancel</button>
+      <h3>Checks passed</h3><ul class="checks" id="checks-ok"></ul>
+    </div>
+
+    <div class="view" data-view="blocked">
+      <h2 id="blocked-title">Not flying</h2>
+      <ul class="checks" id="checks-bad"></ul>
+      <div class="row"><button class="main" id="again">Run the checks again</button>
+        <button class="quiet" data-do="back">Change the flight</button></div>
+    </div>
+
+    <div class="view" data-view="fly">
+      <h2 id="fly-title">Flying</h2>
+      <p id="fly-text"></p>
+      <div class="progress"><i id="progress"></i></div>
+      <div id="steer">
+        <h3>Move the target</h3>
+        <p class="hint">Hold a key or a button, or drag the target in the view. It slows down and stops when you let go.</p>
+        <div class="pad" id="pad"></div>
+        <div id="live-sliders"></div>
+      </div>
+    </div>
+
+    <div class="view" data-view="over">
+      <h2 id="over-title"></h2>
+      <p class="pretend-word">Pretend flight. These numbers test the program. They are not a result.</p>
+      <dl id="result"></dl>
+      <ul class="lines" id="result-lines"></ul>
+      <button class="main" id="new">Set up another flight</button>
+    </div>
+  </section>
+
+  <section class="sky" aria-label="Live view">
+    <canvas id="view" aria-label="The drone from above and from the side"></canvas>
+  </section>
+
+  <section class="panel gauges" aria-label="Instruments" id="gauges">
+    <div class="doing"><h2 id="doing">On the ground</h2><p id="clock">Motors off</p></div>
+    <div class="gauge" data-gauge="off"><h3>Off its spot</h3><p class="big"><b id="off">–</b> cm</p>
+      <div class="meter"><i id="off-bar"></i></div><p class="hint">Lands at <span id="off-limit">30</span> cm</p></div>
+    <div class="gauge" data-gauge="height"><h3>Height</h3><p class="big"><b id="height">–</b> m</p></div>
+    <div class="gauge" data-gauge="battery"><h3>Battery</h3><p class="big"><b id="battery">–</b> V</p>
+      <div class="meter"><i id="battery-bar"></i></div><p class="hint">Takes off above <span id="battery-go">4.1</span> V. Lands below <span id="battery-land">3.6</span> V</p></div>
+    <div class="gauge" data-gauge="signal"><h3>Base stations</h3>
+      <div class="station"><span>Station 1</span><div class="meter"><i id="station-1"></i></div><b id="station-1-text">–</b></div>
+      <div class="station"><span>Station 2</span><div class="meter"><i id="station-2"></i></div><b id="station-2-text">–</b></div></div>
+    <div class="gauge" data-gauge="speed-check"><h3>How smooth</h3>
+      <p class="hint"><span id="fps">0</span> pictures a second<br><span id="rate">0</span> commands a second<br>Longest gap <span id="gap">0</span> ms</p></div>
+    <div class="gauge" data-gauge="words"><h3>What happened</h3><ol class="words" id="words"></ol></div>
+  </section>
+
+  <aside id="settings" class="panel" aria-label="Settings" hidden>
+    <div class="row head"><h2>Settings</h2><button class="quiet" id="close-settings">Close</button></div>
+    <h3>Look</h3>
+    <div class="seg" id="theme"></div>
+    <h3>What shows</h3><div id="shows"></div>
+    <h3>Feel</h3><div id="feel"></div>
+    <h3>Keys</h3><p class="hint">Press one to change it. ENTER and Ctrl+C always land and can't be changed.</p>
+    <div id="keys"></div>
+    <button class="quiet" id="reset">Put everything back</button>
+  </aside>
+</main>
+
+<footer class="stop" aria-label="Stop">
+  <div id="stop-text"><b id="stop-title">On the ground</b><span id="stop-more"></span></div>
+  <button id="land" type="button"><b id="land-word">LAND</b><span id="land-more">or press ENTER</span></button>
+</footer>
+<div class="sr" role="alert" id="alert"></div>
+<script src="link.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
