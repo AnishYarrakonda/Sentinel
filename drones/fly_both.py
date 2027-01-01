@@ -11,7 +11,8 @@
 # Each drone has its own start spot, in [start_spots] in shared/settings.toml. Two
 # drones don't even restart until a person has filled in both spots and confirmed them.
 # Two drones also don't fly if either one hardly hears a base station, because then it
-# can't really tell where it stands.
+# can't really tell where it stands. If one loses both stations in the air for half a second,
+# both land. That never cuts the motors, and it keeps landing if the stations come back.
 # Everything printed is also saved in fly_both_log.txt next to this file, and
 # each flight's readings are saved in fly_both_flights.csv.
 #
@@ -77,6 +78,7 @@ GO_QUIET = False       # only landing_test.py turns this on. See hover()
 STILL_HERE = packets.STILL_HERE_LAYOUT.pack(
     packets.STILL_HERE, round(1000 * LOST_RADIO), round(1000 * LAND_SPEED))
 STILL_HERE_EVERY = 0.2   # seconds
+ANGLES_MISSING = 1.0     # land both if only the base station readings stop this long, in seconds
 ALONE_EXTRA = 4          # landing.c may take up to 3.5 seconds longer than its height needs
 
 
@@ -257,7 +259,7 @@ def start_watching(scf, info):
     log.add_variable('supervisor.info', 'uint16_t')
     info.update(silence=0.0, time=time.time(), got_data=False, rows=None,
                 roll=0.0, pitch=0.0, app=None, app_doing=packets.OFF, app_time=0.0,
-                told_time=0.0, asked_time=None)
+                told_time=0.0, asked_time=None, stations_lost=False)
 
     def save(_, data, __):
         now = time.time()
@@ -311,9 +313,13 @@ def start_watching(scf, info):
 
 
 def watch_stations(scf, info):
-    """Keep the newest base station angles, for station_problems()."""
+    """Keep the newest base station angles, and notice when both stations are gone."""
+    from flight.safety import TrackingWatch
     from shared.settings import load
-    info['listen_s'] = load().get('flight.listen_s')
+    settings = load()
+    info['listen_s'] = settings.get('flight.listen_s')
+    limit_ms = settings.get('flight.land_if_tracking_lost_ms')    # the same one flight/ uses
+    tracking = TrackingWatch(1000 * limit_ms)
     info['angles'] = deque(maxlen=round(1000 * info['listen_s'] / ANGLES_EVERY))
     info['angles_time'] = 0.0
     log = LogConfig(name='stations', period_in_ms=ANGLES_EVERY)
@@ -321,8 +327,14 @@ def watch_stations(scf, info):
         log.add_variable(which, 'float')
 
     def save_angles(drone_ms, data, __):
-        info['angles'].append((1000 * drone_ms, tuple(data[which] for which in ANGLES)))
+        angles = tuple(data[which] for which in ANGLES)
+        info['angles'].append((1000 * drone_ms, angles))
         info['angles_time'] = time.time()
+        # This goes by the drone's own clock, so a gap in our radio doesn't count. It stays
+        # True until the next flight, even if the stations come back. See find_trouble().
+        tracking.look(1000 * drone_ms, angles)
+        if tracking.gone_ms(1000 * drone_ms) > limit_ms:
+            info['stations_lost'] = True
 
     try:
         scf.cf.log.add_config(log)
@@ -638,6 +650,10 @@ def find_trouble(scf, info):
     # hard to one side. Staying level doesn't use that position.
     if not math.isfinite(drift):
         return 'does not know its sideways position', 'level'
+    # Its position may be wrong now, and can jump when the stations come back. So this is
+    # above the drift rules: a wrong position must not cut the motors or make it tilt.
+    if info['stations_lost']:
+        return 'lost both base stations', 'level'
     if drift > CUT_DRIFT:
         return 'kept drifting away', 'off'
     if drift > MAX_DRIFT:
@@ -647,6 +663,9 @@ def find_trouble(scf, info):
     # It still flies fine, but nothing would land it if it lost its radio now.
     if app_silent(info):
         return 'has a landing app that stopped answering', 'landing'
+    # Only with two drones. If everything stopped, the check at the top lands it sooner.
+    if info['time'] - info.get('angles_time', info['time']) > ANGLES_MISSING:
+        return 'stopped sending base station readings', 'landing'
     return None
 
 
@@ -821,7 +840,8 @@ def hover(drones, infos, keys):
     for info in infos.values():
         info.update(far=0.0, top=0.0, low=info['battery'], began=time.time(), rows=[],
                     doing='waiting', want_down=False, problems=[], quiet=False, alone=False,
-                    app=None, told_time=0.0, asked_time=None)     # ask the app again now
+                    app=None, told_time=0.0, asked_time=None,     # ask the app again now
+                    stations_lost=False)
         info.pop('give_up_at', None)
 
     def trouble():

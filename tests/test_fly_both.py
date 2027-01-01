@@ -1112,6 +1112,101 @@ class FlyBothTest(unittest.TestCase):
         self.world.two.sends_angles = False
         self.refuse('Drone 2: not sending base station readings')
 
+    def block(self, drone):
+        """Something gets between a drone and both base stations."""
+        drone.heard = (0.0, 0.0)
+        self.blocked_at = self.world.now
+
+    def unblock(self, drone, jump=0.0):
+        """The stations are back, and its position may jump to where it really is."""
+        drone.heard = (1.0, 1.0)
+        drone.x += jump
+        self.back_while = drone.mode
+
+    def test_stations_lost_in_the_air_land_both(self):
+        # During the climb, the hover and the normal landing. Either drone.
+        for name, when in itertools.product(fly_both.DRONES, (0.5, 3, 7)):
+            with self.subTest(name=name, when=when):
+                self.setUp()
+                lost = self.world.drones[fly_both.DRONES[name]]
+                other, = (d for d in self.world.drones.values() if d is not lost)
+                seen = []
+                set_mode = lost.set_mode
+                lost.set_mode = lambda mode: (seen.append((mode, self.world.now)), set_mode(mode))
+                lost.happens_at = {when: lambda: self.block(lost)}
+                text = self.fly_with()
+                self.assertIn('PROBLEM: %s lost both base stations' % name, text)
+                self.assertNotIn('MOTORS CUT', text)
+                self.assert_stopped_early(text)
+                self.assertIn('Drone 1 landed, Drone 2 landed', text)
+                level_at = dict(seen)['level']
+                self.assertAlmostEqual(level_at - self.blocked_at, 0.6, delta=0.15)
+                self.assertEqual(lost.modes, ['up'] + ['landing'] * (when == 7) + ['level'])
+                self.assertLess(lost.stopped_height, 0.02)
+                self.assert_landed(other)
+
+    def test_stations_back_during_the_landing_still_finish_it(self):
+        # Even if its position jumps past the limits that land it (0.3 m) or cut it (1.0 m).
+        for back, jump in itertools.product((3.8, 4.5, 5.5), (0.0, 0.5, 3.0)):
+            with self.subTest(back=back, jump=jump):
+                self.setUp()
+                two = self.world.two
+                text = self.fly_with(happens_at={3: lambda: self.block(two),
+                                                 back: lambda: self.unblock(two, jump)})
+                self.assertEqual(self.back_while, 'level')
+                self.assertIn('PROBLEM: Drone 2 lost both base stations', text)
+                self.assertNotIn('drift', text.split('STOPPED EARLY')[0].split('TAKING OFF')[1])
+                self.assert_stopped_early(text)
+                self.assert_landed(two, how='level')
+                self.assert_landed(self.world.one)
+
+    def test_both_drones_lose_the_stations(self):
+        one, two = self.world.one, self.world.two
+        one.happens_at = {3: lambda: self.block(one)}
+        text = self.fly_with(happens_at={3.2: lambda: self.block(two)})
+        self.assert_stopped_early(text)
+        self.assertNotIn('MOTORS CUT', text)
+        for drone in (one, two):
+            self.assertEqual(drone.modes[-1], 'level')
+            self.assertLess(drone.stopped_height, 0.02)
+
+    def test_a_short_block_or_one_lost_station_flies_on(self):
+        two = self.world.two
+        for what in ({3: lambda: self.block(two), 3.4: lambda: self.unblock(two)},
+                     {3: lambda: setattr(two, 'heard', (1.0, 0.0))}):
+            with self.subTest(what=what):
+                self.setUp()
+                two = self.world.two
+                two.happens_at = dict(what)
+                self.type_at_prompt('go\n')
+                self.type_at_prompt('q\n')
+                text = self.run_script()
+                self.assertIn('DONE! Both landed.', text)
+                self.assertNotIn('PROBLEM', text)
+
+    def test_enter_twice_still_cuts_after_the_stations_are_lost(self):
+        for press in ('ENTER', 'C'):
+            with self.subTest(press=press):
+                self.setUp()
+                two = self.world.two
+                two.happens_at = {3: lambda: self.block(two)}
+                self.type_at_prompt('go\n')
+                for _ in range(2):
+                    if press == 'C':
+                        self.ctrl_c(lambda: two.mode == 'level')
+                    else:
+                        self.type('\n', lambda: two.mode == 'level')
+                self.assertIn('MOTORS CUT: You pressed ENTER or Ctrl+C twice', self.run_script())
+                self.assert_both_cut()
+
+    def test_base_station_readings_that_stop_in_the_air_land_both(self):
+        two = self.world.two
+        text = self.fly_with(happens_at={3: lambda: setattr(two, 'sends_angles', False)})
+        self.assertIn('PROBLEM: Drone 2 stopped sending base station readings', text)
+        self.assert_stopped_early(text)
+        for drone in (self.world.one, two):
+            self.assert_landed(drone)
+
     def test_a_drone_moved_while_it_waits_for_go_does_not_fly(self):
         def move():
             if self.screen.getvalue().endswith('(or q to quit): '):
