@@ -291,6 +291,7 @@ step_hold_s = 3.0              # proposed here: how long it waits after each jum
 brace_leans_deg = [0, 1, 2, 3, 4, 5]   # proposed here: the warning leans to try, in this order. At most warning_response.max_lean_deg
 brace_gusts = 5                # proposed here: good gusts at each lean before it goes up
 scout_gusts = 10               # proposed here: good gusts with the scout on its path
+real_scout_recording_allowed = false   # SAFETY HOLD. Only a person sets this to true, once the wind sensor's spot is settled (TD123)
 
 [estimator]                    # see estimator/README.md
 history_ms = 100               # plan

@@ -27,7 +27,6 @@ lands with the flaps closed. The fans start once it is on its path.
 """
 
 import argparse
-import math
 import random
 
 from flight.flight import Flight, ctrl_c_lands
@@ -39,7 +38,6 @@ from flight.room_check import room_problems
 from rig.boards import ARDUINO, StopNow
 from rig.plan import OneKind
 from rig.wind_map import SPEEDS, check_before_start, speeds_for
-from rig.wind_sensor import sensor_spot
 from shared.clocks import ClockMatch
 from shared.coordinates import follower_spot
 from shared.gust_log import RunLog, next_run_name
@@ -188,16 +186,13 @@ def gust_plan(settings, what, count, used_for, done=0):
     return plan
 
 
-def sensor_gap_m(settings):
-    """How close the edge of the scout comes to the wind sensor if it flies its path perfectly."""
-    plan, sensor = drone_plans(settings, ('scout',))['scout'], sensor_spot(settings)
-    half = math.hypot(settings.get('drone_body.width_m'), settings.get('drone_body.length_m')) / 2
-    lap = plan.path.lap_seconds
-    return min(math.dist(plan.path.spot(lap * (1 + n / 200), 3)[:2], sensor[:2])
-               for n in range(200)) - half
-
-
 def check_recording(settings, what, simulated):
+    if what == 'scout' and not simulated and (
+            settings.get('phase0_flight.real_scout_recording_allowed') is not True):
+        raise SettingWrong('SAFETY HOLD: no real scout recording on any path until the team '
+                           'settles where the wind sensor stands (TD123), because the scout could '
+                           'hit it (phase0_flight.real_scout_recording_allowed). Only a person '
+                           'changes that.')
     if what == 'brace' and settings.get('run.warning_route') != 'computer':
         raise SettingWrong('The follower flies alone here, so its warning can only come from the '
                            'computer. run.warning_route is %r.' % settings.get('run.warning_route'))
@@ -209,13 +204,6 @@ def check_recording(settings, what, simulated):
         if settings.get('wind_sensor.spot') != 'beside_scout':
             raise SettingWrong('This recording compares the scout with the wind sensor, so '
                                'wind_sensor.spot has to be "beside_scout".')
-        gap, wanted = sensor_gap_m(settings), settings.get('flight_area.min_gap_to_things_m')
-        words = ('On a perfect %s the edge of the scout comes within %.2f m of the wind sensor. It '
-                 'should be at least %.2f m' % (settings.get('run.path'), gap, wanted))
-        if gap < wanted and not simulated:
-            raise SettingWrong(words + '. Pick another path, or ask the team where the sensor goes.')
-        if gap < wanted:
-            say('WARNING: %s, so a real flight would refuse.' % words)
 
 
 def lean_in_words(settings, flight, rows):

@@ -33,6 +33,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `tests/` | Tests that use pretend drones. No radio needed. |
 | `docs/ai-code-log.md` | Which code AI wrote, when, and from what prompt. |
 | `docs/controller-design-note.md` | Why the controllers work the way they do, and which recordings they still need. |
+| `docs/trust-model.md` | The learned trust model, explained in plain words. Simulation only. |
 | `docs/rig-firmware-spec.md` | What the rig program was asked to do (Nov 2026). |
 
 New code goes in the folder it fits: `shared/` for what several programs need, `flight/` for flying paths and gust tests, `warning/` for the warning message's trip, `drones/` for the first practice program, `firmware/` for boards, `docs/` for notes about the code. Raw flight logs go in the team's Drive folder, not here.
@@ -45,13 +46,14 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `fly_both.py` (this version, 28 Dec) | Yes, 34 tests with pretend drones | Not recorded | **Not flown yet** |
 | `rig_controller.ino` | Version 1.3: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 98 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
+| `sim/trust.py`, the learned trust model | Yes, 13 tests. Trained on guessed values, so no result yet | Never. Simulation only | Never |
 | `control/` and `estimator/` | Yes, 74 tests, and whole pretend gusts | No. The wind estimate is part of the drones' app now, which builds and fits, but isn't on a drone | No |
 | `analysis/` | Yes, 44 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
 | `rig/` and `fan_pico` | Yes, 111 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
 | `flight/` | Yes, 71 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
-| `flight/gust_session.py` | Yes, 27 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
-| `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 37 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
+| `flight/gust_session.py` | Yes, 33 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
+| `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 39 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The drones' app builds, but isn't on a drone | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.

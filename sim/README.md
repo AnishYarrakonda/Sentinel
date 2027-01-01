@@ -74,6 +74,14 @@ Each case runs in still air, and in a gust that never stops. The second is the w
 - A drone that touches something stops there. What happens after a crash isn't simulated.
 - A drone whose motors stop keeps its sideways speed while it falls. It doesn't tumble.
 
+## How much to trust a warning
+
+```bash
+uv run --python 3.12 --with-requirements requirements.txt python -m sim.trust
+```
+
+Trains a tiny network that picks how hard the follower leans for each warning, and compares it with a fixed trust. About 3 minutes, or half a minute with `--gusts 150`. It's the approved plan's side study, in simulation only, and today's numbers are placeholders. `trust_gusts.py` flies the gusts, `trust_ranges.toml` lists the guesses to replace with measured values, and [docs/trust-model.md](../docs/trust-model.md) explains it in plain words.
+
 ## Dodge or brace? (an idea, not in the approved plan)
 
 ```bash
