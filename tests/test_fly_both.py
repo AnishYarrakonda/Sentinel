@@ -49,6 +49,13 @@ def spot_settings(**changes):
     return load().changed({'start_spots.' + name: value for name, value in spots.items()})
 
 
+def good_signal(now, blocked_ms=0):
+    """5 seconds of readings that hear both stations, except for the last moment."""
+    times = range(0, 5001, 20)
+    return {'angles': [(1000 * ms, (min(ms, 5000 - blocked_ms) / 1000,) * 2) for ms in times],
+            'angles_time': now, 'listen_s': 5}
+
+
 class World:
     """The pretend clock, the pretend keyboard and both pretend drones."""
 
@@ -91,6 +98,9 @@ class PretendDrone:
         self.battery = 4.1
         self.flow_deck = 1
         self.lighthouse_deck = 1
+        self.heard = (1.0, 1.0)     # how often each base station gets through
+        self.angles = [1.0, 2.0]
+        self.sends_angles = True
         self.spot = (0.0, 0.0)      # where it stands, in its own readings
         self.drift_speed = 0.0      # in x, in meters per second, while flying
         self.drift_speed_y = 0.0
@@ -155,16 +165,23 @@ class PretendDrone:
             self.silent = True      # and it stays silent
         if not self.link or not self.radio or self.silent:
             return
+        ms = round(now * 1000)
+        for n, share in enumerate(self.heard):
+            if (ms // 100 * 37 % 100) / 100 < share:    # the same pattern every time
+                self.angles[n] += 0.001
         for log in self.logs:
+            if log.names == list(fly_both.ANGLES) and not self.sends_angles:
+                continue
             values = {'stateEstimate.x': self.x, 'stateEstimate.y': self.y,
                       'stateEstimate.z': self.z, 'pm.vbat': self.battery,
                       'supervisor.info': self.flags | (0b01000000 if self.locked else 0),
-                      'landing.doing': self.app.doing if self.app else 0}
+                      'landing.doing': self.app.doing if self.app else 0,
+                      **dict(zip(fly_both.ANGLES, self.angles))}
             if self.broken_in_air and self.z > 0.3:
                 self.broken = True
             if self.broken:
                 values[self.broken_in_air] = float('nan')
-            log.data_received_cb.call(now, {n: values.get(n, 0) for n in log.names}, log)
+            log.data_received_cb.call(ms, {n: values.get(n, 0) for n in log.names}, log)
 
     def move(self):
         before = self.z
@@ -984,7 +1001,8 @@ class FlyBothTest(unittest.TestCase):
                  (float('nan'), 0, False))):
             with self.subTest(spot=spot, off=(off_x, off_y)):
                 info = {'got_data': True, 'time': self.world.now, 'battery': 4.1,
-                        'x': spot[0] + off_x, 'y': spot[1] + off_y, 'z': 0.0, 'spot': spot}
+                        'x': spot[0] + off_x, 'y': spot[1] + off_y, 'z': 0.0, 'spot': spot,
+                        **good_signal(self.world.now)}
                 found = fly_both.problems_before_flight(link, info)
                 self.assertEqual(len(found), 0 if ok else 1)
                 self.assertTrue(ok or found[0].startswith('position is off'))
@@ -1049,6 +1067,51 @@ class FlyBothTest(unittest.TestCase):
         self.world.one.lighthouse_deck = 0
         self.refuse('Drone 1: Lighthouse deck not found')
 
+    def test_a_drone_that_hardly_hears_a_station_does_not_fly(self):
+        for heard, number in (((1.0, 0.2), 2), ((0.0, 1.0), 1)):
+            for name in fly_both.DRONES:
+                with self.subTest(heard=heard, name=name):
+                    self.setUp()
+                    self.world.drones[fly_both.DRONES[name]].heard = heard
+                    self.refuse('%s: base station %d is heard only' % (name, number))
+
+    def test_a_drone_that_hears_nothing_reads_zero_and_still_does_not_fly(self):
+        # Its spot is zero too, so the position check alone would let it pass.
+        self.assertEqual(self.world.one.spot, [0.0, 0.0])
+        self.world.one.heard = (0.0, 0.0)
+        self.refuse('Drone 1: base station 1 is heard only 0%', 'both base stations')
+        self.assertNotIn('position is off', self.screen.getvalue())
+
+    def test_a_so_so_station_is_said_but_flies(self):
+        self.world.two.heard = (1.0, 0.64)
+        self.type_at_prompt('go\n')
+        self.type_at_prompt('q\n')
+        text = self.run_script()
+        self.assertIn('CAREFUL: Drone 2: base station 2 is heard only', text)
+        self.assertIn('DONE!', text)
+
+    def test_stations_lost_while_it_waits_for_go_do_not_fly(self):
+        def block():
+            if self.screen.getvalue().endswith('(or q to quit): '):
+                self.world.two.heard = (0.0, 0.0)
+                return True
+            return False
+        self.type('go\n', block)
+        self.type_at_prompt('q\n')
+        self.assertIn('both base stations are gone right now', self.run_script())
+        self.assert_never_flew()
+
+    def test_a_short_block_right_before_takeoff_counts(self):
+        # Both stations were fine, then went quiet for the last moment of a 5 second look.
+        for blocked_ms, words in ((200, []), (400, ['both base stations are gone right now'])):
+            with self.subTest(blocked_ms=blocked_ms):
+                info = good_signal(self.world.now, blocked_ms)
+                self.assertEqual(fly_both.station_problems(info), (words, []))
+
+    def test_no_base_station_readings_do_not_fly(self):
+        self.world.two.sends_angles = False
+        self.refuse('Drone 2: not sending base station readings')
+
     def test_a_drone_moved_while_it_waits_for_go_does_not_fly(self):
         def move():
             if self.screen.getvalue().endswith('(or q to quit): '):
@@ -1063,6 +1126,7 @@ class FlyBothTest(unittest.TestCase):
     def test_one_drone_alone_needs_no_spots_or_deck(self):
         name = 'Drone 2'
         self.world.two.lighthouse_deck = 0
+        self.world.two.heard = (0.0, 0.0)
         with mock.patch.object(shared.settings, 'load', side_effect=AssertionError), \
                 mock.patch.object(fly_both, 'DRONES', {name: fly_both.DRONES[name]}):
             self.assertEqual(fly_both.start_spots(), ({name: (0.0, 0.0)}, 0.0))
