@@ -18,6 +18,7 @@ problem, the drones land. The next flight goes on where the plan stopped.
 
 import argparse
 import json
+import math
 import os
 import signal
 import tempfile
@@ -35,6 +36,7 @@ from flight.room_check import room_problems
 from rig.boards import StopNow
 from rig.plan import GustPlan, make_plan
 from rig.session import GustRunner, check_before_start, settings_for
+from rig.wind_sensor import sensor_spot
 from shared.coordinates import flap_distance_from_x, follower_spot, scout_spot
 from shared.gust_log import RunLog, next_run_name
 from shared.settings import SettingUnknown, SettingWrong, controller_and_warning, load
@@ -157,6 +159,32 @@ def check_same_purpose(settings, plan):
                                                          settings.get('run.purpose')))
 
 
+def sensor_gap_m(settings, plan):
+    """How close the edge of a drone comes to the wind sensor on one lap, if it flies perfectly.
+    The sensor is on a stand, so this looks from above and leaves out the height."""
+    sensor = sensor_spot(settings)
+    half = math.hypot(settings.get('drone_body.width_m'), settings.get('drone_body.length_m')) / 2
+    lap = plan.path.lap_seconds
+    # A scout that hovers has a path too, but it never leaves the spot above its start.
+    spots = [plan.path.spot(lap * (1 + n / 200), 3) for n in range(200)] if plan.moves else []
+    return min(math.dist(spot[:2], sensor[:2]) for spot in [plan.above, *spots]) - half
+
+
+def check_sensor_gap(settings, plans, simulated):
+    """The scout flies beside the wind sensor. A real flight refuses a path that comes too close."""
+    if 'scout' not in plans or settings.get('wind_sensor.kind') == 'none':
+        return
+    gap = sensor_gap_m(settings, plans['scout'])
+    wanted = settings.get('flight_area.min_gap_to_things_m')
+    if gap >= wanted:
+        return
+    words = ('On a perfect %s the edge of the scout comes within %.2f m of the wind sensor. It '
+             'should be at least %.2f m' % (settings.get('run.path'), gap, wanted))
+    if not simulated:
+        raise SettingWrong(words + '. Pick another path, or ask the team where the sensor goes.')
+    say('WARNING: %s, so a real flight would refuse.' % words)
+
+
 def check_all(settings, plan, simulated, plans=None):
     """Every reason not to start, before a single port or radio is opened. plans: where the
     drones go, if it isn't both drones on their paths."""
@@ -178,9 +206,11 @@ def check_all(settings, plan, simulated, plans=None):
     if settings.get('gust_schedule.wait_min_s') < settings.get('learning.settle_after_reset_s'):
         raise SettingWrong('The random wait is too short for the controller to settle after '
                            'its reset.')
-    problems = room_problems(settings, plans or drone_plans(settings))
+    plans = plans or drone_plans(settings)
+    problems = room_problems(settings, plans)
     if problems:
         raise SettingWrong("This path doesn't fit. " + '. '.join(problems))
+    check_sensor_gap(settings, plans, simulated)
 
 
 def pid_problems(settings, links):
