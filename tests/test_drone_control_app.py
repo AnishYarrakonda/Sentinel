@@ -734,6 +734,12 @@ class ServerTests(unittest.TestCase):
         self.news.add('info', {'stage': 'flying'})
         self.assertEqual(self.ask('POST', '/do/preview', body).status, 409)
 
+    def test_a_page_that_comes_before_the_first_news_waits_for_it(self):
+        answer = self.ask('GET', '/news')
+        time.sleep(0.1)                             # it is waiting now, with nothing to send
+        self.news.add('info', {'stage': 'ready'})
+        self.assertEqual(json.loads(answer.readline()), ['info', {'stage': 'ready'}])
+
     def test_a_page_that_reads_slowly_holds_nobody_up(self):
         self.news.add('info', {'stage': 'flying'})
         self.ask('GET', '/news')                    # opens it and never reads it
