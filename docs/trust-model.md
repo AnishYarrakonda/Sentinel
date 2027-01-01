@@ -74,7 +74,7 @@ Average distance from the spot on 400 test gusts. Lower is better.
 | **Learned** | **1.35** |
 | Perfect hindsight | 1.23 |
 
-- **It beats the plan's fixed gain by 7% on average, but only because long gusts improve.** On the short gust (G-fast) it does about twice as badly, and on G-fast and G-asym it is even worse than no warning at all. G-med is a medium gust, so a trust tuned on it is too low for long gusts.
+- **It beats the plan's fixed gain by 7% on average, but only because long gusts improve.** On the short gust (G-fast) it does about twice as badly, even worse than no warning at all. On the lopsided gust (G-asym) it does about as well as no warning, and worse than the plan's gain. G-med is a medium gust, so a trust tuned on it is too low for long gusts.
 - **It doesn't beat a better-tuned fixed trust, or the if-then rule.** No clear difference.
 - **Why? The warning leaves out how long the gust will last**, because the scout can't know that while it's still blowing. Short gusts want a trust of about 0.5, long ones want 1.5 or more. We trained a second network that was also told the length. It beat the best fixed trust by 6.5% (5.0 to 8.2), which is most of what hindsight could gain.
 
