@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
@@ -510,14 +511,66 @@ class Phase0Test(FolderTest):
         for path, still, windy in (('line', 1.0, 5.0), ('circle', 1.2, 5.5), ('helix', 1.4, 6.5)):
             self.assertAlmostEqual(drift[path, 'still air']['drift_cm'], still, delta=0.15)
             self.assertAlmostEqual(drift[path, 'all_on']['drift_cm'], windy, delta=0.3)
-        self.assertEqual(phase0.test_wind(list(drift.values()))['fan_percent'], 60)
 
         maps = phase0.wind_maps(kinds['map'], self.settings)
+        best, left_out = phase0.test_wind(list(drift.values()), maps, self.settings)
+        self.assertEqual((best['fan_percent'], left_out), (60, []))
+        self.assertIn(best['path'], ('line', 'circle', 'ellipse'))
         self.assertEqual({r['fan_pattern'] for r in maps},
                          {'all_on', 'half_on', 'diagonals', 'top_rows'})
         middle = next(r for r in maps if r['fan_pattern'] == 'all_on' and r['y_m'] == 0
                       and r['from_flaps_m'] == 0.75)
         self.assertAlmostEqual(middle['wind_m_s'], 2.5 * 0.925, delta=0.05)
+
+    def wind_choice(self, paths, winds, **changes):
+        """paths: (path, fan percent, spread over added drift). winds: fan percent -> m/s."""
+        rows = [dict(path=p, fan_pattern='all_on', fan_percent=f, large=1, consistent=1, safe=1,
+                     spread_over_added=s) for p, f, s in paths]
+        maps = [dict(fan_pattern='all_on', fan_percent=f, from_flaps_m=0.75, y_m=0.0, z_m=0.90,
+                     wind_m_s=w) for f, w in winds.items()]
+        best, notes = phase0.test_wind(rows, maps, self.settings.changed(changes))
+        return best and (best['path'], best['fan_percent']), ' '.join(notes)
+
+    def test_helix_is_never_the_main_path(self):
+        paths = [('helix', 40, 0.01), ('helix', 60, 0.01), ('line', 60, 0.20), ('circle', 60, 0.10)]
+        best, notes = self.wind_choice(paths, {40: 2.5, 60: 3.0})
+        self.assertEqual(best, ('circle', 60))
+        self.assertIn('40%: only the helix passed', notes)
+        best, _ = self.wind_choice(paths, {40: 2.5, 60: 3.0},
+                                   **{'paths.main_test_paths': ['line', 'helix']})
+        self.assertEqual(best, ('helix', 40))
+
+    def test_scout_spot_needs_enough_wind(self):
+        paths = [('line', 40, 0.1), ('line', 60, 0.1)]
+        best, notes = self.wind_choice(paths, {40: 1.99, 60: 2.0})
+        self.assertEqual(best, ('line', 60))
+        self.assertIn('40%: a path passed, but the scout spot only gets 1.99 m/s', notes)
+        best, notes = self.wind_choice(paths, {40: 1.6, 60: 1.9})
+        self.assertIsNone(best)
+        best, _ = self.wind_choice(paths, {40: 1.6}, **{'wind.scout_spot_at_least_m_s': 1.5})
+        self.assertEqual(best, ('line', 40))
+
+    def test_a_wind_nobody_measured_is_never_guessed(self):
+        best, notes = self.wind_choice([('line', 40, 0.1), ('line', 60, 0.1)], {60: 2.5})
+        self.assertIsNone(best)
+        self.assertIn("40%: a path passed, but the wind at the scout spot wasn't measured", notes)
+
+    def test_wind_has_to_add_at_least_2_cm(self):
+        """Still air: 1 cm of drift that hardly changes, so 3 times its spread is far under 2 cm."""
+        def added(windy_cm, **changes):
+            runs = [mock.Mock(events=[], settings={'run': {
+                'fan_percent': percent, 'fan_pattern': 'all_on', 'path': 'line'}}, drift=cm)
+                for percent, cm in ((0, 1.0), (60, windy_cm))]
+            drone = {name: np.zeros(3) for name in (
+                'command_roll_deg', 'command_pitch_deg', 'x_m', 'y_m', 'command_x_m',
+                'command_y_m')}
+            with mock.patch.object(phase0, 'on_path', lambda run, _: [drone | {'cm': run.drift}]), \
+                    mock.patch.object(phase0, 'laps', lambda d: [(d['cm'] + e, d['cm'])
+                                                                 for e in (-0.01, 0, 0.01)]):
+                rows = phase0.drift(runs, self.settings.changed(changes))
+            return next(r['large'] for r in rows if r['fan_percent'] == 60)
+        self.assertEqual((added(2.9), added(3.1)), (0, 1))
+        self.assertEqual(added(2.9, **{'analysis.drift_at_least_m': 0.01}), 1)
 
     def test_a_steady_battery_test_finds_no_bend(self):
         dice = np.random.default_rng(1)

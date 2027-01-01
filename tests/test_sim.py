@@ -179,7 +179,8 @@ class WarningRulesTest(FolderTest):
 
     def test_reference_predicts_flap_switch_plus_travel_time(self):
         run = self.do(run__test='T3', run__path='circle')
-        travel = run.settings.get('reference.travel_time_main_ms') * 1000
+        travel = run.settings.get(
+            'gusts.%s.travel_time_main_ms' % run.settings.get('run.gust_type')) * 1000
         # The follower is not exactly at its center spot, so its x shifts the time.
         released = run.time('warning_released')
         x = next(float(r['x_m']) for r in run.of('follower')

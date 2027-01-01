@@ -245,19 +245,14 @@ def do_phase0(runs, rows, settings, out, stamp):
                   settings.get('positions.follower_y_m'))
     charts.drift(drift)
     charts.battery(battery, window)
-    best = phase0.test_wind(drift)
     if drift:
+        best, left_out = phase0.test_wind(drift, maps, settings)
         lines.append('- Test wind: ' + (
-            'fans at %g%%, best path is the %s' % (best['fan_percent'], best['path']) if best else
-            'no wind speed passed all three limits yet'))
-        at_scout = best and phase0.wind_at_scout(maps, best['fan_percent'], settings)
-        wanted = settings.get('wind.scout_spot_at_least_m_s')
-        if best and not at_scout:
-            lines.append('  - No wind check at the scout spot for this fan speed')
-        elif best:
-            lines.append('  - Wind at the scout spot at this speed: %.1f m/s%s' % (
-                at_scout, '' if at_scout >= wanted else
-                '. LESS THAN THE %g m/s THE PLAN WANTS. A person has to decide' % wanted))
+            'fans at %g%%, best path is the %s. Wind at the scout spot: %.2f m/s' % (
+                best['fan_percent'], best['path'],
+                phase0.wind_at_scout(maps, best['fan_percent'], settings)) if best else
+            'not found yet. No fan speed met every rule'))
+        lines += ['  - ' + note for note in left_out]
     if window:
         lines.append('- Battery: usable from %.2f to %.2f V%s' % (
             window['min_usable_v'], window['max_usable_v'],

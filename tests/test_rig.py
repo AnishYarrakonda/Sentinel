@@ -259,7 +259,7 @@ class SessionTest(FolderTest):
         unknown = 'unknown: not measured'
         runner = self.make([('T3', 'G-fast')], NoDrones(), used_for='rehearsal',
                            warning__radio_hop_ms=unknown, run__scout_battery_id=unknown,
-                           reference__travel_time_main_ms=unknown)
+                           **{'gusts__G-fast__travel_time_main_ms': unknown})
         self.assertEqual(runner.run(1), ('finished', []))
         self.assertEqual(self.rows()[0]['warning_sent_shared_us'], '')
 
@@ -328,6 +328,12 @@ class SessionTest(FolderTest):
         self.assertTrue(second.is_update)
         self.assertAlmostEqual(second.duration_ms, 720, delta=5)
         self.assertEqual(first.gust_number, 1)
+
+    def test_reference_uses_the_travel_time_of_its_own_gust_type(self):
+        told, _ = self.told_during_gust('T3', **{'gusts__G-slow__travel_time_main_ms': 750,
+                                                 'gusts__G-fast__travel_time_main_ms': 500})
+        for _, _, data in told:
+            self.assertAlmostEqual(unpack(data).travel_speed_m_s, 2.25 / 0.750, delta=0.01)
 
     def test_reference_waits_one_radio_hop(self):
         times = []
@@ -516,7 +522,7 @@ class SessionTest(FolderTest):
             self.make([('T1', 'G-fast')], used_for='flight')
 
     def test_unknown_numbers_stop_it_before_a_fan_turns(self):
-        for name in ('fans__settle_s', 'run__fan_percent', 'reference__travel_time_main_ms',
+        for name in ('fans__settle_s', 'run__fan_percent', 'gusts__G-fast__travel_time_main_ms',
                      'warning__radio_hop_ms'):
             with self.subTest(name), self.assertRaises(SettingUnknown):
                 self.make([('T1', 'G-fast'), ('T3', 'G-fast')], **{name: 'unknown: x'})

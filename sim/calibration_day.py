@@ -131,15 +131,19 @@ def rehearse(out, quick=False, say=print):
         maps.result()
         if stopped:
             say('  A drone had to land early at %s speed, so no faster speed was flown' % stopped)
-        best = answers.test_wind(answers.drift(
-            [run for run in map(load_run, find_runs(raw)) if answers.kind(run) == 'path'],
-            settings))
+        done = [load_run(run) for run in find_runs(raw)]
+        best, left_out = answers.test_wind(
+            answers.drift([run for run in done if answers.kind(run) == 'path'], settings),
+            answers.wind_maps([run for run in done if answers.kind(run) == 'map'], settings),
+            settings)
+        for note in left_out:
+            say('  ' + note)
         if best:
             percent, path = '%g' % best['fan_percent'], best['path']
             say('  Test wind: fans at %s%%, on the %s' % (percent, path))
         else:
             percent, path = '%g' % settings.get('wind_map.low_medium_high_percent')[1], 'circle'
-            say('  No pretend wind passed the three limits. In real life, stop here and ask the '
+            say('  No pretend wind met every rule. In real life, stop here and ask the '
                 'mentor. The rehearsal goes on at %s%%, on the %s' % (percent, path))
         say('Steps 6 and 7: other fan patterns, lean check, repeat gusts, gust grid, travel times')
         for job in [pool.submit(other_patterns, settings, raw, percent, runs, laps, seed),
