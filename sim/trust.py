@@ -293,15 +293,14 @@ def draw(policies, held_out, plan, file, placeholder):
     left = np.linspace(20, 600, 100)
     for strength, shade in ((1.0, 0.35), (1.5, 0.6), (2.0, 1.0)):
         trust = policies['learned'].many([(ms, strength, 1.5) for ms in left])
-        one.plot(left, trust, color=color['learned'], alpha=shade, lw=2.5)
-        one.annotate('%.1f m/s' % strength, (left[-1], trust[-1]), (4, -3 if strength > 1 else 3),
-                     textcoords='offset points', color=ink, fontsize=9)
+        one.plot(left, trust, color=color['learned'], alpha=shade, lw=2.5,
+                 label='%.1f m/s' % strength)
+    one.legend(frameon=False, loc='upper right', title='warning says')
     fixed = policies['fixed, as in the plan'].trust
     one.plot([20, 600], [fixed, fixed], color=color['fixed, as in the plan'], lw=2, ls='--')
     one.annotate('fixed trust gain', (20, fixed), (0, -14), textcoords='offset points',
                  color=color['fixed, as in the plan'])
     one.set_ylim(0, MOST_TRUST)
-    one.margins(x=0.12)
     one.set_title('What it learned (drones 1.50 m apart)', loc='left', color=ink)
     one.set_xlabel('time left before the gust (ms)', color=quiet)
     one.set_ylabel('trust in a warning of this strength', color=quiet)

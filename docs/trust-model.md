@@ -68,19 +68,37 @@ Average distance from the spot on 400 test gusts. Lower is better.
 | | cm |
 |---|---|
 | No warning | 1.89 |
-| Fixed, as in the plan (0.75) | 1.45 |
-| Fixed, best on training (1.50) | 1.35 |
-| If-then rule | 1.34 |
-| **Learned** | **1.35** |
-| Perfect hindsight | 1.23 |
+| Fixed, as in the plan (0.75) | 1.27 |
+| Fixed, best on training (1.00) | 1.22 |
+| If-then rule | 1.22 |
+| **Learned** | **1.22** |
+| Perfect hindsight | 1.12 |
 
-- **It beats the plan's fixed gain by 7% on average, but only because long gusts improve.** On the short gust (G-fast) it does about twice as badly, even worse than no warning at all. On the lopsided gust (G-asym) it does about as well as no warning, and worse than the plan's gain. G-med is a medium gust, so a trust tuned on it is too low for long gusts.
-- **It doesn't beat a better-tuned fixed trust, or the if-then rule.** No clear difference.
-- **Why? The warning leaves out how long the gust will last**, because the scout can't know that while it's still blowing. Short gusts want a trust of about 0.5, long ones want 1.5 or more. We trained a second network that was also told the length. It beat the best fixed trust by 6.5% (5.0 to 8.2), which is most of what hindsight could gain.
+- **It beats the plan's fixed gain by 4.0%** (95% range 2.8 to 5.2), because of long gusts. On the short gust (G-fast) it does 30% worse than that gain, about the same as no warning.
+- **It doesn't beat a better-tuned fixed trust, or the if-then rule.** No clear difference. Look at the picture: for every warning it picks a trust close to 1. It learned that one good number is almost enough.
+- **The warning leaves out how long the gust will last**, because the scout can't know that while it's still blowing. A second network that was also told the length beat the best fixed trust by 3.3% (2.4 to 4.4).
 
-**Part of this comes from our own warning code.** At first the follower leans for 0.3 s. A second message then says how long the gust lasted. On the 0.8 s gust, that message comes after the gust has already reached the follower, and then the flight code ignores it. So the lean stops while the gust is still blowing. In 10 pretend G-slow gusts, obeying that message cut the error from 2.15 to 1.41 cm at a trust of 0.75. The model makes up for this by trusting more. If the team changes that rule, train again. **The code changed on 31 Dec: it now obeys that message. Every number on this page is from before the change, so train again before using any of them.**
+So in the simulation, tuning the fixed trust on more than one kind of gust matters more than using a network.
 
-So what held it back in the simulation was missing information, not the size of the network. That would be worth checking with real gusts.
+## Why these numbers changed on 31 Dec
+
+The warning comes in two messages: "a gust is coming", and later "it lasted this long". On a long gust the second one arrives after the gust has reached the follower. The flight code used to ignore it, so the lean stopped while the gust was still blowing. Now the code obeys it. With the old rule the plan's fixed gain left 1.45 cm and the learned model 1.35 cm, on the same gusts.
+
+**Does the new rule always help? No.** On this page both drones hover, and there it helps. In the warning map (`sim/warning_map.py`) the drones fly a path, and there it hurt in about 3 of 4 sets of guesses. We flew the map's 100 sets of guesses again, with the 0.8 s gust, to find out why:
+
+| The same 100 sets of guesses | Error the warning removes, old rule | New rule | New rule better in |
+|---|---|---|---|
+| Hovering | 23% | 33% | 77 of 100 |
+| On the line, flaps open at the start of a lap (as set today) | 17% | 14% | 26 of 100 |
+| On the line, flaps open a quarter lap later | 17% | 9% | 35 of 100 |
+| On the line, half a lap later | 7% | 19% | 100 of 100 |
+| On the line, three quarters of a lap later | 19% | 29% | 97 of 100 |
+
+(The percentages are middle values.)
+
+**It depends on where on its path the follower is when the gust hits.** A drone trails a few centimeters behind its moving spot, even in calm air. The warning's lean pushes it toward the fans. If it's already trailing on that side, more lean makes it worse. If it's trailing on the other side, the lean hides the trailing and looks like a bigger help. Hovering has no trailing, so there we see mostly the gust.
+
+This matters for the real tests too: if the flaps always open at the same spot of the path, that spot can change how good a warning looks.
 
 These answers could flip with measured values. Run it again and report what it says, win or lose.
 
@@ -107,7 +125,7 @@ Change nothing else after looking at the test score. If the model gets changed, 
 
 ## Questions a judge may ask
 
-**Why not a bigger network?** There are only three inputs, and we wanted to be able to explain it. When we gave it one more piece of information it improved, so size wasn't the problem.
+**Why not a bigger network?** There are only three inputs, and we wanted to be able to explain it. When we gave it one more piece of information it improved a little, so what it knows matters too. We haven't tried a bigger one.
 
 **How do you know it didn't memorize?** The test gusts come from different random seeds than the training gusts. A test in the code checks that no gust is in two sets.
 
