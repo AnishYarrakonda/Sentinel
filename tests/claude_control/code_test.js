@@ -202,11 +202,23 @@ test('if the small permission does not work, the page is told so', () => {
   for (const noSheet of [true, 'throws']) { const r = fakeGoogle({ noSheet }).api.getState(); bad(r, /can't reach its sheet/); assert.equal(r.code, 'NO_SHEET'); }
 });
 
-test('the web page and the smallest permission', () => {
+test('the menu in the sheet opens the same page in a window', () => {
+  const g = fakeGoogle();
+  g.api.onOpen();
+  const [menu] = g.log.menus;
+  assert.equal(menu.name, 'Claude control'); assert.deepEqual(menu.items, [['Open', 'openPage']]);
+  assert.equal(g.log.windows.length, 0, 'opening the sheet alone opens no window');
+  g.api[menu.items[0][1]]();
+  const { page } = g.log.windows[0];
+  assert.deepEqual([page.file, page.width, page.height], [g.api.doGet().file, 1000, 620]);
+  assert.equal(g.sheets.size, 0, 'neither one changes the sheet');
+});
+
+test('the web page and the two smallest permissions', () => {
   const page = fakeGoogle().api.doGet();
   assert.equal(page.file, 'index'); assert.match(page.tags.viewport, /device-width/);
   const m = JSON.parse(fs.readFileSync(path.join(ROOT, 'appsscript.json'), 'utf8'));
-  assert.deepEqual(m.oauthScopes, ['https://www.googleapis.com/auth/spreadsheets.currentonly']);
+  assert.deepEqual(m.oauthScopes, ['https://www.googleapis.com/auth/spreadsheets.currentonly', 'https://www.googleapis.com/auth/script.container.ui']);
   assert.deepEqual(m.webapp, { access: 'MYSELF', executeAs: 'USER_ACCESSING' });
   const code = fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'), html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.equal(code.split('getActiveSpreadsheet()').length, 2, 'the sheet is opened in one place');

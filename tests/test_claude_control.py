@@ -25,7 +25,7 @@ class ClaudeControlTest(unittest.TestCase):
                              capture_output=True, text=True, timeout=120)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         passed = re.search(r"^# pass (\d+)", run.stdout, re.M)
-        self.assertTrue(passed and int(passed.group(1)) >= 21, run.stdout)
+        self.assertTrue(passed and int(passed.group(1)) >= 22, run.stdout)
 
 
 if __name__ == "__main__":
