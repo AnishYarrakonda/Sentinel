@@ -27,6 +27,7 @@ This decides where to tell the follower to go. It covers all six tests (T1 to T6
 - The warning response is the same code with the same numbers for PID and the learning controller. A test checks that the lean is identical.
 - With no warning it adds exactly 0. A test checks that T2 without a warning sends exactly the same commands as T1.
 - Nothing here is ever told when the flaps open or when the next gust starts. The reset has to come at the same time after every gust, in every test, so it can't be a hint either.
+- The warning comes in two messages: a gust is coming, and later how long it lasted. **The second one counts even if the gust has already reached the follower**, as long as the first one came in time. If the lean had already started to fade, it comes back. A first message that comes too late gets no lean. The rule is the same for both warnings and both controllers.
 - Both parts can answer the same gust. The learning part only fills in what the warning's lean doesn't cover, so the push isn't answered twice.
 
 ## What keeps it safe
