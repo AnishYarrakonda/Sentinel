@@ -37,7 +37,7 @@ It uses the drone's own Lighthouse numbers, with X 1 as zero, not the fan wall c
 
 ## Phase 0 in front of the fans
 
-`phase0.py` flies the follower alone, on plain PID, with no warning. Leave out `--real` for a pretend run.
+`phase0.py` flies one drone on plain PID. It's the follower with no warning, except where the table says so. Leave out `--real` for a pretend run.
 
 ```bash
 uv run --python 3.12 --with-requirements requirements.txt python -m flight.phase0 path --path circle --speed low
@@ -50,9 +50,33 @@ uv run --with cflib --with pyserial python -m flight.phase0 path --path circle -
 | `battery` | Step 3 | Hovers through G-med gusts until the battery is low |
 | `lean` | Before the 40 gusts | The three main gusts, to see how far the drone leans |
 | `spread` | The 40 gusts | G-med gusts on the path. One battery isn't enough, so it says how many are left |
+| `brace` | Item 13b, after the 40 gusts | G-med gusts with the reference warning. The lean it causes goes up in small steps from 0. See below |
+| `scout` | Item 13c | The **scout** alone on its path in G-med gusts, with the wind sensor beside it. See below |
 | `order` | Step 4 | Prints the 12 runs of one speed in shuffled order, with the random seed |
 
 The real mode has never run. It refuses while the fan wall is on its safety hold or before the Phase 0 page is approved. To rehearse every step in simulation: `python -m sim.calibration_day`.
+
+### Three recordings for the controller (item 13)
+
+Pretend versions. Nothing moves:
+
+```bash
+uv run --python 3.12 python -m flight.fly_path --pretend --phase0 steps
+uv run --python 3.12 --with-requirements requirements.txt python -m flight.phase0 brace --path circle
+uv run --python 3.12 --with-requirements requirements.txt python -m flight.phase0 scout --path line
+```
+
+**a. 5 cm steps** (`steps.py`, fans off). The follower hovers. The spot it is told to hold jumps 5 cm toward the fans and back, 10 times, with 3 s after each jump. `events.csv` has a `step_sent` row for the moment each new spot went to the radio. The time from there to the change in `command_pitch_deg` and `pitch_deg` is the delay from command to lean. The computer doesn't aim ahead here, because a jump isn't a speed.
+
+**b. Warning lean raised slowly** (`brace`). Every gust gets the same reference warning, through the same code as in the main tests. Only the size of the lean changes: 0 degrees first, then 1, 2, 3, 4 and 5, with 5 good gusts at each. They are never shuffled, so a big lean only comes after the smaller ones. A `lean_chosen` row in `events.csv` says which lean each gust had.
+
+- `--early 150` starts the lean 150 ms before the gust should arrive. 150 is only an example. To compare times, fly it again with another one.
+- One battery isn't enough. The program says how to go on, such as `--done 12`. If the drone landed early because it drifted or leaned too far, look at the log before you go on.
+- It needs numbers from step 7 (the G-med `travel_time_main_ms` and `reference_strength_m_s`) and from the route test (`warning.radio_hop_ms`). Without them it refuses.
+
+**c. Scout on its path** (`scout`). It saves the scout's motion and the wind sensor on the same clock, so we can check if the wind estimate still works while the scout moves. If the scout's wind app is off, the estimate can be worked out later from the log. **The sensor stands 0.20 m beside the scout's spot.** On the line the edge of the drone stays 0.13 m from it, but on the circle and helix only 0.01 m, and on the ellipse 0.03 m. So a real flight refuses any path that comes closer than `flight_area.min_gap_to_things_m` (0.10 m). That doesn't count drift, so the sensor can still be hit on the line.
+
+The number of degrees, gusts and seconds are in `[phase0_flight]` and are proposed. Nothing in `analysis/` works out an answer from these three yet.
 
 In the air: **ENTER or Ctrl+C once lands every drone gently. Either one a second time, however long after the first, cuts every motor, so the drones drop.** They count together, so one of each also cuts. Don't hold them down: the keys repeat, so it can count as two. `drones/fly_both.py` works the same way.
 
@@ -103,6 +127,7 @@ If our own program keeps failing, it stops talking on purpose, so the drones lan
 | File | What it does |
 |---|---|
 | `fly_path.py` | The program a person runs for a path in still air |
+| `steps.py` | The 5 cm steps of `fly_path.py --phase0 steps` |
 | `two_marks.py` | Practice with one drone between the two X's on the floor |
 | `phase0.py` | The program a person runs for Phase 0 flights in wind: one drone |
 | `gust_session.py` | The program a person runs for gusts: fan wall, drones, warning and controller together |

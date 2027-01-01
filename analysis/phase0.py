@@ -7,6 +7,12 @@ The kind of run comes from its name:
     Phase0-lean     one drone on the chosen path, the strongest gusts
     Phase0-battery  one drone hovering through gusts, from full to empty
     Phase0-spread   one drone on the chosen path, repeated G-med gusts
+
+Three recordings are for the controller and the wind estimate. Their gusts are checked for gaps,
+but nothing here works out an answer from them yet:
+    Phase0-steps    one drone hovering in still air, its spot jumps 5 cm and back
+    Phase0-brace    one drone on the chosen path, the warning lean raised in small steps
+    Phase0-scout    the scout alone on its path, beside the wind sensor
 """
 
 from collections import defaultdict
@@ -26,7 +32,8 @@ def kind(run):
 
 # The drones in each kind of run. Every other run has both.
 DRONES = {'map': (), 'travel': (), 'path': ('follower',), 'battery': ('follower',),
-          'lean': ('follower',), 'spread': ('follower',)}
+          'lean': ('follower',), 'spread': ('follower',), 'steps': ('follower',),
+          'brace': ('follower',), 'scout': ('scout',)}
 
 
 def flap_distance(settings, x):
