@@ -44,9 +44,10 @@ class Case(unittest.TestCase):
             return function(*args, **more)
 
     def real_main(self, what, hardware, path='line', **changes):
-        """The real command with both safety holds lifted in memory only. hardware stands in for
+        """The real command with every safety hold lifted in memory only. hardware stands in for
         everything that opens a port or the radio, so it is called only if every check passed."""
-        ready = sim_settings(READY | {'fans.full_wall_allowed': True} | changes)
+        ready = sim_settings(READY | {'fans.full_wall_allowed': True,
+                                      'phase0_flight.real_scout_recording_allowed': True} | changes)
         more = ['--early', '150'] if what == 'brace' else []
         with mock.patch.object(phase0, 'load', return_value=ready), \
                 mock.patch.object(phase0, 'with_real_hardware', side_effect=hardware) as opened:
@@ -397,7 +398,7 @@ class BraceTest(Case):
                 phase0.check_gusts(settings, plan, 'brace', True)
         settings = sim_settings(self.READY | {'run.warning_route': 'drone_to_drone'})
         with self.assertRaisesRegex(SettingWrong, 'flies alone'):
-            phase0.check_recording(settings, 'brace')
+            phase0.check_recording(settings, 'brace', True)
 
     def test_it_never_goes_on_by_itself_after_an_early_landing(self):
         def push(pretend, links, flight):
@@ -461,7 +462,25 @@ class MovingScoutTest(Case):
                            phase0.gust_plan(settings, 'scout', 1, 'pretend'), 'scout', True)
                 self.assertEqual(self.said.getvalue().count('WARNING'), 1)
         with self.assertRaisesRegex(SettingWrong, 'beside_scout'):
-            phase0.check_recording(sim_settings({'wind_sensor.spot': [2.25, 0.0, 1.2]}), 'scout')
+            phase0.check_recording(sim_settings({'wind_sensor.spot': [2.25, 0.0, 1.2]}), 'scout',
+                                   True)
+
+    def test_no_real_scout_recording_until_the_sensors_spot_is_settled(self):
+        hold = 'phase0_flight.real_scout_recording_allowed'
+        self.assertIs(load().get(hold), False)
+        for path in phase0.PATHS:
+            for value in (False, 'yes'):            # only a real true lifts it
+                with self.subTest(path, value=value):
+                    code, opened = self.real_main('scout', AssertionError, path=path,
+                                                  **{hold: value})
+                    self.assertEqual(code, 1)
+                    self.assertIn('TD123', self.said.getvalue())
+                    opened.assert_not_called()
+        # It stops nothing else: not the other recordings, and not a pretend one.
+        code, opened = self.real_main('spread', lambda *_: 0, **{hold: False})
+        self.assertEqual(code, 0, self.said.getvalue())
+        opened.assert_called_once()
+        phase0.check_recording(sim_settings({hold: False}), 'scout', True)
 
     def test_the_follower_alone_may_fly_every_path(self):
         for path in phase0.PATHS:

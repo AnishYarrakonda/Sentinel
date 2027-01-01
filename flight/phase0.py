@@ -186,7 +186,13 @@ def gust_plan(settings, what, count, used_for, done=0):
     return plan
 
 
-def check_recording(settings, what):
+def check_recording(settings, what, simulated):
+    if what == 'scout' and not simulated and (
+            settings.get('phase0_flight.real_scout_recording_allowed') is not True):
+        raise SettingWrong('SAFETY HOLD: no real scout recording on any path until the team '
+                           'settles where the wind sensor stands (TD123), because the scout could '
+                           'hit it (phase0_flight.real_scout_recording_allowed). Only a person '
+                           'changes that.')
     if what == 'brace' and settings.get('run.warning_route') != 'computer':
         raise SettingWrong('The follower flies alone here, so its warning can only come from the '
                            'computer. run.warning_route is %r.' % settings.get('run.warning_route'))
@@ -260,7 +266,7 @@ def check_gusts(settings, plan, what, simulated):
     if not simulated and settings.get('run.purpose') != 'calibration':
         raise SettingWrong('This is a calibration run, but run.purpose is %r.'
                            % settings.get('run.purpose'))
-    check_recording(settings, what)
+    check_recording(settings, what, simulated)
     check_all(settings, plan, simulated, plans_for(settings, what))
 
 
