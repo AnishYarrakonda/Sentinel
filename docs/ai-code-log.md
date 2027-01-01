@@ -71,6 +71,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `drones/fly_both.py`, `shared/settings.toml`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `README.md` and this log | Changed by Claude: in `fly_both.py` each drone has its own start spot, read from the settings, and has to sit near it. Two drones are refused if the spots are missing, too close together or not confirmed by a person, or if a drone has no Lighthouse deck. The real spots are still unknown. Nine new tests. Simulation only | Prompt 29 below |
 | 31 Dec 2026 | `drone_app/steering.py` (new), `drone_app/pilot.py`, `drone_app/server.py`, `drone_app/web/page.js`, `drone_app/browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: changing the position, height and speed in the air, in the drone control app, for pretend drones only. 16 new tests. Simulation only. No person has approved it for a real drone | Prompt 28 below |
 | 31 Dec 2026 | `sim/stress_analysis.py`, `tests/test_stress.py`, `docs/stress-test.md`, `analysis/`, `control/freeze.py`, `flight/gust_marks.py`, `flight/gust_side.py`, `rig/session.py`, `rig/plan.py` and their READMEs | Written and changed by Claude: thousands of pretend experiments and broken logs to test the data checks and the statistics, and fixes for what broke. Pretend data only | Prompt 31 below |
+| 31 Dec 2026 | `claude_control/Code.gs`, `claude_control/index.html`, `claude_control/appsscript.json`, `claude_control/README.md`, `claude_control/pictures/`, the tests in `tests/claude_control/`, `tests/test_claude_control.py`, `README.md` and this log | Changed by Claude: a menu in the sheet opens the same page in a window, because Google's guide says the web page may not be able to open its own sheet. New setup steps, one more small permission (showing a window in the sheet), and a test. Tested on pretend data, not in Google yet | Prompt 32 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -287,3 +288,11 @@ The review that asked for it added:
 **Prompt 31 (31 Dec 2026).** A team member's Claude then picked a stress test of the whole analysis and wrote the detailed instructions.
 
 > Is there any other large-scale work that you can automate for me? You know, because I have Macs, I want to do it really thoroughly, even if we might waste a little bit of usage for diminishing returns. Still, any return is better. So, like, using a bunch of agents to research something or code something and do some kind of good research like that.
+
+**Prompt 32 (31 Dec 2026).** No separate message from a person. It was written by another team member's Claude, in its review of the work from Prompt 27:
+
+> A "Claude control" menu in the sheet with "Open", which shows the same index.html in a big window. Same functions, same rules.
+
+> At most one more permission, showing a window in the sheet (script.container.ui). Nothing wider.
+
+> In the README, put the menu way first and the web page second as a try.

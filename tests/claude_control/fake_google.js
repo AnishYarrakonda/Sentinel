@@ -49,7 +49,7 @@ class Sheet {
 /** options.sheets: {name: grid}. options.noSheet: the small permission doesn't work. options.busy: someone holds the lock. */
 function fakeGoogle(options = {}) {
   const sheets = new Map(Object.entries(options.sheets || {}).map(([n, g]) => [n, new Sheet(n, g)]));
-  const log = { zone: 'Etc/GMT', locked: false, writesWithoutLock: 0, props: new Map(), busy: options.busy };
+  const log = { zone: 'Etc/GMT', locked: false, writesWithoutLock: 0, props: new Map(), busy: options.busy, menus: [], windows: [] };
   const book = {
     getSheetByName: n => sheets.get(n) || null,
     insertSheet: n => { sheets.set(n, new Sheet(n)); return sheets.get(n); },
@@ -60,17 +60,21 @@ function fakeGoogle(options = {}) {
   for (const s of sheets.values()) s.getRange = setValues;
   const context = vm.createContext({
     console: { log() {} },
-    SpreadsheetApp: { getActiveSpreadsheet: () => { if (options.noSheet === 'throws') throw new Error('You do not have permission'); return options.noSheet ? null : book; }, flush() {} },
+    SpreadsheetApp: { getActiveSpreadsheet: () => { if (options.noSheet === 'throws') throw new Error('You do not have permission'); return options.noSheet ? null : book; }, flush() {},
+      getUi: () => ({
+        createMenu(name) { const menu = { name, items: [], addItem(words, run) { menu.items.push([words, run]); return menu; }, addToUi() { log.menus.push(menu); } }; return menu; },
+        showModalDialog(page, title) { log.windows.push({ page, title }); },
+      }) },
     LockService: { getScriptLock: () => ({
       tryLock() { if (log.busy || log.locked) return false; log.locked = true; if (log.whenLocked) { const f = log.whenLocked; log.whenLocked = null; f(); } return true; },
       releaseLock() { log.locked = false; },
     }) },
     PropertiesService: { getUserProperties: () => ({ getProperty: k => log.props.has(k) ? log.props.get(k) : null, setProperty: (k, v) => { log.props.set(k, v); } }) },
-    HtmlService: { createHtmlOutputFromFile: f => { const o = { file: f, tags: {}, setTitle: () => o, addMetaTag: (k, v) => { o.tags[k] = v; return o; } }; return o; } },
+    HtmlService: { createHtmlOutputFromFile: f => { const o = { file: f, tags: {}, setTitle: () => o, addMetaTag: (k, v) => { o.tags[k] = v; return o; }, setWidth: n => { o.width = n; return o; }, setHeight: n => { o.height = n; return o; } }; return o; } },
   });
   vm.runInContext(fs.readFileSync(CODE, 'utf8'), context);
   const api = {};
-  for (const name of ['doGet', 'setup', 'getState', 'sendOrder', 'takeBack', 'answerQuestion', 'moveJob', 'assignJob', 'setUsage', 'saveSettings', 'toTime_', 'pacific_']) {
+  for (const name of ['doGet', 'onOpen', 'openPage', 'setup', 'getState', 'sendOrder', 'takeBack', 'answerQuestion', 'moveJob', 'assignJob', 'setUsage', 'saveSettings', 'toTime_', 'pacific_']) {
     /* google.script.run only carries plain data, so the answer goes through JSON here too. */
     api[name] = (...args) => { const r = context[name](...args); return name === 'doGet' ? r : r === undefined ? undefined : JSON.parse(JSON.stringify(r)); };
   }
