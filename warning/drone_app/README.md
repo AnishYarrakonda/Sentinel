@@ -6,7 +6,7 @@ A small program that runs next to the drone's normal software. It does three job
 - `landing.c` lands the drone gently if it stops hearing the computer. It only sends a flying command when the drone is already in the air, so it can't start a motor on the floor. What it does, step by step, is in [flight/README.md](../../flight/README.md).
 - `wind_app.c` works out the wind from the drone's own motion, with the math in `wind_math.c`. It only reads sensors. It's left out until there are fitted numbers for it (see below).
 
-**Not on a drone yet.** It builds with the maker's tools. Our tests run this same C code on a computer, with stand-ins for the maker's parts.
+**On Drone 1 since 30 Dec 2026, not on Drone 2.** On Drone 1 it answers with the right settings, but it has never landed a real drone. Our tests run this same C code on a computer, with stand-ins for the maker's parts.
 
 Both drones run the same app. The computer tells the scout's app which route to use.
 
@@ -18,6 +18,12 @@ You need the maker's firmware, version 2026.08, and their ARM compiler ([their g
 git clone --recursive --branch 2026.08 https://github.com/bitcraze/crazyflie-firmware
 cd warning/drone_app
 make CRAZYFLIE_BASE=/path/to/crazyflie-firmware
+```
+
+**Check that our code is really in it.** On one Mac, plain `make` left our app out and still said it worked. This has to print a line:
+
+```bash
+arm-none-eabi-nm build/cf2.elf | grep landingStep
 ```
 
 ## Put it on a drone
