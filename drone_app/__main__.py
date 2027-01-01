@@ -1,0 +1,111 @@
+"""The drone control app. PRETEND DRONES ONLY: nothing here can reach a real one.
+
+    python -m drone_app              starts it and opens the page
+    python -m drone_app --no-browser prints the address instead
+
+In the air, ENTER or Ctrl+C in this Terminal window works like the LAND button: once lands,
+a second time cuts the motors. On the ground, Ctrl+C closes the app.
+"""
+
+import argparse
+import collections
+import multiprocessing
+import secrets
+import signal
+import threading
+import webbrowser
+
+from drone_app.pilot import Pilot
+from drone_app.server import HERE, serve
+from flight.fly_path import Keyboard, say
+from shared.settings import load
+
+
+class Sender:
+    """Sends news to the web server from its own thread, so the flight never waits for it."""
+
+    def __init__(self, pipe):
+        self.pipe, self.ready = pipe, threading.Condition()
+        self.info, self.frames = None, collections.deque(maxlen=5)
+        threading.Thread(target=self._send, daemon=True).start()
+
+    def __call__(self, kind, data):
+        with self.ready:
+            if kind == 'info':
+                self.info = data
+            else:
+                self.frames.append(data)
+            self.ready.notify()
+
+    def _send(self):
+        while True:
+            with self.ready:
+                self.ready.wait_for(lambda: self.info or self.frames)
+                info, self.info = self.info, None
+                frames = list(self.frames)
+                self.frames.clear()
+            try:
+                if info:
+                    self.pipe.send(('info', info))
+                for frame in frames:
+                    self.pipe.send(('frame', frame))
+            except OSError:
+                return
+
+
+def listen(pipe, pilot):
+    try:
+        while True:
+            pilot.hear(*pipe.recv())
+    except (EOFError, OSError):
+        pilot.link_gone = True               # in the air it lands, because no page answers
+
+
+def main(words=None):
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('--no-browser', action='store_true', help='only print the address')
+    parser.add_argument('--port', type=int, help='instead of drone_app.port')
+    parser.add_argument('--out', default='flight_logs', help='folder for the logs')
+    args = parser.parse_args(words)
+    settings = load()
+    port = settings.get('drone_app.port') if args.port is None else args.port
+    say('SENTINEL drone control. PRETEND DRONES: nothing real can move.')
+    if settings.get('drone_app.real_flights_allowed'):
+        say('Real flights are allowed in the settings, but this app has no real flights yet.')
+
+    if hasattr(signal, 'SIGHUP'):            # a closed window should land, not drop
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    context = multiprocessing.get_context('spawn')
+    ours, theirs = context.Pipe()
+    word = secrets.token_urlsafe(24)
+    server = context.Process(target=serve, args=(theirs, word, port), daemon=True)
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)     # the server starts out ignoring it
+    server.start()
+    signal.signal(signal.SIGINT, before)
+    theirs.close()
+    try:
+        kind, answer = ours.recv()
+        if kind == 'problem':
+            say("Can't open port %d (%s). Is the app already running?" % (port, answer))
+            return 1
+        pilot = Pilot(Sender(ours), Keyboard(), args.out)
+        threading.Thread(target=listen, args=(ours, pilot), daemon=True).start()
+        address = 'http://%s:%d/#%s' % (HERE, answer, word)
+        say('The page is at %s' % address)
+        say('Keep this window open. In the air, ENTER here lands too. Ctrl+C on the ground closes it.')
+        if not args.no_browser:
+            webbrowser.open(address)
+        pilot.work()
+        say('The Terminal window or the page server is gone, so the app closed.')
+    except EOFError:
+        say("The page server didn't start.")
+        return 1
+    except KeyboardInterrupt:
+        say('\nClosed.')
+    finally:
+        server.terminate()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
