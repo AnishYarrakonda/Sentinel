@@ -36,6 +36,8 @@ Waiting isn't real: 20 pretend seconds take less than one.
 | `fly_room.py` | A flight in that room, and a picture of it from above |
 | `trouble.py` | Where a drone ends up in that room when something goes wrong |
 | `dodge.py` | An idea, not in the approved plan: the follower climbs out of a gust's way instead of bracing |
+| `warning_map.py` | When a warning helps the follower, and when it comes too late |
+| `warning_map_inputs.toml` | The numbers that map starts from. All guesses today |
 
 ## A flight in the real room
 
@@ -92,6 +94,33 @@ The scout hovers in front of the fans and the follower flies back and forth acro
 - The brace was tuned on G-med only (`--tune`). The dodge climbs until the wind is down to 10%.
 - The longer wind average is a stand-in for methods that look at 1 second of data at a time. It isn't a trained model.
 - The dodge is steered by our own numbers, so nothing here can fly it on a real drone. It would also need the 0.30 m landing limit to follow the new height.
+
+## When a warning helps
+
+```bash
+uv run --python 3.12 --with-requirements requirements.txt python -m sim.warning_map
+```
+
+It flies pretend gusts with our real controller, warning and arrival time code, for 5 wind speeds, both spacings and added delays from 0 to 600 ms. Every gust is flown with and without the warning, with the same luck. Then it tries 100 other sets of numbers, to show how much the answer moves if our guesses are wrong. It saves two charts and the tables in `sim_runs/`. The full run takes about 5 minutes. `--quick` takes about one.
+
+**Today every number in it is a guess, so its charts say PLACEHOLDER.** They follow the rule at the top of this page.
+
+After Phase 0:
+
+1. Put the measured numbers in `sim/warning_map_inputs.toml`, and change each `GUESS:` to `measured:`.
+2. Fill in the tuned numbers in `shared/settings.toml`, as for the main tests.
+3. Run `python -m sim.warning_map --freeze v1` **before the first main test**. It saves `predictions/v1.json` with its date, and it refuses if anything it needs is still a guess. Commit the file the same day.
+4. After the main tests, `python -m sim.warning_map --show predictions/v1.json --flights analysis_out/gusts_measured.csv` draws the real flights over the saved prediction.
+
+The approved plan asks for this prediction: the added delay where the benefit reaches zero, frozen before the main tests. **A person has to change the rule at the top of this page first**, because it doesn't allow simulator output anywhere, not even as a prediction.
+
+What to know when reading it:
+
+- It uses the approved measure, the average distance from the commanded spot. A drone trails its moving path even with no gust, and that counts as error too. A lean can hide some of that trailing, which looks like help against the gust. The table "Where the error comes from" separates the two.
+- The warning lean is tuned on G-med with PID only, as planned, before any other gust is flown.
+- Until a team member picks the gust type for the delay sweep, the map shows G-slow, because it moves the pretend drone most. The tables have all three.
+- Like in the real flight code, a first message that comes after the gust should have arrived gets no lean, so the benefit drops straight to zero there. A late second message (how long the gust lasted) still counts if the first came in time.
+- Everything under "What is too simple" applies here too.
 
 ## What is too simple
 
