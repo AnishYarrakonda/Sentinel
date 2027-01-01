@@ -36,8 +36,10 @@ SWINGING = '70p20sint'         # 8.5 + 2.4 sin(t) m/s, with no word on when t st
 HALF_TURN = np.diag([-1.0, -1.0, 1.0])
 
 # readings has one row per moment, in the order of estimator.wind.INPUTS.
-# wind is None for the flights where it swings.
-Flight = namedtuple('Flight', 'name vehicle path controller wind rate_hz readings')
+# wind is one number for a steady flight, one for each moment in delivery.py, and
+# None for the flights where it swings. keep, if given, marks the moments to answer.
+Flight = namedtuple('Flight', 'name vehicle path controller wind rate_hz readings keep',
+                    defaults=[None])
 
 
 def readings_from(t, v, R, motors, gyro=None):

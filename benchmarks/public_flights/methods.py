@@ -24,14 +24,20 @@ from estimator.wind import FULL_MOTOR, INPUTS, physics_wind, sideways_push_g
 def windows(flight, length):
     """Each row: `length` readings in a row, oldest first."""
     r = flight.readings
-    return np.stack([r[i:len(r) - length + 1 + i] for i in range(length)], axis=1).reshape(
+    rows = np.stack([r[i:len(r) - length + 1 + i] for i in range(length)], axis=1).reshape(
         len(r) - length + 1, -1)
+    return rows if flight.keep is None else rows[flight.keep[length - 1:]]
+
+
+def true_wind(flight, length):
+    """The true wind at the last reading of each window."""
+    wind = np.broadcast_to(flight.wind, len(flight.readings))[length - 1:]
+    return wind if flight.keep is None else wind[flight.keep[length - 1:]]
 
 
 def table(flights, length):
-    inputs = [windows(f, length) for f in flights]
-    return np.concatenate(inputs), np.concatenate(
-        [np.full(len(x), f.wind) for f, x in zip(flights, inputs)])
+    return (np.concatenate([windows(f, length) for f in flights]),
+            np.concatenate([true_wind(f, length) for f in flights]))
 
 
 def typical(guess, wind):
@@ -41,7 +47,8 @@ def typical(guess, wind):
 
 def flight_error(guess_from, flights, length):
     """Typical error of each flight, then the average, so a long flight counts once."""
-    return float(np.mean([typical(guess_from(windows(f, length)), f.wind) for f in flights]))
+    return float(np.mean([typical(guess_from(windows(f, length)), true_wind(f, length))
+                          for f in flights]))
 
 
 def last_readings(inputs, count):
@@ -53,7 +60,7 @@ def averaged(one_reading_wind, inputs, count):
 
 
 def fit_average(training, checking, length, seed):
-    middle = np.mean([f.wind for f in training])
+    middle = np.mean([np.mean(f.wind) for f in training])
     return lambda inputs: np.full(len(inputs), middle), {}
 
 
@@ -64,7 +71,7 @@ def fit_formula(training, checking, length, seed):
     return lambda x: averaged(lambda r: physics_wind(physics, r), x, count), physics
 
 
-def formula_parts(readings, motor_power, curved):
+def formula_parts(readings, motor_power, curved, turned=False):
     """wind - drone's speed = these columns x fitted numbers."""
     x = dict(zip(INPUTS, readings.T))
     push = sideways_push_g(x['roll_deg'], x['pitch_deg'], x['yaw_deg'], x['acc_x_g'], x['acc_y_g'])
@@ -73,27 +80,30 @@ def formula_parts(readings, motor_power, curved):
     parts = [push, np.ones(len(push))]
     if curved:                         # drag that grows faster than the wind does
         parts.append(np.sign(push) * np.sqrt(np.abs(push)))
+    if turned:                         # the wind sensor isn't lined up with the drone
+        side = sideways_push_g(x['roll_deg'], x['pitch_deg'], x['yaw_deg'] - 90, x['acc_x_g'], x['acc_y_g'])
+        parts.append(side / motor ** motor_power)
     return np.stack(parts, axis=1), x['vx_m_s']
 
 
-def fit_tuned(training, checking, length, seed):
+def fit_tuned(training, checking, length, seed, turned_options=(False,)):
     """Fits the wind itself, not the push, because the wind is what gets scored."""
     inputs, winds = table(training, length)
     plain, numbers = fit_formula(training, checking, length, seed)
     best = (flight_error(plain, checking, length), plain, {'kind': 'as planned'} | numbers)
     counts = sorted({1, (length + 1) // 2, length})
-    for power, curved, count in itertools.product((0, 1, 2), (False, True), counts):
+    for power, curved, count, turned in itertools.product((0, 1, 2), (False, True), counts, turned_options):
         def smooth(x):                 # calm the readings first, then use the formula
             return last_readings(x, count).mean(axis=1)
-        parts, speed = formula_parts(smooth(inputs), power, curved)
+        parts, speed = formula_parts(smooth(inputs), power, curved, turned)
         fitted, *_ = np.linalg.lstsq(parts, winds - speed, rcond=None)
-        def guess(x, power=power, curved=curved, smooth=smooth, fitted=fitted, count=count):
-            parts, speed = formula_parts(last_readings(x, count).mean(axis=1), power, curved)
+        def guess(x, power=power, curved=curved, fitted=fitted, count=count, turned=turned):
+            parts, speed = formula_parts(last_readings(x, count).mean(axis=1), power, curved, turned)
             return parts @ fitted + speed
         error = flight_error(guess, checking, length)
         if error < best[0]:
             best = (error, guess, {'kind': 'refitted', 'motor_power': power, 'curved': curved,
-                                   'readings': count, 'numbers': fitted.tolist()})
+                                   'readings': count, 'turned': turned, 'numbers': fitted.tolist()})
     return best[1], best[2]
 
 
