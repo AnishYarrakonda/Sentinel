@@ -234,6 +234,10 @@ speed_m_s = [0.10, 0.50]
 height_m = [0.50, 1.60]
 laps = [1, 20]
 hover_s = [5, 20]              # time over X 1
+# Moving the target in the air, pretend drones only. Proposed. It speeds up and slows down by paths.speed_up_m_s2
+steer_speed_m_s = 0.2          # the fastest the target moves sideways, or up and down, on top of the path
+steer_limit_m = 0.5            # the farthest it can be moved each way. Less if the path wouldn't fit there
+steer_forget_s = 0.5           # a held key has to be heard again this often, or the target stops
 
 [flight_area]                  # the clear box. Measure it with a tape before the first path flight
 from_flaps_end_m = "unknown: measure from the closed flaps to the nearest thing downwind, such as the bed"

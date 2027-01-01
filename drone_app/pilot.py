@@ -18,6 +18,7 @@ import time
 
 from drone_app import checks, setups
 from drone_app.pretend import PROBLEMS, PracticeDrone, RealSpeed
+from drone_app.steering import SteeredPlan
 from flight import two_marks
 from flight.fly_path import fly, say
 from flight.safety import distance
@@ -54,7 +55,7 @@ class Pilot:
         self.press_ms = []                    # from each press on the page until the flight had it
         self.info = {
             'stage': 'ready', 'words': [], 'checks': [], 'presses': 0, 'why': '', 'result': None,
-            'plan': None, 'can_steer': False, 'live': [], 'listen_s': settings.get(
+            'plan': None, 'can_steer': True, 'can_rise': False, 'live': [], 'listen_s': settings.get(
                 'flight.listen_s') + 1,
             'options': setups.options(settings) | {
                 'problems': [{'id': i, 'name': n} for i, n in PROBLEMS.items()]},
@@ -112,7 +113,7 @@ class Pilot:
 
     def one_flight(self, setup, problem):
         self.cancelled, self.asking, self.flight, self.problems = False, False, None, []
-        self.press_ms, self.steps = [], collections.deque(maxlen=51)
+        self.noted, self.press_ms, self.steps = False, [], collections.deque(maxlen=51)
         self.longest_gap_ms = 0.0
         try:
             ready = setups.build(setup)
@@ -120,10 +121,13 @@ class Pilot:
             if wrong:
                 raise SettingWrong("This flight doesn't fit: " + '. '.join(wrong))
             world = self.world()
+            # The flight gets the same plan, but one that a person can move while it's flown.
+            plan = self.plan = SteeredPlan(ready)
             self.drone = PracticeDrone(world, 'Pretend ' + setup['drone'], ready.plan.floor_spot,
                                        ready.settings, problem)
             self.show(stage='listening', words=[], checks=[], presses=0, why='', result=None,
-                      plan=setups.picture(ready))
+                      plan=setups.picture(ready), can_steer=True, can_rise=plan.can_rise,
+                      live=plan.sliders())
             say('PRETEND DRONE. This only tests code. It is not a result.')
 
             def sleep(seconds):
@@ -132,7 +136,7 @@ class Pilot:
                     raise Cancelled
                 world.sleep(seconds)
             with RunLog(self.out, next_run_name(self.out, ready.label), ready.settings) as log:
-                flight = fly(ready.settings, ready.plans, {'follower': self.drone}, world.now_us,
+                flight = fly(ready.settings, {'follower': plan}, {'follower': self.drone}, world.now_us,
                              sleep, self, log, self.kind(ready.kind))
                 if flight:
                     rows = list(flight.samples)
@@ -197,6 +201,8 @@ class Pilot:
                     self.press_ms.append(time.time() * 1000 - data['at'])
             elif what == 'line':
                 lines.append(str(data.get('text', ''))[:20].replace('\n', ' ') + '\n')
+            elif what == 'steer' and self.flight.flying:
+                self.plan.steer(data, self.flight.seconds())
         if self.flight.flying and self.page_age_s() > self.page_gone_s:
             self.flight.land(PAGE_GONE)       # the same as the next line, but says why
             lines.append(None)
@@ -212,6 +218,11 @@ class Pilot:
         self.steps.append(now)
         if flight.flying:
             self.drone.after(flight.seconds())
+            if d.doing == 'flying':
+                self.plan.advance(flight.seconds())
+                if self.plan.steered and not self.noted:
+                    self.noted = True         # the log says that a person moved the target
+                    flight.event('steered', d, None, flight.now_us())
         stage = self.info['stage']
         if flight.flying:
             stage = 'flying' if d.doing == 'flying' else 'landing'
@@ -225,7 +236,8 @@ class Pilot:
         frame = {'n': self.number, 'at': time.monotonic() * 1000, 'stage': stage,
                  'doing': DOING[d.doing], 't': flight.seconds() if flight.flying else 0.0,
                  'end': d.plan.end_s, 'p': [*d.plan.floor_spot], 'g': None, 'off': 0.0,
-                 'yaw': 0.0, 'v': 0.0, 's': station_shares(d.tracking), 'shift': [0, 0, 0],
+                 'yaw': 0.0, 'v': 0.0, 's': station_shares(d.tracking), 'shift': list(self.plan.shift),
+                 'live': self.plan.now(),
                  'gap': self.longest_gap_ms, 'rate': 0.0}
         if len(self.steps) > 1:
             frame['rate'] = (len(self.steps) - 1) / (self.steps[-1] - self.steps[0])

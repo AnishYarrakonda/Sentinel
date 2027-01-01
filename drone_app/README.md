@@ -23,6 +23,18 @@ The page opens by itself. Keep the Terminal window open. Ctrl+C there closes the
 
 "Practice a problem" gives the pretend drone a problem, such as a low battery or a push in the air.
 
+## Move it in the air (pretend only)
+
+Hold an arrow key or a button, or drag the target in the view. The whole path moves with it, so a circle keeps going around in its new place, and the drone lands under where you moved it. On a path you can also change the height and the speed. Hover and X 1 to X 2 keep their height and speed.
+
+- The target speeds up and slows down gently (`paths.speed_up_m_s2`), and stops when you let go.
+- It moves at most 0.2 m/s and 0.5 m each way, and less if the path wouldn't fit there. Both numbers are proposed.
+- The safety checks follow the moved target. A drone that gets 0.30 m away from it still lands.
+- A key only counts while the page keeps saying that it's held. If that stops for half a second, so does the target.
+- The log gets an event called `steered` the first time.
+
+**This is new flying behaviour. Nobody has approved it for a real drone.**
+
 ## Stop
 
 | You do this in the air | What happens |
@@ -50,6 +62,7 @@ Holding a key counts once. The ENTER that sends `go` doesn't count.
 | `__main__.py` | Starts both programs and opens the page |
 | `pilot.py` | Runs the flight, and passes on what people press |
 | `setups.py` | Turns the sliders into the plans from `flight/`, and finds how far each slider may go |
+| `steering.py` | Moves the target in the air. A plan that wraps the one from `flight/` |
 | `checks.py` | Advice for each failed check. It decides nothing |
 | `pretend.py` | The real-speed clock, and the problems to practice |
 | `server.py` | The web server |
@@ -77,4 +90,3 @@ On a 4-core Linux computer in Chromium, 31 Dec 2026. Not measured on a Mac, or i
 
 - Real flights. They need a person's yes, a review and every refusal the Terminal commands have.
 - Two drones at once. Each drone needs its own start spot first.
-- Changing the speed, height or position in the air.

@@ -130,10 +130,10 @@ function buildSetup() {
 }
 const flightNow = () => info.options.flights.find(f => f.id === setup.flight);
 
-function slider(s, value, onInput) {
+function slider(s, value, onInput, where = 'slider-') {
   const row = document.createElement('div');
   row.className = 'slider';
-  const id = 'slider-' + s.id;
+  const id = where + s.id;
   const label = document.createElement('label'); label.htmlFor = id; label.textContent = s.name;
   const out = document.createElement('output'); out.htmlFor = id;
   const input = Object.assign(document.createElement('input'),
@@ -219,11 +219,13 @@ $('save-name').addEventListener('keydown', e => { if (e.key === 'Enter') saveSet
 // ---------- moving the target while it flies ----------
 
 const held = new Set();
-let drag = null;
+let drag = null, steerNumber = Date.now();
+/* Numbered, because two requests can overtake each other. The program drops an old one. */
+const steer = data => send('steer', {...data, number: ++steerNumber});
 function push() {
   const way = [0, 0, 0];
   for (const m of held) MOVES[m][1].forEach((v, i) => way[i] += v);
-  send('steer', {push: way.map(v => clamp(v, -1, 1) * likes.feelKeys)});
+  steer({push: way.map(v => clamp(v, -1, 1) * likes.feelKeys)});
   all('#pad button').forEach(b => b.classList.toggle('held', held.has(b.dataset.move)));
 }
 function hold(move, on) {
@@ -231,16 +233,17 @@ function hold(move, on) {
   on ? held.add(move) : held.delete(move);
   push();
 }
+setInterval(() => { if (held.size) push(); }, 150);      // the program forgets a key it stops hearing about
 function letGo() {
   if (held.size) { held.clear(); push(); }
-  if (drag) { drag = null; send('steer', {drag: null}); $('view').classList.remove('grabbing'); }
+  if (drag) { drag = null; steer({drag: null}); $('view').classList.remove('grabbing'); }
 }
 const keyName = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
 const typing = e => e.target.matches?.('input,select,textarea');
 addEventListener('keydown', event => {
   if (!inAir() || !info.can_steer || typing(event) || event.ctrlKey || event.metaKey || event.altKey) return;
   const move = Object.keys(MOVES).find(m => likes.keys[m] === keyName(event));
-  if (move) { event.preventDefault(); hold(move, true); }
+  if (move && (info.can_rise || !MOVES[move][1][2])) { event.preventDefault(); hold(move, true); }
 });
 addEventListener('keyup', event => {
   const move = Object.keys(MOVES).find(m => likes.keys[m] === keyName(event));
@@ -267,7 +270,8 @@ let liveSliders = {};
 function buildLive() {
   $('live-sliders').innerHTML = ''; liveSliders = {};
   for (const s of info.live || []) {
-    const made = slider(s, s.value, v => send('steer', {[s.id]: v}));
+    const made = slider(s, s.value, v => steer({[s.id]: v}), 'live-');
+    made.input.addEventListener('pointerup', () => made.input.blur());     // so the arrow keys steer again
     liveSliders[s.id] = made.input; $('live-sliders').append(made.row);
   }
 }
@@ -299,6 +303,7 @@ function onInfo(news) {
   const limits = info.limits;
   $('off-limit').textContent = Math.round(limits.off_m * 100);
   $('battery-go').textContent = limits.battery_go; $('battery-land').textContent = limits.battery_land;
+  all('[data-move=up],[data-move=down]').forEach(b => b.hidden = !info.can_rise);
   $('steer').hidden = !info.can_steer || info.stage !== 'flying';
   $('view').classList.toggle('grab', !$('steer').hidden);
   if (info.stage !== 'flying') letGo();
@@ -355,7 +360,7 @@ function onFrame(f) {
   frames.push(f);
   if (frames.length > 40) frames.shift();
   if (AIR.has(f.stage) && likes.shows.trail) {
-    if (f.p[2] > 0.05) trail.push(f.p); if (trail.length > 1500) trail.shift();
+    if (f.p[2] > 0.15) trail.push(f.p); if (trail.length > 1500) trail.shift();
   }
 }
 function onGone(text) {
@@ -518,6 +523,8 @@ function gauges(m, now) {
   $('fly-title').textContent = m.doing; $('fly-text').textContent = air ? $('clock').textContent : '';
   $('progress').parentElement.hidden = m.stage !== 'flying';
   $('progress').style.transform = `scaleX(${clamp(m.t / m.end, 0, 1)})`;
+  for (const [id, value] of Object.entries(m.live || {}))
+    if (liveSliders[id] && document.activeElement !== liveSliders[id]) liveSliders[id].show(value);
   $('rate').textContent = Math.round(m.rate || 0); $('gap').textContent = Math.round(m.gap || 0);
 }
 
@@ -538,7 +545,7 @@ canvas.addEventListener('pointerdown', event => {
 canvas.addEventListener('pointermove', event => {
   if (!drag) return;
   const [x, y] = spotAt(event);
-  send('steer', {drag: [drag.shift[0] + (x - drag.x) * likes.feelDrag, drag.shift[1] + (y - drag.y) * likes.feelDrag]});
+  steer({drag: [drag.shift[0] + (x - drag.x) * likes.feelDrag, drag.shift[1] + (y - drag.y) * likes.feelDrag]});
 });
 for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, letGo);
 
