@@ -24,9 +24,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /* ---------- The one place that opens the sheet ---------- */
 
 /**
- * The riskiest line in this project. We ask only for permission to this one
- * sheet. Google's guide says getActiveSpreadsheet isn't available in a web
- * page, so it may fail there. If it does, the page says so. Don't add a
+ * We ask only for permission to this one sheet. Google's guide says this call
+ * works in a window opened from the sheet's menu, but isn't available in a web
+ * page, so doGet may not work. If it fails, the page says so. Don't add a
  * bigger permission to get around it: ask the team first.
  */
 function openSheet_() {
@@ -47,6 +47,18 @@ function openSheet_() {
 
 /* ---------- What the page can call ---------- */
 
+/** Google runs this when somebody opens the sheet. It only adds a menu. */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Claude control').addItem('Open', 'openPage').addToUi();
+}
+
+/** The menu's "Open": the same page, in a window on top of the sheet. */
+function openPage() {
+  const page = HtmlService.createHtmlOutputFromFile('index').setWidth(1000).setHeight(620);
+  SpreadsheetApp.getUi().showModalDialog(page, 'Claude control');
+}
+
+/** The same page as a web page with its own link. */
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('index')
     .setTitle('Claude control')
