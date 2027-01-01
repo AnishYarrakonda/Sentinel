@@ -8,8 +8,8 @@ The kind of run comes from its name:
     Phase0-battery  one drone hovering through gusts, from full to empty
     Phase0-spread   one drone on the chosen path, repeated G-med gusts
 
-Three recordings are for the controller and the wind estimate. Their gusts are checked for gaps,
-but nothing here works out an answer from them yet:
+Three recordings are for the controller and the wind estimate. analysis/controller_recordings.py
+works out their answers:
     Phase0-steps    one drone hovering in still air, its spot jumps 5 cm and back
     Phase0-brace    one drone on the chosen path, the warning lean raised in small steps
     Phase0-scout    the scout alone on its path, beside the wind sensor
@@ -25,7 +25,7 @@ from analysis.measures import CM, measure
 
 
 def kind(run):
-    """'map', 'travel', 'path', 'battery', 'lean', 'spread', or None for other runs."""
+    """One of the names in DRONES below, such as 'map' or 'brace', or None for other runs."""
     label = run.name.split('_')[1].removeprefix('SIM-')
     return label.removeprefix('Phase0-') if label.startswith('Phase0-') else None
 
@@ -67,28 +67,36 @@ def wind_maps(runs, settings):
 
 # ---------- travel time ----------
 
-def arrival(wind, flaps_told_s, settings):
-    """(when the gust arrived, its peak). Arrived: half way from calm to peak."""
+def half_rise(t, values, start, end, settings):
+    """(when half of the rise was done, the peak, the level before). None without a clear rise.
+
+    Before: the last second before start. The peak is looked for from start to end."""
     get = settings.get
-    t, speed = wind['t'], wind['wind_m_s']
-    good = np.isfinite(speed)
-    t, speed = t[good], speed[good]
-    calm = speed[(t >= flaps_told_s - get('analysis.before_gust_s')) & (t < flaps_told_s)]
-    after = (t >= flaps_told_s) & (t <= get('analysis.window_s'))
+    good = np.isfinite(values)
+    t, values = t[good], values[good]
+    calm = values[(t >= start - get('analysis.before_gust_s')) & (t < start)]
+    after = (t >= start) & (t <= end)
     if not len(calm) or after.sum() < 3:
         return None
     # Smooth over a short time, or one noisy reading would pass for the peak.
     width = max(1, round(get('analysis.wind_smoothing_ms') / 1000 / np.median(np.diff(t))))
-    smooth = np.convolve(speed, np.ones(width) / width, mode='same')
+    smooth = np.convolve(values, np.ones(width) / width, mode='same')
     peak_at = np.flatnonzero(after)[np.argmax(smooth[after])]
     level = calm.mean() + get('analysis.arrival_rise_share') * (smooth[peak_at] - calm.mean())
-    # Go back from the peak to the last moment the wind was still under that level.
+    # Go back from the peak to the last moment the value was still under that level.
     under = np.flatnonzero(smooth[:peak_at] < level)
     if not len(under) or smooth[peak_at] <= calm.mean() + 3 * calm.std():
         return None
     i = under[-1]
     part = (level - smooth[i]) / (smooth[i + 1] - smooth[i])
-    return float(t[i] + part * (t[i + 1] - t[i])), float(smooth[peak_at])
+    return float(t[i] + part * (t[i + 1] - t[i])), float(smooth[peak_at]), float(calm.mean())
+
+
+def arrival(wind, flaps_told_s, settings):
+    """(when the gust arrived, its peak). Arrived: half way from calm to peak."""
+    found = half_rise(wind['t'], wind['wind_m_s'], flaps_told_s,
+                      settings.get('analysis.window_s'), settings)
+    return found and found[:2]
 
 
 def travel_times(runs, settings):

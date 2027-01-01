@@ -78,7 +78,7 @@ uv run --python 3.12 --with-requirements requirements.txt python -m flight.phase
 
 **No real scout recording is allowed on any path for now**, the line included, until the team settles where the sensor stands (TD123). `phase0_flight.real_scout_recording_allowed = false` in the settings makes the program refuse. Only a person changes that.
 
-The number of degrees, gusts and seconds are in `[phase0_flight]` and are proposed. Nothing in `analysis/` works out an answer from these three yet.
+The number of degrees, gusts and seconds are in `[phase0_flight]` and are proposed. `analysis/` works out the answers, see [analysis/README.md](../analysis/README.md). It has only read pretend recordings.
 
 In the air: **ENTER or Ctrl+C once lands every drone gently. Either one a second time, however long after the first, cuts every motor, so the drones drop.** They count together, so one of each also cuts. Don't hold them down: the keys repeat, so it can count as two. `drones/fly_both.py` works the same way.
 

@@ -95,19 +95,22 @@ class PretendRun:
             self.row('clocks', CLOCK_COLUMNS, device=device, device_us=shared + 5e6,
                      shared_us=shared, offset_us=5e6, uncertainty_us=900, round_trips=10)
 
-    def event(self, number, event, sender, receiver, when_s, arrives_s=None):
+    def event(self, number, event, sender, receiver, when_s, arrives_s=None, detail=None):
         self.row('events', EVENT_COLUMNS, gust_number=number, event=event, sender=sender,
                  receiver=receiver, sender_time_shared_us=when_s * 1e6,
-                 arrival_time_shared_us=None if arrives_s is None else arrives_s * 1e6)
+                 arrival_time_shared_us=None if arrives_s is None else arrives_s * 1e6,
+                 detail=detail)
 
-    def reading(self, number, drone, when_s, spot, off, tilt, volts, motor):
+    def reading(self, number, drone, when_s, spot, off, tilt, volts, motor, pitch=None,
+                wind=None):
         # The sum of both numbers is what the analysis measures, plus tracking noise.
         noise = self.dice.normal(0, self.settings.get('sim.position_noise_m'), 3) / 4
         us = round(when_s * 1e6)
         at = {a + '_m': s + o + e for a, s, o, e in zip('xyz', spot, off, noise)}
         self.row('samples', SAMPLE_COLUMNS, gust_number=number, drone=drone, sender_time_us=us,
                  sender_time_shared_us=us, arrival_time_shared_us=us + 8000, battery_v=volts,
-                 command_roll_deg=0.0, command_pitch_deg=tilt, roll_deg=0.0, pitch_deg=tilt,
+                 command_roll_deg=0.0, command_pitch_deg=tilt, roll_deg=0.0,
+                 pitch_deg=tilt if pitch is None else pitch, wind_estimate_m_s=wind,
                  command_x_m=spot[0], command_y_m=spot[1], command_z_m=spot[2],
                  motor1=motor, motor2=motor, motor3=motor, motor4=motor, **at)
 
@@ -118,8 +121,12 @@ class PretendRun:
                  wind_m_s=max(0.0, speed + self.dice.normal(0, 0.03)))
 
     def gust(self, condition, average_cm, flight=1, block=1, battery='PRETEND-1', volts=4.1,
-             fault=None, drones=('scout', 'follower'), sensor_x=0.0, sensor_z=0.9, hover=False):
-        """One gust whose average error is average_cm. fault: one planted reason to discard."""
+             fault=None, drones=('scout', 'follower'), sensor_x=0.0, sensor_z=0.9, hover=False,
+             lean=None, estimate=None):
+        """One gust whose average error is average_cm. fault: one planted reason to discard.
+
+        lean: the warning lean, in a brace recording. estimate: (how many seconds late the scout
+        feels the gust, the share of the wind it feels)."""
         get = self.settings.get
         self.gusts += 1
         n, step = self.gusts, self.step
@@ -149,6 +156,12 @@ class PretendRun:
         tilts = 5 + 200 * np.clip(off, 0, None) / 10
         if fault == 'tilt_limit':
             tilts = np.where(abs(times - 1.2) < 0.1, get('limits.max_tilt_deg') + 1, tilts)
+        calm = get('limits.max_pre_gust_wind_m_s') + 0.3 if fault == 'wind_before_gust' else 0.1
+        reaches = get('pretend.flaps_to_front_s') + (
+            sensor_x + get('positions.scout_from_flaps_m')) / get('pretend.front_speed_m_s')
+
+        def blowing(t):
+            return 2.0 / (1 + np.exp(-(t - reaches) / 0.02)) if t < reaches + 0.4 else 0.0
         for drone in drones:
             center = spot if drone == 'follower' else (0, 0, get('positions.scout_height_m'))
             for t, o, tilt in zip(times, off, tilts):
@@ -159,16 +172,14 @@ class PretendRun:
                 here = center if hover else spot_on_path(self.on_line, center, zero + t)
                 push = (o if drone == 'follower' else wobble, 0.0, 0.0)
                 self.reading(n, drone, zero + t, here, push, float(tilt), volts_now,
-                             round(min(65535, 38000 * (4.2 / volts_now) ** 2)))
+                             round(min(65535, 38000 * (4.2 / volts_now) ** 2)),
+                             wind=estimate[1] * (calm + blowing(t - estimate[0]))
+                             if estimate and drone == 'scout' else None)
         if fault == 'tracking_lost':
             self.event(n, 'tracking_lost', 'follower', 'computer', zero + 1.0)
             self.event(n, 'tracking_back', 'follower', 'computer', zero + 1.12)
-        calm = get('limits.max_pre_gust_wind_m_s') + 0.3 if fault == 'wind_before_gust' else 0.1
-        reaches = get('pretend.flaps_to_front_s') + (
-            sensor_x + get('positions.scout_from_flaps_m')) / get('pretend.front_speed_m_s')
         for t in times:
-            blowing = 2.0 / (1 + np.exp(-(t - reaches) / 0.02)) if t < reaches + 0.4 else 0.0
-            self.wind_reading(n, zero + t, sensor_x, sensor_z, calm + blowing)
+            self.wind_reading(n, zero + t, sensor_x, sensor_z, calm + blowing(t))
         warned = {}
         if condition.warning != 'none':
             sent, arrived = zero + 0.4, zero + 0.42
@@ -177,6 +188,11 @@ class PretendRun:
             warned = {'warning_sent_shared_us': sent * 1e6,
                       'warning_arrived_shared_us': arrived * 1e6,
                       'warning_released_shared_us': arrived * 1e6 + 1000 * condition.delay_ms}
+        if lean is not None:
+            self.event(n, 'lean_chosen', 'computer', 'follower', told - 5,
+                       detail='%g degrees, starting %g ms early' % (
+                           lean, get('warning_response.start_early_ms')))
+            self.event(n, 'warning_released', 'follower', 'follower', zero + 0.42)
         test = next(t for t in self.settings.names('tests')
                     if (self.settings.get('tests.%s.controller' % t),
                         self.settings.get('tests.%s.warning' % t)) == condition[:2])
@@ -199,6 +215,18 @@ class PretendRun:
                  flap_opening_ms=None if lost else 80, valid=int(marked is None),
                  discard_reason=marked, **warned)
         self.now_s = zero + window + 0.5
+
+    def jump(self, step_m):
+        """The spot jumps, and the commanded and the real lean follow with the planted delays."""
+        get, sent = self.settings.get, self.now_s + 1.5
+        self.event(None, 'step_sent', 'computer', 'follower', sent, detail='%+.3f m' % step_m)
+        for t in np.arange(-1.5, 1.5, 1 / get('logging.drone_rate_hz')):
+            asked, leaned = (np.sign(step_m) * 2.5 * np.clip(
+                0.5 + (t - get('pretend.' + name) / 1000) / 0.02, 0, 1) * np.exp(-max(0, t) / 2)
+                for name in ('step_to_command_ms', 'step_to_lean_ms'))
+            self.reading(None, 'follower', sent + t, (1.5, 0, 1.2), (0, 0, 0), asked, 4.0, 38000,
+                         pitch=leaned + self.dice.normal(0, 0.02))
+        self.now_s = sent + 1.5
 
     def finish(self):
         self.check_clocks()
@@ -294,6 +322,26 @@ def write_phase0_logs(folder, settings, seed=1):
     for _ in range(40):
         run.gust(medium, max(1, 4 * (1 + dice.normal(0, get('pretend.gust_spread')))),
                  volts=4.0, drones=('follower',))
+    run.finish()
+
+    run = new_run('steps', fan_percent=0)
+    for n in range(20):
+        run.jump(-0.05 if n % 2 == 0 else 0.05)
+    run.finish()
+
+    run, best = new_run('brace'), get('pretend.best_lean_deg')
+    for lean in get('phase0_flight.brace_leans_deg'):
+        helps = get('pretend.best_lean_improves') * (1 - ((lean - best) / best) ** 2)
+        for _ in range(get('phase0_flight.brace_gusts')):
+            run.gust(medium._replace(warning='reference'),
+                     4 * (1 - helps) * (1 + dice.normal(0, 0.03)), volts=4.0,
+                     drones=('follower',), lean=lean)
+    run.finish()
+
+    run = new_run('scout')
+    for _ in range(get('phase0_flight.scout_gusts')):
+        run.gust(medium, 4.0, volts=4.0, drones=('scout',), estimate=(
+            get('pretend.estimate_later_ms') / 1000, 1 - get('pretend.estimate_reads_low')))
     run.finish()
 
 

@@ -48,7 +48,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `shared/` and `sim/` | Yes, 77 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
 | `sim/trust.py`, the learned trust model | Yes, 13 tests. Trained on guessed values, so no result yet | Never. Simulation only | Never |
 | `control/` and `estimator/` | Yes, 74 tests, and whole pretend gusts | No. The wind estimate is part of the drones' app now, which builds and fits, but isn't on a drone | No |
-| `analysis/` | Yes, 44 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
+| `analysis/` | Yes, 52 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
 | `rig/` and `fan_pico` | Yes, 111 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
 | `flight/` | Yes, 71 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
