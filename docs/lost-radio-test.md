@@ -10,6 +10,7 @@
 - The fans are off and unplugged.
 - Only the drone being tested is on. Its battery is charged, at least 4.1 V.
 - It's allowed to fly: its open rows in the team's task list are done.
+- **The drone sits on X 1, and the spot above it is clear.** With its Lighthouse deck on, the program only starts if the drone reads within 0.2 m of X 1, both ways (forward or back, and left or right). Farther away it says `position is off` and doesn't fly. We read this in the code and haven't tried it on a real drone. Without that deck, its start spot counts as zero, but use X 1 anyway.
 - Something soft and **flat** covers the floor under it and about 1 m around it, like a thin foam mat. A Flow deck needs a pattern to see, so a plain white sheet is bad.
 - Everyone stays at least 2 m away, and nobody reaches for the drone until its propellers have stopped.
 - One person types. Another films it with a tape measure or ruler in the picture.
