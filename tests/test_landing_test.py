@@ -26,6 +26,8 @@ class LandingTestTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         pretend.FlyBothTest.setUp(self)
+        for drone in self.world.drones.values():
+            drone.spot = (0.0, 0.0)     # one drone alone starts on X 1
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         patch = mock.patch.object(landing_test, 'FOLDER', folder.name)

@@ -189,6 +189,17 @@ helix_turns = 3                 # turns on the way up, and again on the way down
 speed_up_m_s2 = 0.5             # how gently a drone starts, stops and turns around at the ends of the line
 
 
+# ---------- Start spots for two drones together (drones/fly_both.py) ----------
+# Where each drone stands before takeoff, as [x, y] in meters, the way the drone itself reads it:
+# X 1 is zero and +x points at X 2. These are NOT the fan wall coordinates at the top of this file.
+# The program works out the smallest gap between them from the 0.30 m drift limit, the size of a
+# drone and flight_area.min_gap_between_drones_m. One drone alone always starts on X 1.
+[start_spots]
+"Drone 1" = "unknown: nobody has decided where Drone 1 stands when both drones fly. A person picks the spot"
+"Drone 2" = "unknown: nobody has decided where Drone 2 stands when both drones fly. A person picks the spot"
+confirmed = false              # SAFETY HOLD. Only a person sets this to true, after checking both spots
+
+
 # ---------- Flying (flight/). All proposed unless a line says otherwise. ----------
 [flight]
 phase_0_page_approved = false  # a person changes this to true once Status says the page is approved
