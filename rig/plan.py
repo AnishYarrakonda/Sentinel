@@ -154,6 +154,9 @@ class OneKind:
                        'added_delay_ms': 0, 'spacing': 'main'}
                       for n in range(1, count * len(gust_types) + 1)]
         self.done, self.failed_tries = 0, 0
+        # A GustPlan keeps the tries of earlier sessions here. This one is made fresh each time
+        # and has no file, so no earlier session, and no other run.purpose, ever used its gusts.
+        self.tries = {}
 
     def next(self):
         return self.gusts[self.done] if self.done < len(self.gusts) else None
