@@ -8,7 +8,9 @@ import contextlib
 import http.client
 import io
 import json
+import math
 import os
+import random
 import re
 import signal
 import subprocess
@@ -22,7 +24,12 @@ from drone_app import checks, setups
 from drone_app.pilot import PAGE_GONE, Pilot
 from drone_app.pretend import RealSpeed
 from drone_app.server import HERE, News, make_server
+from drone_app.steering import SteeredPlan
+from flight.paths import make_plans
 from flight.pretend import PretendTime
+from flight.room_check import room_problems
+from shared.coordinates import follower_spot
+from shared.gust_log import read
 from shared.settings import SettingWrong, load
 
 MAIN_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -456,6 +463,215 @@ assert Page().fly()["result"]["title"] == "Flew it all"
         done = subprocess.run([sys.executable, '-c', code], cwd=MAIN_FOLDER, timeout=60,
                               capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
+
+
+class SteeringTests(unittest.TestCase):
+    """Moving the target in the air. Pretend only."""
+    EVERY = tuple(setups.MARK_FLIGHTS | setups.PATHS)
+
+    def plan(self, flight='circle', **changes):
+        plan = SteeredPlan(setups.build(setup_for(flight, **changes)))
+        plan.wishes = 0
+        return plan
+
+    def run_plan(self, plan, wishes, until=None):
+        """wishes: {time: what the page sends}. Returns the target at every 20 ms."""
+        spots, wishes, seconds = [], sorted(wishes.items()), 0.0
+        while seconds < (until or plan.end_s):
+            while wishes and wishes[0][0] <= seconds:
+                plan.wishes += 1
+                plan.steer(wishes.pop(0)[1] | {'number': plan.wishes}, seconds)
+            plan.advance(seconds)
+            spots.append(plan.spot(seconds))
+            seconds += 0.02
+        return spots
+
+    def hold(self, push, start, end):
+        """A key held down. The page says so every 0.15 s, and once when it's let go."""
+        said = {start + n * 0.15: {'push': push} for n in range(int((end - start) / 0.15) + 1)}
+        return said | {end: {'push': [0, 0, 0]}}
+
+    def hardest(self, spots):
+        """The strongest speeding up or slowing down of the target, in m/s2."""
+        speeds = [[(q - p) / 0.02 for p, q in zip(a, b)] for a, b in zip(spots, spots[1:])]
+        return max(math.dist(a, b) / 0.02 for a, b in zip(speeds, speeds[1:]))
+
+    def test_untouched_it_is_exactly_the_old_plan(self):
+        for flight in self.EVERY:
+            plan = self.plan(flight)
+            base = plan.base
+            self.assertAlmostEqual(plan.end_s, base.end_s)
+            self.assertAlmostEqual(plan.path_start_s, base.path_start_s)
+            for n, spot in enumerate(self.run_plan(plan, {})):
+                self.assertLess(math.dist(spot, base.spot(n * 0.02)), 1e-9, flight)
+            self.assertFalse(plan.steered)
+            self.assertEqual(plan.above, base.above)
+
+    def test_a_key_moves_it_gently_and_letting_go_stops_it(self):
+        plan = self.plan('hover', up=15)
+        spots = self.run_plan(plan, self.hold([1, 0, 0], 4, 6), until=12)
+        x = [spot[0] for spot in spots]
+        let_go = x[int(6 / 0.02)]
+        self.assertGreater(let_go - x[0], 0.3)
+        self.assertAlmostEqual(x[-1], let_go + 0.2 ** 2 / 2 / 0.5, delta=0.01)
+        self.assertEqual(x[int(6.6 / 0.02)], x[-1])
+        self.assertLessEqual(self.hardest(spots[150:]), 0.5 * 1.02)
+
+    def test_a_diagonal_is_not_faster(self):
+        plan = self.plan('hover', up=15)
+        spots = self.run_plan(plan, self.hold([1, 1, 0], 4, 6), until=8)
+        fastest = max(math.dist(a, b) / 0.02 for a, b in zip(spots[150:], spots[151:]))
+        self.assertLessEqual(fastest, 0.2 * 1.01)
+
+    def test_a_drag_gets_there_without_going_past(self):
+        plan = self.plan('hover', up=20)
+        spots = self.run_plan(plan, {4: {'drag': [0.3, -0.2]}}, until=12)
+        self.assertAlmostEqual(plan.shift[0], 0.3, places=2)
+        self.assertAlmostEqual(plan.shift[1], -0.2, places=2)
+        x1 = plan.floor_spot
+        self.assertLessEqual(max(s[0] - x1[0] for s in spots), 0.301)
+        self.assertLessEqual(self.hardest(spots[150:]), 0.5 * 1.1)
+
+    def test_a_key_nobody_hears_about_any_more_stops(self):
+        plan = self.plan('hover', up=15)
+        self.run_plan(plan, {4: {'push': [1, 0, 0]}}, until=12)
+        self.assertLess(plan.shift[0], 0.2 * 0.5 + 0.05)
+        self.assertEqual(plan.drift, [0.0, 0.0, 0.0])
+
+    def test_an_overtaken_or_strange_wish_changes_nothing(self):
+        plan = self.plan('circle')
+        plan.advance(5)
+        plan.steer({'number': 5, 'push': [0, 0, 0]}, 5)
+        for wish in ({'number': 4, 'push': [1, 0, 0]}, {'push': [1, 0, 0]},
+                     {'number': 6, 'push': [1, 0]}, {'number': 6, 'push': 'up'},
+                     {'number': 6, 'push': [float('nan')] * 3}, {'number': 6, 'drag': 3},
+                     {'number': 6, 'speed': '9'}, {'number': 6, 'height': None},
+                     {'number': float('inf'), 'push': [1, 0, 0]}, {'number': True}):
+            plan.steer(wish, 5)
+        plan.advance(7)
+        self.assertFalse(plan.steered)
+        plan.steer({'number': 7, 'push': [1e9, -1e9, 1e9]}, 7)
+        self.assertLessEqual(max(map(abs, plan.push)), 1.0)
+        plan.steer({'number': 8, 'speed': 50}, 7)
+        self.assertAlmostEqual(plan.pace_wanted * plan.usual, 0.5)
+
+    def test_wild_steering_stays_gentle_and_inside_the_room(self):
+        """Random keys, drags and sliders. Nothing may be rougher than the settings allow."""
+        for flight in self.EVERY:
+            chance = random.Random(flight)
+            plan = self.plan(flight)
+            wishes = {n * 0.11: chance.choice([
+                {'push': [chance.uniform(-1, 1) for _ in range(3)]},
+                {'drag': [chance.uniform(-2, 2), chance.uniform(-2, 2)]}, {'drag': None},
+                {'height': chance.uniform(0, 3)}, {'speed': chance.uniform(0, 1)}])
+                for n in range(700)}
+            spots = self.run_plan(plan, wishes)
+            shifts = [shift for _, shift in plan.past]
+            for axis, (low, high) in enumerate(plan.box):
+                self.assertGreaterEqual(min(s[axis] for s in shifts), low)
+                self.assertLessEqual(max(s[axis] for s in shifts), high)
+            speeds = [[(b - a) / 0.01 for a, b in zip(p, q)] for p, q in zip(shifts, shifts[1:])]
+            for a, b in zip(speeds, speeds[1:]):
+                self.assertLessEqual(math.dist(a[:2], b[:2]) / 0.01, 0.5 * 1.35, flight)
+                self.assertLessEqual(abs(b[2] - a[2]) / 0.01, 0.5 * 1.35, flight)
+            self.assertLess(max(math.dist(a, b) for a, b in zip(spots, spots[1:])), 0.02)
+            self.assertLess(math.dist(spots[-1], plan.above), 0.01)
+
+    def test_a_faster_line_still_turns_gently(self):
+        for speed in (0.5, 0.1):
+            plan = self.plan('line', laps=3, size=1.0)
+            usual = plan.end_s
+            spots = self.run_plan(plan, {5: {'speed': speed}})
+            # A little over, because it's worked out in steps of 10 ms and looked at every 20
+            self.assertLessEqual(self.hardest(spots), 0.5 * 1.3)
+            fastest = max(math.dist(a, b) / 0.02 for a, b in zip(spots, spots[1:]))
+            if speed > 0.3:
+                self.assertGreater(fastest, 0.35)
+                self.assertLess(len(spots) * 0.02, usual)
+            else:
+                self.assertGreater(len(spots) * 0.02, usual)
+
+    def test_every_corner_it_can_be_moved_to_fits(self):
+        for flight in setups.PATHS:
+            plan = self.plan(flight, size=0.6)
+            for x in plan.box[0]:
+                for y in plan.box[1]:
+                    for z in plan.box[2]:
+                        ready = setups.build(setup_for(flight, size=0.6))
+                        spot = follower_spot(ready.settings)
+                        moved = make_plans(ready.settings, {'follower': (
+                            spot[0] + x, spot[1] + y, spot[2] + z)}, ready.plan.laps)
+                        self.assertEqual(room_problems(ready.settings, moved), [])
+
+    def test_it_never_changes_its_mind_about_the_past(self):
+        plan = self.plan('circle')
+        plan.advance(5)
+        plan.steer({'number': 1, 'push': [1, 0, 0]}, 5)
+        plan.advance(5.5)
+        before = [plan.spot(5 + n / 100) for n in range(50)]
+        plan.steer({'number': 2, 'drag': [-0.5, 0.5], 'speed': 0.5}, 5.5)
+        plan.advance(7)
+        for a, b in zip(before, [plan.spot(5 + n / 100) for n in range(50)]):
+            self.assertLess(math.dist(a, b), 1e-9)
+
+    def steered_flight(self, page, wish, seconds=(4, 7), **more):
+        number = iter(range(1, 10_000))
+        for n in range(int((seconds[1] - seconds[0]) / 0.1)):
+            page.at(seconds[0] + n / 10, lambda: page.pilot.hear(
+                'steer', wish | {'number': next(number)}))
+        return page.fly(**more)
+
+    def test_the_safety_checks_follow_the_moved_target(self):
+        """It's moved much farther than the 0.30 m where a drone has to land."""
+        for flight in ('hover', 'circle', 'line', 'helix'):
+            page = Page()
+            changes = {'up': 15} if flight == 'hover' else {'laps': 3 if flight == 'circle' else 1}
+            info = self.steered_flight(page, {'push': [0, 1, 0]}, (5, 8),
+                                       setup=setup_for(flight, **changes))
+            self.assertIsNone(page.flight.stopped_early, flight)
+            self.assertGreater(page.pilot.plan.shift[1], 0.4)
+            self.assertLess(page.flight.drones['follower'].farthest_m, 0.15)
+            self.assertAlmostEqual(page.drone.position[1], page.pilot.plan.above[1], delta=0.05)
+            self.assertTrue(page.drone.landed_softly)
+            self.assertEqual(info['result']['title'], 'Flew it all')
+
+    def test_it_still_lands_a_drone_that_leaves_the_moved_target(self):
+        page = Page()
+        self.steered_flight(page, {'push': [0, -1, 0]}, (3, 6), problem='push',
+                            setup=setup_for('hover', up=15))
+        self.assertIn('from its spot', page.flight.stopped_early)
+
+    def test_a_press_while_a_key_is_held_lands_right_there(self):
+        page = Page()
+        page.at(6, page.press)
+        self.steered_flight(page, {'push': [1, 0, 0]}, (4, 8), setup=setup_for('hover', up=15))
+        landing = next(f['p'] for f in page.frames if f['stage'] == 'landing')
+        self.assertLess(math.dist(landing[:2], page.drone.position[:2]), 0.10)
+        self.assertTrue(page.drone.landed_softly)
+
+    def test_a_page_that_dies_with_a_key_held(self):
+        page = Page()
+        page.at(5, lambda: setattr(page, 'alive', False))
+        page.at(4.9, lambda: page.pilot.hear('steer', {'number': 1, 'push': [1, 0, 0]}))
+        page.fly(setup=setup_for('hover', up=15))
+        self.assertEqual(page.flight.stopped_early, PAGE_GONE)
+        self.assertLess(page.pilot.plan.shift[0], 0.2)
+
+    def test_hover_and_trip_cannot_change_height_or_speed(self):
+        page = Page()
+        self.steered_flight(page, {'push': [0, 0, 1], 'height': 1.0, 'speed': 0.5},
+                            setup=setup_for('hover', up=10))
+        self.assertLess(page.drone.highest, 0.45)
+        self.assertFalse(page.pilot.plan.steered)
+        self.assertEqual(page.pilot.info['live'], [])
+
+    def test_the_log_says_when_a_person_moved_it(self):
+        for wish, expected in (({'push': [1, 0, 0]}, 1), ({'push': [0, 0, 0]}, 0)):
+            page = Page()
+            self.steered_flight(page, wish, setup=setup_for('hover', up=10))
+            run = os.path.join(page.folder.name, os.listdir(page.folder.name)[0])
+            events = [row['event'] for row in read(run, 'events')]
+            self.assertEqual(events.count('steered'), expected)
 
 
 class RealSpeedTests(unittest.TestCase):

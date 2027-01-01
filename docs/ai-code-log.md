@@ -66,6 +66,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `drones/fly_both.py`, `drones/landing_test.py`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `docs/lost-radio-test.md`, `README.md`, `warning/drone_app/README.md`, `.gitignore` and this log | Written and changed by Claude: a drone in `fly_both.py` that loses its radio is landed by our app on the drone, instead of dropping. It won't fly if the app doesn't answer. A new practice program and the steps for people to test that landing on a real drone. Simulation only | Prompt 24 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: in the air, `fly_both.py` lands both drones if a drone's landing app stops answering "I'm still here" for about a second. It used to trust a reading that keeps coming even if the app has stopped. The steps for the real landing test now say to start on X 1. Seven new tests. Simulation only | Prompt 25 below |
 | 31 Dec 2026 | `drone_app/` (the programs, the page, its README and `browser_check.js`), `tests/test_drone_control_app.py`, the new `[drone_app]` group in `shared/settings.toml`, `README.md`, `.gitignore` and this log | All written by Claude: the drone control app, one screen to set up, check, fly, watch and stop a flight. It uses the flying and safety code in `flight/` as it was. Pretend drones only, and it can't open the radio. 43 new tests. Simulation only | Prompt 28 below |
+| 31 Dec 2026 | `drone_app/steering.py` (new), `drone_app/pilot.py`, `drone_app/server.py`, `drone_app/web/page.js`, `drone_app/browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: changing the position, height and speed in the air, in the drone control app, for pretend drones only. 16 new tests. Simulation only. No person has approved it for a real drone | Prompt 28 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -252,3 +253,5 @@ The team captain asked for a different job to be done "before that". Claude took
 > If the page closes, freezes or stops talking to the program for about 1 second in the air, the drones land gently.
 
 > A person types go for every flight. No go button, no saved go, no automatic next flight.
+
+> Changing speed, height or position in the air is new flying behaviour. Build it for pretend drones only. The safety checks must follow the changed target. Smooth means the target speeds up and slows down gently and stops when the key or mouse is let go.

@@ -137,6 +137,29 @@ const CHECKS = {
     }
     say(Math.max(...taken) < 100, `with the page kept 70% busy, a press reached the flight in at most ${Math.max(...taken)} ms`); await a.end();
   },
+  async 'moving the target'(browser) {
+    const a = await start(browser); await a.fly('circle'); await wait(5500);
+    const shift = () => a.page.evaluate(() => frames.at(-1).shift.map(v => +v.toFixed(3)));
+    await a.page.keyboard.down('ArrowLeft'); await wait(1300); await a.picture('8-moving-the-target');
+    await a.page.keyboard.up('ArrowLeft'); await wait(700);
+    const moved = await shift(); await wait(300);
+    say(moved[1] > 0.15 && (await shift())[1] === moved[1], `the left arrow moves the path ${moved[1]} m left, and it stops when let go`);
+    await a.page.keyboard.down('ArrowUp'); await wait(600); await a.page.evaluate(() => dispatchEvent(new Event('blur'))); await wait(700);
+    const still = await shift(); await wait(300);
+    say(still[0] > 0.05 && (await shift())[0] === still[0], 'a key held while another window opens lets go');
+    await a.page.keyboard.up('ArrowUp');
+    const to = await a.page.evaluate(() => { const f = frames.at(-1), b = document.getElementById('view').getBoundingClientRect(), o = top_.back(0, 0);
+      return [b.x + (o[1] - f.g[1]) * top_.k, b.y + (o[0] - f.g[0]) * top_.k]; });
+    await a.page.mouse.move(...to); await a.page.mouse.down(); await a.page.mouse.move(to[0] + 100, to[1], {steps: 8}); await wait(1500);
+    const dragged = await shift(); await a.page.mouse.up();
+    say(dragged[1] < moved[1] - 0.1, `dragging the target moves it back to ${dragged[1]} m`);
+    await a.page.focus('#live-height'); for (let n = 0; n < 10; n++) await a.page.keyboard.press('ArrowLeft');
+    await wait(1500); say(Math.abs((await shift())[2] + 0.1) < 0.02, 'the height slider moves it 0.10 m down');
+    await a.page.focus('#live-speed'); await a.page.keyboard.press('End'); await wait(900);
+    await a.page.keyboard.press('Enter'); await wait(150);
+    say(await a.presses() === 1, 'ENTER on a slider lands'); await a.reach('over');
+    say(!/PROBLEM/.test(a.words()), 'and it never got too far from its spot'); await a.end();
+  },
   async 'a failed check'(browser) {
     const a = await start(browser, {width: 1280, height: 720}, {colorScheme: 'dark'});
     await a.ready('trip', 'station'); await a.reach('blocked');
