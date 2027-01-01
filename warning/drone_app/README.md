@@ -32,7 +32,7 @@ Only with a person there, everyone clear and the propellers off. Flashing restar
 
 Then run the route test (see `../README.md`). It says so if a drone doesn't have the app.
 
-**Before trusting the landing:** test it on one drone, low, over something soft, with the supervisor there and nobody near. Fly, then unplug the radio. Do this again after every change to the app.
+**Before trusting the landing:** test it on one drone, low, over something soft, with the supervisor there and nobody near. The steps are in [docs/lost-radio-test.md](../../docs/lost-radio-test.md). Do this again after every change to the app.
 
 ## The wind estimate
 

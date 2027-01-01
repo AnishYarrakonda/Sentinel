@@ -4,6 +4,8 @@ fly_both_log.txt
 fly_both_flights.csv
 battery_test_*.csv
 battery_test_log.txt
+landing_test_readings.csv
+landing_test_log.txt
 cache/
 sim_runs/
 analysis_out/
