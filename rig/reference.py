@@ -28,10 +28,11 @@ class ReferenceWarning:
     def _send(self, switch_us, lasted_ms):
         get, now_us = self.settings.get, self.time.now_us
         x, y, z = follower_spot(self.settings)
-        travel_s = get('reference.travel_time_%s_ms' % get('run.spacing')) / 1000
+        gust = 'gusts.%s.' % get('run.gust_type')
+        travel_s = get(gust + 'travel_time_%s_ms' % get('run.spacing')) / 1000
         data = pack(GustWarning(
             self.gust_number, self.to_shared_us(switch_us) / 1000, now_us / 1000,
-            get('gusts.%s.reference_strength_m_s' % get('run.gust_type')),
+            get(gust + 'reference_strength_m_s'),
             (x - flaps_x(self.settings)) / travel_s, flaps_x(self.settings), y, z,
             duration_ms=lasted_ms, is_update=self.first_sent_us is not None))
         if self.first_sent_us is None:

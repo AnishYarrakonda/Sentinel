@@ -128,13 +128,14 @@ class Session:
         """Only a reference test ever gets here, so only it uses the flap switch."""
         get = self.settings.get
         distance = follower_spot(self.settings)[0] - flaps_x(self.settings)
-        travel_s = get('reference.travel_time_%s_ms' % get('run.spacing')) / 1000
+        gust = 'gusts.%s.' % get('run.gust_type')
+        travel_s = get(gust + 'travel_time_%s_ms' % get('run.spacing')) / 1000
         hit_ms = self.arduino_match.to_shared_us(switch_us) / 1000
         lasted = None if close_us is None else (
             self.arduino_match.to_shared_us(close_us) / 1000 - hit_ms)
         _, y, z = follower_spot(self.settings)
-        data = pack(GustWarning(1, hit_ms, self.world.now_us / 1000, get(
-                                    'gusts.%s.reference_strength_m_s' % get('run.gust_type')),
+        data = pack(GustWarning(1, hit_ms, self.world.now_us / 1000,
+                                get(gust + 'reference_strength_m_s'),
                                 distance / travel_s, flaps_x(self.settings), y, z,
                                 duration_ms=lasted, is_update=self.reference_sent))
         self.reference_sent = True
