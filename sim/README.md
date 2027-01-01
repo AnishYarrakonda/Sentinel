@@ -35,6 +35,7 @@ Waiting isn't real: 20 pretend seconds take less than one.
 | `room.py` | The walls, the furniture and what each base station can see |
 | `fly_room.py` | A flight in that room, and a picture of it from above |
 | `trouble.py` | Where a drone ends up in that room when something goes wrong |
+| `dodge.py` | An idea, not in the approved plan: the follower climbs out of a gust's way instead of bracing |
 
 ## A flight in the real room
 
@@ -70,6 +71,19 @@ Each case runs in still air, and in a gust that never stops. The second is the w
 - The size of the push and how far a drone slides are made up. The list shows what can go wrong, not how likely it is.
 - A drone that touches something stops there. What happens after a crash isn't simulated.
 - A drone whose motors stop keeps its sideways speed while it falls. It doesn't tumble.
+
+## Dodge or brace? (an idea, not in the approved plan)
+
+```bash
+uv run --python 3.12 --with-requirements requirements.txt python -m sim.dodge
+```
+
+The scout hovers in front of the fans and the follower flies back and forth across the wind. After a warning it either braces with our real warning code, or climbs out of the wind, waits and comes back. It prints how often the dodge is too late, how far each choice ends up off the line (height counts), what a longer wind average does to the warning, and what changes if a guess is wrong. It takes about a minute and saves a table and a picture in `sim_runs/`.
+
+- The wind, the push, and how fast a drone climbs are guesses. The top climb speed and the height control numbers are the maker's.
+- The brace was tuned on G-med only (`--tune`). The dodge climbs until the wind is down to 10%.
+- The longer wind average is a stand-in for methods that look at 1 second of data at a time. It isn't a trained model.
+- The dodge is steered by our own numbers, so nothing here can fly it on a real drone. It would also need the 0.30 m landing limit to follow the new height.
 
 ## What is too simple
 
