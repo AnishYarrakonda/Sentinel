@@ -273,6 +273,8 @@ The team captain asked for a different job to be done "before that". Claude took
 
 > A person types go for every flight. No go button, no saved go, no automatic next flight.
 
+> Changing speed, height or position in the air is new flying behaviour. Build it for pretend drones only. The safety checks must follow the changed target. Smooth means the target speeds up and slows down gently and stops when the key or mouse is let go.
+
 **Prompt 29 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
 
 > Give each drone its own start spot in fly_both.py, read from the settings, with a safe gap between them. Each drone must read within 0.2 m of its own spot. Simulation only.
@@ -280,5 +282,3 @@ The team captain asked for a different job to be done "before that". Claude took
 The review that asked for it added:
 
 > Make the program refuse two real drones until a person marks the spots as confirmed in the settings.
-
-> Changing speed, height or position in the air is new flying behaviour. Build it for pretend drones only. The safety checks must follow the changed target. Smooth means the target speeds up and slows down gently and stops when the key or mouse is let go.
