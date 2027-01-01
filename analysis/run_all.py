@@ -530,7 +530,8 @@ def main(words=None):
         if any(not r['phase0'] for r in rows):
             tests = [r for r in runs if phase0.kind(r) is None]
             ready_for_results(counts, simulated, settings, args.early,
-                              changed_settings(tests) + changed_since(tests, settings))
+                              target_changed(tests, settings) + changed_settings(tests)
+                              + changed_since(tests, settings))
             lines += results(rows, counts, settings, args.out, stamp)
         with open(os.path.join(args.out, 'summary.md'), 'w') as f:
             f.write('\n'.join(lines))

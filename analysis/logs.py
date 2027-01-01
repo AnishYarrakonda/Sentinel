@@ -376,7 +376,8 @@ def target_changed(runs, settings):
     """Addendum 1 allows a lower target, but only if it was chosen before those tests began."""
     now = settings.get('gusts_needed.per_condition')
     return [Problem(run.name, '', 'the target was %s valid gusts for each condition when this was '
-                    'flown, and now it is %s. Addendum 1 only allows that before the tests begin'
+                    'flown, and now it is %s. Addendum 1 only allows that before the tests begin. If '
+                    'time ran out, keep the old target, use --early and report the final counts'
                     % (then, now)) for run in runs
             if (then := run.settings.get('gusts_needed', {}).get('per_condition', now)) != now]
 

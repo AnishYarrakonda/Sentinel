@@ -47,13 +47,13 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
 | `battery_test.py` | Yes, 10 tests with a pretend drone | No | **Not flown yet** |
-| `fly_both.py` (this version, 31 Dec) | Yes, 62 tests with pretend drones | Not recorded | **Not flown yet** |
+| `fly_both.py` (this version, 31 Dec) | Yes, 68 tests with pretend drones | Not recorded | **Not flown yet** |
 | `landing_test.py` | Yes, 7 tests with a pretend drone | No | **Not flown yet** |
 | `rig_controller.ino` | Version 1.3: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 100 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
 | `sim/trust.py`, the learned trust model | Yes, 13 tests. Trained on guessed values, so no result yet | Never. Simulation only | Never |
 | `control/` and `estimator/` | Yes, 77 tests, and whole pretend gusts | No. The wind estimate is part of the drones' app now, which builds and fits, but isn't on a drone | No |
-| `analysis/` | Yes, 74 tests, 2,320 pretend gusts with a known answer, and a [stress test](docs/stress-test.md) | No | No real data yet |
+| `analysis/` | Yes, 75 tests, 2,320 pretend gusts with a known answer, and a [stress test](docs/stress-test.md) | No | No real data yet |
 | `rig/` and `fan_pico` | Yes, 111 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
 | `flight/` | Yes, 71 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
@@ -133,6 +133,7 @@ uv run --python 3.12 --with cflib python drones/fly_both.py quick    # short che
 **It refuses to fly two drones for now.** Nobody has decided where each one stands. A person fills in both spots under `[start_spots]` in `shared/settings.toml`, checks them, and sets `confirmed` to true. Then, before each flight:
 
 - Both drones need a Lighthouse deck. Without one, a drone can't tell where it stands.
+- Each drone has to hear both base stations at least half of the time, and never lose both at once for more than 0.25 s. It checks the last 5 seconds, before `go` and again right after. Under 80% it only warns. This is the same rule as in `flight/two_marks.py`, and its limits are our guesses, not measured.
 - Each drone has to read within 0.2 m of its own spot, each way (forward or back, and left or right).
 - The spots, and the drones themselves, have to be a little over 0.74 m apart, center to center. That leaves 1 cm if both drift 0.30 m toward each other. It doesn't cover a drone that keeps sliding after that, while it lands.
 

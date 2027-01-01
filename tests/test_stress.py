@@ -7,11 +7,13 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
+from analysis import run_all  # noqa: E402
 from analysis.discard import blind, judge  # noqa: E402
 from analysis.logs import (Condition, changed_settings, changed_since, check_run,  # noqa: E402
                            load_run, same_gusts, target_changed, wanted_conditions, worth_knowing)
@@ -169,6 +171,19 @@ class BrokenLogs(unittest.TestCase):
         self.assertEqual(target_changed([run], self.settings), [])
         self.assertEqual(len(target_changed([run], self.settings.changed(
             {'gusts_needed.per_condition': 40}))), 1)
+
+    def test_results_stop_if_the_target_changed_after_a_main_test(self):
+        run = self.run_of(PLAIN)
+        for early in ([], ['--early']):
+            for target, answer in ((40, 'Addendum 1 only allows that before'), (80, 'got through')):
+                now = self.settings.changed({'gusts_needed.per_condition': target,
+                                             'analysis.approved_by': 'a test'})
+                with mock.patch.multiple(
+                        run_all, load_all=lambda *_: ([run], False, now),
+                        check=lambda *_: ([{'phase0': ''}], []), do_phase0=lambda *_: [],
+                        results=mock.Mock(side_effect=Stop('got through'))):
+                    with self.assertRaisesRegex(SystemExit, answer):
+                        run_all.main(['results', 'x', '--out', self.folder, *early])
 
     def test_a_condition_that_lost_too_many_gusts_blocks_results(self):
         approved = load().changed({'analysis.approved_by': 'a test'})

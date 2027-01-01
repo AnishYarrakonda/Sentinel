@@ -36,7 +36,7 @@ A gust is **valid**, **discarded** (the reason is saved) or **undecided**. Undec
 
 **This matters now:** the plan throws out gusts with too much wind beforehand, and that needs a wind sensor. Without wind readings every gust stays undecided, so none would count.
 
-The checker also remembers a fingerprint of every raw file, so an edited file shows up as long as you use the same `--out`. It names flights that didn't mix conditions, and `results` stops if a frozen setting changed between real runs. It also stops if the same flight is in the folder twice, or if a condition lost more than 25% of its gusts, because the plan then wants the whole condition flown again.
+The checker also remembers a fingerprint of every raw file, so an edited file shows up as long as you use the same `--out`. It names flights that didn't mix conditions, and `results` stops if a frozen setting changed between real runs. It also stops if the target number of gusts was changed after a main test was flown, if the same flight is in the folder twice, or if a condition lost more than 25% of its gusts, because the plan then wants the whole condition flown again.
 
 **Gusts to fly again.** The flight program marks most bad gusts itself. If the analysis throws out one that the gust plan counts as done, `check` writes it in `fly_again.csv` and prints the command that puts it back in line.
 

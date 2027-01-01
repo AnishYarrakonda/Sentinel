@@ -63,6 +63,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `flight/two_marks.py`, `tests/test_two_marks.py`, `flight/README.md`, `warning/drone_app/README.md` | Changed by Claude: the practice flight between the X's works for either drone, refuses on a weak base station signal and lands if the position jumps. Simulation only | Prompt 23 below |
 | 31 Dec 2026 | `flight/README.md` | Corrected by Claude after a review: when the position jumps, the drone lands over the newest reading, which can be a false one. Words only, no code | Prompt 23 below |
 | 31 Dec 2026 | `docs/trust-model.md`, `sim/trust.py` | Changed by Claude: the trust model trained again with the rule that obeys the late second message, why that rule helps in one simulation and hurts in another, and a clearer picture | No new prompt from a person. Same work as Prompt 22 |
+| 31 Dec 2026 | `sim/stress_analysis.py`, `tests/test_stress.py`, `docs/stress-test.md`, `analysis/`, `control/freeze.py`, `flight/gust_marks.py`, `flight/gust_side.py`, `rig/session.py`, `rig/plan.py` and their READMEs | Written and changed by Claude: thousands of pretend experiments and broken logs to test the data checks and the statistics, and fixes for what broke. Pretend data only | Prompt 31 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `drones/landing_test.py`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `docs/lost-radio-test.md`, `README.md`, `warning/drone_app/README.md`, `.gitignore` and this log | Written and changed by Claude: a drone in `fly_both.py` that loses its radio is landed by our app on the drone, instead of dropping. It won't fly if the app doesn't answer. A new practice program and the steps for people to test that landing on a real drone. Simulation only | Prompt 24 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: in the air, `fly_both.py` lands both drones if a drone's landing app stops answering "I'm still here" for about a second. It used to trust a reading that keeps coming even if the app has stopped. The steps for the real landing test now say to start on X 1. Seven new tests. Simulation only | Prompt 25 below |
 | 31 Dec 2026 | `flight/flight.py`, `flight/safety.py`, `tests/test_flight.py`, `flight/README.md`, `README.md` and this log | Changed by Claude: the programs in `flight/` land every drone if a drone's landing app stops answering "I'm still here" in the air for about a second, the same rule as in `fly_both.py`. Seven new tests. Simulation only | Prompt 26 below |
@@ -70,8 +71,9 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `drone_app/` (the programs, the page, its README and `browser_check.js`), `tests/test_drone_control_app.py`, the new `[drone_app]` group in `shared/settings.toml`, `README.md`, `.gitignore` and this log | All written by Claude: the drone control app, one screen to set up, check, fly, watch and stop a flight. It uses the flying and safety code in `flight/` as it was. Pretend drones only, and it can't open the radio. 43 new tests. Simulation only | Prompt 28 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `shared/settings.toml`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `README.md` and this log | Changed by Claude: in `fly_both.py` each drone has its own start spot, read from the settings, and has to sit near it. Two drones are refused if the spots are missing, too close together or not confirmed by a person, or if a drone has no Lighthouse deck. The real spots are still unknown. Nine new tests. Simulation only | Prompt 29 below |
 | 31 Dec 2026 | `drone_app/steering.py` (new), `drone_app/pilot.py`, `drone_app/server.py`, `drone_app/web/page.js`, `drone_app/browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: changing the position, height and speed in the air, in the drone control app, for pretend drones only. 16 new tests. Simulation only. No person has approved it for a real drone | Prompt 28 below |
-| 31 Dec 2026 | `sim/stress_analysis.py`, `tests/test_stress.py`, `docs/stress-test.md`, `analysis/`, `control/freeze.py`, `flight/gust_marks.py`, `flight/gust_side.py`, `rig/session.py`, `rig/plan.py` and their READMEs | Written and changed by Claude: thousands of pretend experiments and broken logs to test the data checks and the statistics, and fixes for what broke. Pretend data only | Prompt 31 below |
+| 31 Dec 2026 | `drone_app/server.py`, `drone_app/browser_check.js`, `tests/test_drone_control_app.py` and this log | Changed by Claude: a page that connects before the first news now waits for it instead of losing its connection, with a new test. The browser check waits until the "go" box is ready before it types. Simulation only | The last quote of Prompt 28 below |
 | 31 Dec 2026 | `claude_control/Code.gs`, `claude_control/index.html`, `claude_control/appsscript.json`, `claude_control/README.md`, `claude_control/pictures/`, the tests in `tests/claude_control/`, `tests/test_claude_control.py`, `README.md` and this log | Changed by Claude: a menu in the sheet opens the same page in a window, because Google's guide says the web page may not be able to open its own sheet. New setup steps, one more small permission (showing a window in the sheet), and a test. Tested on pretend data, not in Google yet | Prompt 32 below |
+| 31 Dec 2026 | `drones/fly_both.py`, `flight/two_marks.py`, `tests/test_fly_both.py`, `README.md` and this log | Changed by Claude: two drones don't fly if either one hardly hears a base station. The rule is the one `two_marks.py` already had, moved into a function both programs use. No limit was changed. If no station was heard at all, the message now says "the whole time" instead of "inf s". Six new tests. Simulation only | Prompt 33 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -277,6 +279,10 @@ The team captain asked for a different job to be done "before that". Claude took
 
 > Changing speed, height or position in the air is new flying behaviour. Build it for pretend drones only. The safety checks must follow the changed target. Smooth means the target speeds up and slows down gently and stops when the key or mouse is let go.
 
+Later the same night, no separate message from a person. Another Claude thread reported a test of this app that sometimes failed:
+
+> test_start_fly_and_stop_with_ctrl_c failed once here (None != 'over') while three other test files ran at the same time. Alone it passed.
+
 **Prompt 29 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
 
 > Give each drone its own start spot in fly_both.py, read from the settings, with a safe gap between them. Each drone must read within 0.2 m of its own spot. Simulation only.
@@ -296,3 +302,7 @@ The review that asked for it added:
 > At most one more permission, showing a window in the sheet (script.container.ui). Nothing wider.
 
 > In the README, put the menu way first and the web page second as a try.
+
+**Prompt 33 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
+
+> Make fly_both.py check both base stations' signal before two drones fly, with the rule two_marks.py already has. Simulation only.
