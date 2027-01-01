@@ -2,7 +2,7 @@
 
 Checks the logs, throws out gusts that break the plan's rules, works out how much a warning helps, and draws the charts. We wrote it before any data exists, so nobody can pick a method after seeing which one looks best.
 
-**How it has been tested:** on pretend data only. No real gust has been analyzed, because none has been flown.
+**How it has been tested:** on pretend data only, and in thousands of pretend experiments with things going wrong on purpose: [docs/stress-test.md](../docs/stress-test.md). No real gust has been analyzed, because none has been flown.
 
 ## Commands
 
@@ -36,7 +36,9 @@ A gust is **valid**, **discarded** (the reason is saved) or **undecided**. Undec
 
 **This matters now:** the plan throws out gusts with too much wind beforehand, and that needs a wind sensor. Without wind readings every gust stays undecided, so none would count.
 
-The checker also remembers a fingerprint of every raw file, so an edited file shows up as long as you use the same `--out`. It names flights that didn't mix conditions, and `results` stops if a frozen setting changed between real runs.
+The checker also remembers a fingerprint of every raw file, so an edited file shows up as long as you use the same `--out`. It names flights that didn't mix conditions, and `results` stops if a frozen setting changed between real runs. It also stops if the target number of gusts was changed after a main test was flown, if the same flight is in the folder twice, or if a condition lost more than 25% of its gusts, because the plan then wants the whole condition flown again.
+
+**Gusts to fly again.** The flight program marks most bad gusts itself. If the analysis throws out one that the gust plan counts as done, `check` writes it in `fly_again.csv` and prints the command that puts it back in line.
 
 Real runs with `run.purpose` set to practice or calibration never count. The checker lists them.
 
@@ -47,6 +49,8 @@ Real runs with `run.purpose` set to practice or calibration never count. The che
 **Equal weight.** We work out the benefit for fast, slow and lopsided gusts separately, then average the three. A type with more gusts doesn't count more.
 
 **Error bars (bootstrap).** We can't repeat the whole experiment 10,000 times, so the computer pretends to. It draws gusts at random from ours, with repeats allowed, and works out the answer again. The middle 95% of those answers is the error bar. If the whole bar is above zero, luck is an unlikely explanation.
+
+**Percent and cm.** The October plan decides "it helped" on the benefit in cm. Addendum 1's share needs percent. Both are in the summary, next to each other, because they can disagree.
 
 **Gusts from the same flight.** They share a battery and the same drift, so they aren't fully separate evidence. Drawing whole flights instead of single gusts allows for that. In our tests with no real effect:
 
@@ -72,7 +76,7 @@ These are settings in the `[analysis]` group of `shared/settings.toml`. When Ani
 | 1 | Addendum 1 says "average path deviation" but doesn't define it | Average distance from the commanded spot at that moment, 0 to 4 s, sideways and forward only. The October plan said "horizontal". Height error is reported separately | `deviation` |
 | 2 | The plan draws single gusts. Whole flights would be fairer | Single gusts are the main answer. Whole flights are shown next to it | `resample_by` |
 | 3 | October's crossing uses only two neighboring delays | October's method is the main one. A line through all seven delays is shown next to it | `delay_method` |
-| 4 | "A required radio packet is lost" could mean a single reading | A warning that was sent but never arrived, or more than 50 ms without follower readings | `max_reading_gap_ms` |
+| 4 | "A required radio packet is lost" could mean a single reading | One of the two messages of a warning was sent but never arrived, or more than 50 ms without readings from either drone | `max_reading_gap_ms` |
 | 5 | A scout that never notices a gust | The gust counts, because a missed warning is part of the answer. The number is reported | none |
 | 6 | "The role-randomization procedure fails" was about two followers | It now means the wrong condition was flown | none |
 | 7 | Recovery "after the gust" has no start | Counted from the largest error. On a moving path the normal wobble may be over 2 cm, and then it never "recovers" | `recovery_band_m` |

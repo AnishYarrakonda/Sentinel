@@ -7,6 +7,7 @@ hits all of them about equally.
     python -m rig.plan make gust_plans/main.json --kind main
     python -m rig.plan show gust_plans/main.json
     python -m rig.plan redo gust_plans/main.json 17 off_spot_before_gust
+    python -m rig.plan redo_all gust_plans/main.json analysis_out/fly_again.csv
 
 The kinds:
   main              the six main tests with three gusts: 18 per block
@@ -141,6 +142,22 @@ class GustPlan:
         self.note(planned_number, '', '', reason)
 
 
+    def redo_all(self, rows):
+        """Put back every gust the analysis threw out. rows come from its fly_again.csv: run,
+        gust_number and reason. Safe to do twice. Returns (put back, rows of another plan)."""
+        place = {(t['run_name'], t['gust_number']): gust for gust in self.gusts
+                 for t in self.tries_of(gust)[-1:]}
+        known = {(t['run_name'], t['gust_number']) for tries in self.tries.values() for t in tries}
+        put_back, strangers = [], 0
+        for row in rows:
+            gust = place.get((row['run'], row['gust_number']))
+            if gust and self.is_done(gust):
+                self.redo(gust['planned_number'], row['reason'])
+                put_back.append(gust['planned_number'])
+            strangers += (row['run'], row['gust_number']) not in known
+        return put_back, strangers
+
+
 class OneKind:
     """The same gusts again and again, for Phase 0. count is for each gust type.
 
@@ -185,6 +202,9 @@ def main(words=None):
     redo.add_argument('file')
     redo.add_argument('planned_number', type=int)
     redo.add_argument('reason')
+    redo_all = commands.add_parser('redo_all')
+    redo_all.add_argument('file')
+    redo_all.add_argument('fly_again')
     args = parser.parse_args(words)
     if args.command == 'make':
         plan = GustPlan.create(args.file, make_plan(load(), args.kind, args.blocks, args.seed,
@@ -193,6 +213,11 @@ def main(words=None):
         plan = GustPlan(args.file)
     if args.command == 'redo':
         plan.redo(args.planned_number, args.reason)
+    if args.command == 'redo_all':
+        with open(args.fly_again, newline='') as f:
+            put_back, strangers = plan.redo_all(list(csv.DictReader(f)))
+        print('Put back %d gusts.%s' % (len(put_back), ' %d in the list are not from this plan.'
+                                        % strangers if strangers else ''))
     done = sum(plan.is_done(gust) for gust in plan.gusts)
     print('%s, for %s, seed %s: %d of %d gusts done' % (plan.kind, plan.used_for, plan.seed,
                                                         done, len(plan.gusts)))

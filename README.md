@@ -25,7 +25,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `flight/` | Flies one or two drones along a path, with the safety rules and the log. |
 | `drone_app/` | The drone control app: one screen to set up, fly and stop a flight. **Pretend drones only.** |
 | `warning/` | Carries warnings to the follower by either of two routes, and tests both routes. |
-| `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. `sim.fly_room` flies in a pretend copy of our room, and `sim.trouble` shows where a drone ends up there if something goes wrong. `sim.warning_map` shows when a warning helps and when it comes too late. |
+| `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. `sim.fly_room` flies in a pretend copy of our room, and `sim.trouble` shows where a drone ends up there if something goes wrong. `sim.warning_map` shows when a warning helps and when it comes too late. `sim.stress_analysis` tests our statistics: [docs/stress-test.md](docs/stress-test.md). |
 | `analysis/` | Checks the logs, applies the discard rules, and works out the answers and charts. Its README lists the choices a person has to approve. |
 | `control/` | The follower's controllers: PID, the learning controller, the response to a warning, and the freeze step. |
 | `estimator/` | How the scout works out the wind from its own motion, in Python and in C for the drone. |
@@ -55,7 +55,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `sim/trust.py`, the learned trust model | Yes, 13 tests. Trained on guessed values, so no result yet | Never. Simulation only | Never |
 | `control/` and `estimator/` | Yes, 77 tests, and whole pretend gusts | No. The wind estimate is part of the drones' app now, which builds and fits, but isn't on a drone | No |
 | `benchmarks/public_flights/` | 16 tests with made-up flights. Also run on 237 public flights by other people: indoors the network didn't clearly beat the physics formula, outdoors it did | No | Never flies |
-| `analysis/` | Yes, 52 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
+| `analysis/` | Yes, 75 tests, 2,320 pretend gusts with a known answer, and a [stress test](docs/stress-test.md) | No | No real data yet |
 | `rig/` and `fan_pico` | Yes, 111 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
 | `flight/` | Yes, 71 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |

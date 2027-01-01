@@ -121,8 +121,8 @@ class PretendRun:
                  wind_m_s=max(0.0, speed + self.dice.normal(0, 0.03)))
 
     def gust(self, condition, average_cm, flight=1, block=1, battery='PRETEND-1', volts=4.1,
-             fault=None, drones=('scout', 'follower'), sensor_x=0.0, sensor_z=0.9, hover=False,
-             lean=None, estimate=None):
+             fault=None, drones=('scout', 'follower'), sensor_x=0.0, sensor_z=0.9, sensor_y=0.0,
+             hover=False, lean=None, estimate=None):
         """One gust whose average error is average_cm. fault: one planted reason to discard.
 
         lean: the warning lean, in a brace recording. estimate: (how many seconds late the scout
@@ -179,7 +179,7 @@ class PretendRun:
             self.event(n, 'tracking_lost', 'follower', 'computer', zero + 1.0)
             self.event(n, 'tracking_back', 'follower', 'computer', zero + 1.12)
         for t in times:
-            self.wind_reading(n, zero + t, sensor_x, sensor_z, calm + blowing(t))
+            self.wind_reading(n, zero + t, sensor_x, sensor_z, calm + blowing(t), sensor_y)
         warned = {}
         if condition.warning != 'none':
             sent, arrived = zero + 0.4, zero + 0.42
@@ -211,7 +211,7 @@ class PretendRun:
                  follower_battery_id=battery, scout_battery_v=volts_now,
                  follower_battery_v=volts_now, flap_command_shared_us=told * 1e6,
                  flap_switch_shared_us=None if lost else zero * 1e6,
-                 flap_close_shared_us=zero * 1e6 + 300_000,
+                 flap_close_shared_us=1e6 * told + 1000 * get('gusts.%s.open_ms' % condition.gust),
                  flap_opening_ms=None if lost else 80, valid=int(marked is None),
                  discard_reason=marked, **warned)
         self.now_s = zero + window + 0.5
@@ -321,7 +321,7 @@ def write_phase0_logs(folder, settings, seed=1):
     run = new_run('spread')
     for _ in range(40):
         run.gust(medium, max(1, 4 * (1 + dice.normal(0, get('pretend.gust_spread')))),
-                 volts=4.0, drones=('follower',))
+                 volts=4.0, drones=('follower',), sensor_y=get('wind.sensor_beside_scout_m'))
     run.finish()
 
     run = new_run('steps', fan_percent=0)

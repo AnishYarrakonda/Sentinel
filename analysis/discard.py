@@ -16,9 +16,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from analysis.logs import number, wrong_condition
+from analysis.logs import number, wrong_condition, wrong_sender
 
 Decision = namedtuple('Decision', 'state reasons details unclear')
+LATEST_ARRIVAL_US = 1_000_000   # a message that takes longer than this is lost
 
 
 @dataclass
@@ -50,24 +51,8 @@ def blind(run, gust, settings, has_scout=True):
     n = gust['gust_number']
     zero = number(gust['flap_switch_shared_us'])
     end = settings.get('analysis.window_s')
-    mine = [e for e in run.events if e['gust_number'] in (n, '')]
-
-    def seconds(event):
-        return (number(event['sender_time_shared_us']) - zero) / 1e6
-
-    holes = []
-    for drone in ('scout', 'follower'):
-        since = None
-        for event in mine:
-            if event['sender'] == drone and event['event'] == 'tracking_lost' and since is None:
-                since = seconds(event)
-            elif event['sender'] == drone and event['event'] == 'tracking_back':
-                holes.append((-np.inf if since is None else since, seconds(event)))
-                since = None
-        if since is not None:
-            holes.append((since, np.inf))
-    sent = sum(e['event'] == 'warning_sent' and seconds(e) <= end for e in mine)
-    arrived = sum(e['event'] == 'warning_arrived' and seconds(e) <= end for e in mine)
+    holes = [((lost - zero) / 1e6, (back - zero) / 1e6)
+             for lost, back in tracking_holes(run.events)]
     return BlindGust(
         has_time_zero=bool(np.isfinite(zero)),
         flaps_told_s=(number(gust['flap_command_shared_us']) - zero) / 1e6,
@@ -76,9 +61,50 @@ def blind(run, gust, settings, has_scout=True):
         wind=in_seconds(run.wind.get(n), zero),
         tracking_holes=holes,
         battery_v=(number(gust['scout_battery_v']), number(gust['follower_battery_v'])),
-        lost_messages=max(0, sent - arrived),
+        lost_messages=lost_messages(run.events, n, zero + end * 1e6, settings),
         stopped=gust['discard_reason'] == 'stopped_early',
-        wrong_condition=wrong_condition(gust, settings), has_scout=has_scout)
+        wrong_condition=wrong_condition(gust, settings) or wrong_sender(run, gust), has_scout=has_scout)
+
+
+def tracking_holes(events):
+    """(lost, back) of every Lighthouse dropout in the run, in shared microseconds.
+
+    The flight program only numbers what happens inside a gust's window. A dropout across the edge
+    has one numbered end and one without a number, so pair them up before looking at any gust.
+    """
+    marks = sorted((number(e['sender_time_shared_us']), e['sender'], e['event']) for e in events
+                   if e['event'] in ('tracking_lost', 'tracking_back')
+                   and np.isfinite(number(e['sender_time_shared_us'])))
+    holes, since = [], {}
+    for when, drone, event in marks:
+        if event == 'tracking_lost':
+            since.setdefault(drone, when)
+        else:
+            holes.append((since.pop(drone, -np.inf), when))
+    return holes + [(when, np.inf) for when in since.values()]
+
+
+def lost_messages(events, gust_number, end_us, settings):
+    """How many of this gust's warning messages never arrived.
+
+    Each message is matched with its own arrival. A message sent outside the window has no gust
+    number, so it can't count against another gust. Its arrival may come just after the window.
+    """
+    def when(event):
+        return number(event['sender_time_shared_us'])
+    sent = sorted(when(e) for e in events if e['event'] == 'warning_sent'
+                  and e['gust_number'] == gust_number and when(e) <= end_us)
+    arrived = sorted(when(e) for e in events if e['event'] == 'warning_arrived'
+                     and e['gust_number'] in (gust_number, '') and np.isfinite(when(e)))
+    early = 2000 * settings.get('analysis.max_clock_uncertainty_ms')   # two clocks, both a bit off
+    lost = 0
+    for start in sent:
+        found = next((a for a in arrived if -early <= a - start <= LATEST_ARRIVAL_US), None)
+        if found is None:
+            lost += 1
+        else:
+            arrived.remove(found)
+    return lost
 
 
 def longest_hole(times, start, end):
@@ -150,6 +176,11 @@ def judge(gust, settings):
             unclear.append("can't see where the follower was before the gust")
         elif before.max() > get('limits.skip_if_off_before_gust_m'):
             discard('off_spot_before_gust', '%.0f cm off before the gust' % (100 * before.max()))
+        told = t[np.isfinite(gust.follower['command_x_m'] + gust.follower['command_y_m']
+                             + gust.follower['command_z_m'])]
+        if readings_ok and not gust.stopped and longest_hole(told, start, end) > longest_gap:
+            unclear.append("the log doesn't say where the follower was told to be, for part of "
+                           'the gust')
         window = (t >= start) & (t <= end)
         lean = np.maximum(abs(gust.follower['command_roll_deg'][window]),
                           abs(gust.follower['command_pitch_deg'][window]))
@@ -180,10 +211,13 @@ def judge(gust, settings):
 
 
 def pre_gust_wind(wind, flaps_told_s, seconds):
-    """Average wind just before the flaps were told to open. None if there are no readings."""
+    """Average wind just before the flaps were told to open. None if half of that time or more
+    has no readings."""
     t = wind['t']
     if not len(t) or not np.isfinite(flaps_told_s):
         return None
-    values = wind['wind_m_s'][(t >= flaps_told_s - seconds) & (t < flaps_told_s)]
-    values = values[np.isfinite(values)]
-    return float(values.mean()) if len(values) else None
+    good = np.isfinite(wind['wind_m_s']) & (t >= flaps_told_s - seconds) & (t < flaps_told_s)
+    # One lucky reading doesn't say what the wind did for a whole second.
+    if not good.any() or longest_hole(t[good], flaps_told_s - seconds, flaps_told_s) > seconds / 2:
+        return None
+    return float(wind['wind_m_s'][good].mean())
