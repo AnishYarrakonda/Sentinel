@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 
 import numpy as np  # noqa: E402
 
+from analysis import controller_recordings  # noqa: E402
 from analysis import phase0 as answers  # noqa: E402
 from analysis import run_all  # noqa: E402
 from analysis.logs import load_run  # noqa: E402
@@ -315,6 +316,13 @@ class StepsTest(Case):
             self.assertLess(first['real'], 100)
         # 5 cm asks for 2.5 degrees. Aiming ahead of the jump would ask for far more.
         self.assertLess(max(abs(asked)), 2.6)
+        # The analysis reads the same thing from this log.
+        delays = controller_recordings.step_delays([run], sim_settings())
+        self.assertEqual([r['why_not'] for r in delays], [''] * 20)
+        for row in delays:
+            self.assertLess(0, row['to_command_ms'])
+            self.assertLess(row['to_command_ms'], row['to_lean_ms'])
+            self.assertLess(row['to_lean_ms'], 100)
 
     def test_the_jump_is_not_taken_for_speed(self):
         plan = step_plans(sim_settings(), 2)['follower']
@@ -373,8 +381,14 @@ class BraceTest(Case):
         self.assertEqual(chosen, ['%d degrees, starting 150 ms early' % lean
                                   for lean in (0, 0, 2, 2, 5, 5)])
         self.assertIn('Warning lean 5 degrees: asked for up to', self.said.getvalue())
-        self.assertEqual(run_all.decide([run], settings), [])
+        rows = run_all.decide([run], settings)
+        self.assertEqual([r['state'] for r in rows], ['valid'] * 6)
         self.assertEqual(run.problems, [])
+        table, _ = controller_recordings.brace_leans(
+            [run_all.measured(r, settings) for r in rows], settings)
+        self.assertEqual([(m['warning_lean_deg'], m['gusts'], m['warning_too_late'],
+                           m['start_early_ms']) for m in table],
+                         [(0, 2, 0, 150), (2, 2, 0, 150), (5, 2, 0, 150)])
 
     def test_it_goes_on_where_the_last_flight_stopped(self):
         plan = phase0.gust_plan(sim_settings(self.READY), 'brace', 5, 'pretend', done=7)
@@ -432,6 +446,13 @@ class MovingScoutTest(Case):
         self.assertEqual({drone for _, drone in run.samples}, {'scout'})
         self.assertEqual(run_all.decide([run], settings), [])
         self.assertEqual(run.problems, [])
+        for row in controller_recordings.scout_wind([run], settings):
+            self.assertEqual(row['why_not'], '')
+            # The pretend estimate is the true wind where the scout is, plus noise. So it only
+            # looks wrong because the scout meets the gust somewhere else than the sensor.
+            self.assertGreater(row['estimate_later_by_ms'] * row['scout_downwind_of_sensor_m'], 0)
+            self.assertLess(row['error_lined_up_m_s'], 0.2)
+            self.assertLess(row['error_lined_up_m_s'], row['error_m_s'])
         for recording in load_recordings([log.folder], 'scout'):
             self.assertGreater(np.ptp(recording.wind), 1)              # the sensor felt the gust
         rows = [r for r in read(log.folder, 'samples') if r['gust_number'] == '1']
