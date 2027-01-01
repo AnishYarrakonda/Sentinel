@@ -1,0 +1,69 @@
+# What the pretend gusts for the trust model look like. See docs/trust-model.md.
+#
+# EVERY RANGE HERE IS A GUESS. So whatever sim/trust.py prints is a placeholder, not a result.
+# After the main experiment: put the measured low and high in, and change "GUESS" to "measured".
+# Then run python -m sim.trust again. Nothing else has to change. Once no GUESS is left, it stops
+# printing the placeholder warning.
+#
+# Each pretend gust picks a random number between low and high for every line.
+# "sets" names the setting in shared/settings.toml that it changes, for this pretend gust only.
+
+[wind_at_flaps_m_s]
+low = 1.5
+high = 3.0
+source = "GUESS"
+measure = "Phase 0, step 2: the wind at the chosen fan speed, from the least to the most"
+sets = "sim.wind_at_flaps_m_s"
+
+[gust_open_ms]
+low = 100
+high = 900
+source = "plan"                # the plan's gusts are 120, 300 and 800 ms. This covers all of them
+measure = "nothing to measure"
+sets = "gusts.G-med.open_ms"
+
+[front_speed_share]            # how fast the front of the gust travels, as a share of its wind speed
+low = 0.6
+high = 1.1
+source = "GUESS"
+measure = "Phase 0, step 7: distance / travel time, divided by the wind speed"
+
+[spacing_m]
+low = 0.75
+high = 1.50
+source = "plan"
+measure = "nothing to measure"
+
+[added_delay_ms]
+low = 0
+high = 600
+source = "plan"
+measure = "nothing to measure"
+
+[radio_delay_ms]               # one hop. A scout warning takes two
+low = 5
+high = 15
+source = "GUESS"
+measure = "the route test: python -m warning.route_test"
+sets = "sim.radio_delay_ms"
+
+[wind_estimate_noise_m_s]      # how wrong the scout's wind estimate is
+low = 0.05
+high = 0.25
+source = "GUESS"
+measure = "the error of the wind estimate on flights it was not trained on, from estimator/train.py"
+sets = "sim.wind_estimate_noise_m_s"
+
+[wind_push_per_s]              # how hard wind pushes the drone
+low = 0.5
+high = 1.1
+source = "GUESS"
+measure = "Phase 0, step 7: fit it to how the follower speeds up when a gust hits it with no warning"
+sets = "sim.wind_push_per_s"
+
+[lean_lag_ms]                  # how long the drone takes to do about two thirds of a new lean
+low = 40
+high = 90
+source = "GUESS"
+measure = "Phase 0, item 13, the 5 cm steps: python -m flight.fly_path --phase0 steps"
+sets = "sim.lean_lag_ms"

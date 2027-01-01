@@ -1,12 +1,13 @@
 # SENTINEL practice hover: checks both drones, then both hover and land together.
-# Written with AI help (Claude, Dec 26-28, 2026). Practice only, not experiment data.
+# Written with AI help (Claude, Dec 26-31, 2026). Practice only, not experiment data.
 #
 # The checks restart the drones by radio, so nobody has to walk over to them.
 # Nothing flies until you type go. If something goes wrong, both drones land
 # gently. ENTER or Ctrl+C once lands both gently. Either one a second time, at
 # any moment after that, cuts the motors on both at once, so they drop. A drone
-# that loses its radio also drops, because it can't be told to land. It cuts its
-# own motors after 1 second.
+# that loses its radio can't hear any of this, so our app on the drone lands it
+# by itself after 1 second. Nothing flies if a drone's app doesn't answer, and
+# both land if an app stops answering in the air.
 # Everything printed is also saved in fly_both_log.txt next to this file, and
 # each flight's readings are saved in fly_both_flights.csv.
 #
@@ -29,6 +30,10 @@ from cflib.crazyflie.syncCrazyflie import SyncCrazyflie
 from cflib.crtp import radiodriver
 from cflib.utils.power_switch import PowerSwitch
 
+# This file runs by itself, so Python has to be told where our other folders are.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from warning import packets  # noqa: E402
+
 # ---- Settings you can change ----
 DRONES = {
     'Drone 1': 'radio://0/80/2M/E7E7E7E7E8',
@@ -46,6 +51,8 @@ LAND_SPEED = 0.25   # how fast to come down, in meters per second
 CUT_DRIFT = 1.0     # meters
 CUT_HEIGHT = 1.5    # meters
 MAX_WANDER = 0.1    # won't fly if position moves this much while sitting still
+LOST_RADIO = 1.0    # a drone that hears nothing this long lands by itself, in seconds
+APP_SILENT = 1.0    # land both if a landing app leaves us without an answer this long, in seconds
 # ---------------------------------
 
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fly_both_log.txt')
@@ -53,6 +60,14 @@ FLIGHT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fly_both
 FLIPPED = 0b11100000   # the drone's own flags for tumbled, locked and crashed
 ON_FLOOR = 0.07        # lower than this in a hover means it's on something, in meters
 MARK = 'system.testLogParam'   # a spare test number; goes back to 0 on restart
+GO_QUIET = False       # only landing_test.py turns this on. See hover()
+
+# "I'm still here", for our landing app on each drone (warning/drone_app/src/landing.c).
+# It says how long to wait without hearing us, in ms, and how fast to land, in mm/s.
+STILL_HERE = packets.STILL_HERE_LAYOUT.pack(
+    packets.STILL_HERE, round(1000 * LOST_RADIO), round(1000 * LAND_SPEED))
+STILL_HERE_EVERY = 0.2   # seconds
+ALONE_EXTRA = 4          # landing.c may take up to 3.5 seconds longer than its height needs
 
 
 class StopNow(Exception):
@@ -188,7 +203,8 @@ def start_watching(scf, info):
     log.add_variable('radio.rssi', 'uint8_t')
     log.add_variable('supervisor.info', 'uint16_t')
     info.update(silence=0.0, time=time.time(), got_data=False, rows=None,
-                roll=0.0, pitch=0.0)
+                roll=0.0, pitch=0.0, app=None, app_doing=packets.OFF, app_time=0.0,
+                told_time=0.0, asked_time=None)
 
     def save(_, data, __):
         now = time.time()
@@ -202,6 +218,19 @@ def start_watching(scf, info):
     log.data_received_cb.add_callback(save)
     log.start()
 
+    def save_answer(data):
+        """Our landing app answers every "still here" with its settings.
+
+        Only the app itself can send this. The landing.doing reading below comes from
+        the drone's own software, which keeps sending the last value if the app stops.
+        """
+        answer = packets.read_landing(bytes(data))
+        if answer:
+            info.update(app=answer, app_doing=answer[0], app_time=time.time(),
+                        asked_time=None)
+
+    scf.cf.appchannel.packet_received.add_callback(save_answer)
+
     # Extra readings, mostly used to work out what happened afterwards.
     extra = LogConfig(name='extra', period_in_ms=100)
     for which in ('stabilizer.roll', 'stabilizer.pitch', 'stabilizer.yaw'):
@@ -211,9 +240,11 @@ def start_watching(scf, info):
     extra.add_variable('motion.squal', 'uint8_t')
     for which in ('motor.m1', 'motor.m2', 'motor.m3', 'motor.m4'):
         extra.add_variable(which, 'uint16_t')
+    extra.add_variable('landing.doing', 'uint8_t')   # now it's full: 26 bytes is the most
 
     def save_extra(_, data, __):
-        info.update(roll=data['stabilizer.roll'], pitch=data['stabilizer.pitch'])
+        info.update(roll=data['stabilizer.roll'], pitch=data['stabilizer.pitch'],
+                    app_doing=int(data['landing.doing']), app_time=time.time())
         record(info, time.time(), data)
 
     try:
@@ -305,6 +336,27 @@ def problems_before_flight(scf, info):
     return problems
 
 
+def check_landing_apps(drones, infos):
+    """Make sure our landing app answers on every drone, with the settings we asked for."""
+    for info in infos.values():
+        info['app'] = None
+
+    def missing():
+        return [name for name, info in infos.items()
+                if info['app'] != (packets.WATCHING, *packets.STILL_HERE_LAYOUT.unpack(
+                    STILL_HERE)[1:])]
+
+    end = time.time() + 2
+    while missing() and time.time() < end:
+        for name, scf in drones.items():
+            say_still_here(scf, infos[name])
+        time.sleep(0.05)
+    if missing():
+        raise Problem('no good answer from our landing app on %s. Without it, a drone that '
+                      'loses its radio just keeps hovering. See warning/drone_app/README.md'
+                      % ' and '.join(missing()))
+
+
 def zero_position(drones, infos):
     """Set both positions back to zero and check they hold still.
 
@@ -344,6 +396,7 @@ def zero_position(drones, infos):
             bad.append('%s: %s' % (name, ', '.join(problems)))
     if bad:
         raise Problem('. '.join(bad))
+    check_landing_apps(drones, infos)
 
 
 def get_ready(drones, infos, restarts):
@@ -377,13 +430,16 @@ def get_ready(drones, infos, restarts):
 #   landing   the normal gentle landing, holding its spot
 #   level     coming down gently but only staying level, because it doesn't know
 #             where it is sideways. It can slide a bit.
+#   alone     our app on the drone is landing it, or has to, because it can't hear
+#             us. We only wait, because cutting its motors now would drop it.
 #   down      told to stop its motors after a landing
-#   off       motors cut, or no radio
-# When something goes wrong it can only move down this list, never back up.
-STEPS = {'waiting': 0, 'flying': 0, 'landing': 1, 'level': 2, 'down': 3, 'off': 3}
+#   off       motors cut
+# When something goes wrong it only moves down this list. steer() has one exception.
+STEPS = {'waiting': 0, 'flying': 0, 'landing': 1, 'level': 2, 'alone': 3, 'down': 4, 'off': 4}
 FIXES = {
     'landing': 'Landing both.',
     'level': 'It will come down level and may slide. Landing both.',
+    'alone': 'It should land by itself. Stay clear. Landing the other one.',
     'off': 'Its motors go off. Landing the other one.',
 }
 
@@ -393,7 +449,7 @@ def send(scf, command, *values):
 
     cflib waits up to 2 seconds if the last message to a drone hasn't gone
     through. That would leave the other drone alone for more than 1 second, and
-    it would cut its motors. So if the last message is still stuck, skip it.
+    it would start landing by itself. So if the last message is still stuck, skip it.
     """
     end = time.time() + 0.05
     while True:
@@ -408,21 +464,62 @@ def send(scf, command, *values):
         time.sleep(0.005)
 
 
+def say_still_here(scf, info):
+    """Tell our app on the drone that we're still here, 5 times a second.
+
+    If these stop for 1 second in the air, the app lands the drone.
+    """
+    now = time.time()
+    if now - info['told_time'] >= STILL_HERE_EVERY:
+        if send(scf, scf.cf.appchannel.send_packet, STILL_HERE):
+            info['told_time'] = now
+            if info['asked_time'] is None:      # the first one it hasn't answered yet
+                info['asked_time'] = now
+
+
+def app_says(info):
+    """What the landing app is doing, or None if we haven't heard that lately."""
+    return info['app_doing'] if time.time() - info['app_time'] <= 0.8 else None
+
+
+def app_silent(info):
+    """True if the app has left our "still here" messages unanswered for too long.
+
+    It counts from the first one without an answer. So if our own program got stuck
+    and asked nothing for a while, that isn't blamed on the app.
+    """
+    asked = info['asked_time']
+    return asked is not None and time.time() - asked > APP_SILENT
+
+
+def leave_alone(info):
+    """Wait for the drone to land by itself, for the longest time that can take."""
+    height = info['z'] if math.isfinite(info['z']) else CUT_HEIGHT
+    info.update(doing='alone', alone=True, alone_until=time.time() + LOST_RADIO + ALONE_EXTRA
+                + max(height, 0.0) / LAND_SPEED)
+
+
 def find_trouble(scf, info):
     """Returns (what is wrong, what that drone should do), or None if it's fine."""
     if not scf.is_link_open():
-        return 'lost its radio link', 'off'
+        return "lost its radio link, so it can't hear us, not even ENTER", 'alone'
     if time.time() - info['time'] > 0.8:
         return 'stopped sending readings', 'landing'
+    app = app_says(info)
+    if app in (packets.STOPPED, packets.LOCKED):     # it also sets the drone's locked flag
+        return 'did not hear us for a while, so it landed by itself', 'alone'
     if info['flags'] & FLIPPED:
         return 'flipped or crashed', 'off'
     # The drone needs its height and tilt to land at all.
     if not all(math.isfinite(info[which]) for which in ('z', 'roll', 'pitch')):
         return 'does not know its height or tilt', 'off'
-    if info['doing'] == 'flying' and info['top'] > HEIGHT / 2 and info['z'] < ON_FLOOR:
-        return 'is on the floor with its motors on', 'off'
     if info['z'] > CUT_HEIGHT:
         return 'kept going up', 'off'
+    # From here on the app decides, not us. It ignores our flying commands now.
+    if app == packets.LANDING:
+        return 'did not hear us for a while, so it is landing by itself', 'alone'
+    if info['doing'] == 'flying' and info['top'] > HEIGHT / 2 and info['z'] < ON_FLOOR:
+        return 'is on the floor with its motors on', 'off'
     drift = math.hypot(info['x'] - info['start_x'], info['y'] - info['start_y'])
     # With a broken sideways position, a normal landing makes the drone tilt
     # hard to one side. Staying level doesn't use that position.
@@ -434,6 +531,9 @@ def find_trouble(scf, info):
         return 'drifted too far', 'landing'
     if info['z'] > MAX_HEIGHT:
         return 'went too high', 'landing'
+    # It still flies fine, but nothing would land it if it lost its radio now.
+    if app_silent(info):
+        return 'has a landing app that stopped answering', 'landing'
     return None
 
 
@@ -451,6 +551,8 @@ def check(name, scf, info):
     if not trouble:
         return
     what, fix = trouble
+    if fix == 'alone' == info['doing'] and scf.is_link_open():
+        return                       # we know, and it's landing
     if what not in info['problems']:
         info['problems'].append(what)
         say('PROBLEM: %s %s (x %+.2f m, y %+.2f m, height %.2f m). %s' % (
@@ -466,6 +568,8 @@ def check(name, scf, info):
         height = max(info['z'], 0.0)
         info.update(doing='level', level_from=height, level_began=time.time(),
                     down_at=time.time() + landing_time(height))
+    elif fix == 'alone':
+        leave_alone(info)
     else:
         cut_motors({name: scf}, tries=2)
         info['doing'] = 'off'
@@ -480,11 +584,27 @@ def landing_time(height):
 
 def steer(scf, info):
     """Send one drone what it needs right now."""
+    # A drone that's down still has to hear this. For 2 seconds after its motors stop
+    # it counts as flying, and the app could start them again to land it.
+    if info['doing'] != 'off' and not info['quiet']:
+        say_still_here(scf, info)
     if info['doing'] in ('down', 'off'):
         return
     now = time.time()
-    # If the drone stops hearing this for 1 second, it cuts its motors.
-    send(scf, scf.cf.supervisor.send_emergency_stop_watchdog)
+    if info['doing'] == 'alone':
+        app = app_says(info)
+        if app in (packets.STOPPED, packets.LOCKED):
+            info['doing'] = 'down'
+        elif now > info['alone_until']:
+            if app != packets.LANDING and now - info['time'] <= 0.8 and info['z'] > 0.1:
+                # We hear it, and it's still up. So land it ourselves. This is the one
+                # time a drone moves back up the list, because a cut would drop it.
+                info['problems'].append('did not land by itself')
+                say('PROBLEM: it did not land by itself, so we are landing it.')
+                info.update(doing='flying', want_down=True, quiet=False)
+            else:
+                info['doing'] = 'down'
+        return
     if info['doing'] == 'flying' and info['want_down']:
         seconds = landing_time(info['z'])
         if send(scf, scf.cf.high_level_commander.land, 0.0, seconds - 0.5):
@@ -492,7 +612,7 @@ def steer(scf, info):
         else:   # keep trying, but not forever
             info.setdefault('give_up_at', now + 3)
             if now > info['give_up_at']:
-                info['doing'] = 'off'
+                leave_alone(info)
     elif info['doing'] == 'level' and now < info['down_at']:
         height = max(info['level_from'] - LAND_SPEED * (now - info['level_began']), 0.0)
         send(scf, scf.cf.commander.send_zdistance_setpoint, 0, 0, 0, height)
@@ -500,7 +620,12 @@ def steer(scf, info):
         stop = (scf.cf.high_level_commander.stop if info['doing'] == 'landing'
                 else scf.cf.commander.send_stop_setpoint)
         if send(scf, stop) or now > info['down_at'] + 3:
-            info['doing'] = 'down'
+            # If it went quiet, maybe it never heard us and is landing by itself. The
+            # app ignores the stop above, but not the lock that comes after "down".
+            if app_says(info) == packets.WATCHING and now - info['time'] <= 0.8:
+                info['doing'] = 'down'
+            else:
+                leave_alone(info)
 
 
 def typed():
@@ -582,7 +707,8 @@ def fly(drones, infos):
 def hover(drones, infos, keys):
     for info in infos.values():
         info.update(far=0.0, top=0.0, low=info['battery'], began=time.time(), rows=[],
-                    doing='waiting', want_down=False, problems=[])
+                    doing='waiting', want_down=False, problems=[], quiet=False, alone=False,
+                    app=None, told_time=0.0, asked_time=None)     # ask the app again now
         info.pop('give_up_at', None)
 
     def trouble():
@@ -597,6 +723,10 @@ def hover(drones, infos, keys):
         say('TAKING OFF! ENTER or Ctrl+C once: land. Twice: cut the motors (they drop). '
             "Don't hold it down.")
         wait(0.3)
+        for name, info in infos.items():
+            if not trouble() and (info['app'] or [None])[0] != packets.WATCHING:
+                info['problems'].append('landing app is not watching')
+                say('PROBLEM: our landing app on %s is not answering. Not taking off.' % name)
         if not trouble():
             for name, scf in drones.items():
                 if send(scf, scf.cf.high_level_commander.takeoff, HEIGHT, 1.5):
@@ -605,6 +735,12 @@ def hover(drones, infos, keys):
                     infos[name]['problems'].append('did not hear the takeoff command')
                     say('PROBLEM: %s did not hear the takeoff command.' % name)
             wait(1.5 + HOVER_TIME)
+            if GO_QUIET and not trouble():
+                say('Going quiet now, so the landing app should take over after 1 second. '
+                    'ENTER twice still cuts the motors.')
+                for info in infos.values():
+                    info.update(quiet=True, asked_time=None)   # no more answers to wait for
+                    leave_alone(info)
 
         say('Landing...')
         for info in infos.values():
@@ -613,15 +749,17 @@ def hover(drones, infos, keys):
                 info['doing'] = 'off'
         look_after(drones, infos, keys,
                    lambda: all(info['doing'] in ('down', 'off') for info in infos.values()))
+        # Lock the motors, so they can't spin while someone picks a drone up.
+        cut_motors(drones)
         if not trouble():
             say('DONE! Both landed.')
             return True
-        # Lock the motors, so they can't spin while someone picks a drone up.
-        cut_motors(drones)
         endings = []
         for name, info in infos.items():
             ending = 'landed' if info['doing'] == 'down' else 'motors off'
-            if time.time() - info['time'] > 0.8:
+            if info['alone']:
+                ending = 'should be down, but we lost touch, so look at it before you go near it'
+            elif time.time() - info['time'] > 0.8:
                 ending = 'is not answering, so look at it before you go near it'
             endings.append('%s %s' % (name, ending))
         say('STOPPED EARLY: ' + ', '.join(endings))
@@ -664,7 +802,7 @@ def main():
     cflib.crtp.init_drivers()
     # Ride out short radio blips. A real loss is still caught in flight: the
     # script lands both after 0.8 s with no readings, and a drone that hears
-    # nothing for 1 s cuts its own motors.
+    # nothing for 1 s lands by itself.
     radiodriver.set_retries_before_disconnect(500)
     drones, infos = {}, {}
     say('===== %s =====' % time.strftime('%b %d %Y, %H:%M'))

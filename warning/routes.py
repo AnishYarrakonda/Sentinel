@@ -23,19 +23,22 @@ class Routes:
 
     on_event(name, role, clock_ms, data) hears about every step: made, passed_on, arrived.
     clock_ms is the drone's own time.
+
+    With the follower alone, only a reference warning through the computer can reach it.
     """
 
     def __init__(self, route, send, on_event):
         self.route, self.send, self.on_event = route, send, on_event
         self.scout_may_warn = False       # True only in a scout-warning test
-        self.ready = {'scout': False, 'follower': False}
+        self.ready = dict.fromkeys(send, False)
         self.failed = 0                   # messages that couldn't be sent
 
     def set_up(self, scout_may_warn, hold_ms):
         """Tell the scout's app what to do with its own warnings. Both apps answer."""
         self.scout_may_warn = scout_may_warn
-        self.ready = {'scout': False, 'follower': False}
-        self._send('scout', packets.set_up(self.route if scout_may_warn else 'off', hold_ms))
+        self.ready = dict.fromkeys(self.send, False)
+        if 'scout' in self.send:
+            self._send('scout', packets.set_up(self.route if scout_may_warn else 'off', hold_ms))
         self._send('follower', packets.set_up('off', 0))
 
     def is_ready(self):

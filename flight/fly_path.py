@@ -4,6 +4,7 @@
     python -m flight.fly_path                              practice, the follower alone
     python -m flight.fly_path --drones both                practice, both drones
     python -m flight.fly_path --phase0 path --drones both  a Phase 0 flight that counts
+    python -m flight.fly_path --phase0 steps               5 cm steps, see flight/steps.py
 
 Nothing takes off until a person types go. In the air:
     ENTER or Ctrl+C once   lands every drone gently
@@ -21,6 +22,7 @@ import time
 from flight.flight import Flight, ctrl_c_lands, run
 from flight.paths import make_plans
 from flight.room_check import room_problems
+from flight.steps import StepFlight, step_plans
 from shared.coordinates import follower_spot, scout_spot
 from shared.gust_log import RunLog, next_run_name
 from shared.settings import SettingUnknown, SettingWrong, load
@@ -85,7 +87,7 @@ def choose_settings(args):
 
 def label_for(args):
     if args.pretend:
-        return 'SIM-Phase0-path' if args.phase0 else 'SIM-path'
+        return 'SIM-Phase0-' + args.phase0 if args.phase0 else 'SIM-path'
     return 'Phase0-' + args.phase0 if args.phase0 else 'Practice-path'
 
 
@@ -144,10 +146,10 @@ def ask_to_fly(flight, sleep, keys):
     return not problems
 
 
-def fly(settings, plans, links, now_us, sleep, keys, log=None):
+def fly(settings, plans, links, now_us, sleep, keys, log=None, kind=Flight):
     """Check, wait for go, fly, log. Returns the Flight, or None if nothing took off."""
-    flight = Flight(settings, links, plans, now_us, say, lambda: keys() if flight.flying else [],
-                    log)
+    flight = kind(settings, links, plans, now_us, say, lambda: keys() if flight.flying else [],
+                  log)
     with ctrl_c_lands(flight):
         if not ask_to_fly(flight, sleep, keys):
             return None
@@ -166,6 +168,10 @@ def mark_counted_laps(flight, laps):
                        ('counted_laps_end', begin + laps * d.plan.path.lap_seconds)):
         if flight.stopped_early is None:
             flight.event(name, d, None, flight.took_off_us + round(at_s * 1e6), '%d laps' % laps)
+    mark_stopped(flight)
+
+
+def mark_stopped(flight):
     if flight.stopped_early:        # the analysis calls a run with this unsafe
         flight.event('stopped_early', 'computer', None, flight.now_us(), flight.stopped_early)
 
@@ -189,8 +195,9 @@ def main(words=None):
     parser.add_argument('--pretend', action='store_true', help='use pretend drones')
     parser.add_argument('--drones', choices=list(ROLES), default='one',
                         help='one is the follower alone')
-    parser.add_argument('--phase0', choices=['path'],
-                        help='this flight counts. Only after the Phase 0 page is approved')
+    parser.add_argument('--phase0', choices=['path', 'steps'],
+                        help='this flight counts. Only after the Phase 0 page is approved. steps: '
+                             'hover, with 5 cm steps back and forth')
     parser.add_argument('--path', choices=['line', 'circle', 'ellipse', 'helix'])
     parser.add_argument('--spacing', choices=['main', 'near'])
     parser.add_argument('--laps', type=int)
@@ -198,18 +205,25 @@ def main(words=None):
     parser.add_argument('--follower-battery', help="the label on the follower's battery")
     parser.add_argument('--out', default='flight_logs', help='folder for the logs')
     args = parser.parse_args(words)
+    steps = args.phase0 == 'steps'
+    if steps and (args.path or args.laps is not None or ROLES[args.drones] != ['follower']):
+        parser.error('--phase0 steps is the follower alone, hovering. Leave out --path, --laps and '
+                     '--drones')
 
     links = {}
     try:
         settings = choose_settings(args)
-        laps = settings.get('flight.laps') if args.laps is None else args.laps
+        laps = settings.get('phase0_flight.steps' if steps else 'flight.laps') \
+            if args.laps is None else args.laps
         if laps < 1:
             raise SettingWrong('--laps has to be at least 1')
         counted = laps
-        if args.phase0:
+        if args.phase0 and not steps:
             laps += 2           # one to speed up in and one to slow down in
+        plans = step_plans(settings, laps) if steps else None
         spots = {'scout': scout_spot(settings), 'follower': follower_spot(settings)}
-        plans = make_plans(settings, {role: spots[role] for role in ROLES[args.drones]}, laps)
+        plans = plans or make_plans(settings, {role: spots[role] for role in ROLES[args.drones]},
+                                    laps)
         problems = room_problems(settings, plans)
         longest = max(plan.end_s for plan in plans.values())
         if longest > settings.get('flight.max_flight_s'):
@@ -220,7 +234,9 @@ def main(words=None):
             for problem in problems:
                 say('  ' + problem)
             return 1
-        say('%s, %d laps%s, about %.0f seconds.' % (
+        say('Hovering, %d steps of %g cm and back, about %.0f seconds.' % (
+            laps, 100 * settings.get('phase0_flight.step_m'), longest) if steps else
+            '%s, %d laps%s, about %.0f seconds.' % (
             settings.get('run.path'), laps, ', the middle %d count' % counted if args.phase0
             else '', longest))
         if args.pretend:
@@ -241,9 +257,12 @@ def main(words=None):
                     return 1
         name = next_run_name(args.out, label_for(args))
         with RunLog(args.out, name, settings) as log:
-            flight = fly(settings, plans, links, now_us, sleep, keys, log)
+            flight = fly(settings, plans, links, now_us, sleep, keys, log,
+                         StepFlight if steps else Flight)
             if flight:
-                if args.phase0 and 'follower' in flight.drones:
+                if steps:
+                    mark_stopped(flight)
+                elif args.phase0 and 'follower' in flight.drones:
                     mark_counted_laps(flight, counted)
                 flight.write()
                 flight.write_clocks()

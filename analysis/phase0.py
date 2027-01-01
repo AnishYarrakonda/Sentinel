@@ -7,6 +7,12 @@ The kind of run comes from its name:
     Phase0-lean     one drone on the chosen path, the strongest gusts
     Phase0-battery  one drone hovering through gusts, from full to empty
     Phase0-spread   one drone on the chosen path, repeated G-med gusts
+
+Three recordings are for the controller and the wind estimate. analysis/controller_recordings.py
+works out their answers:
+    Phase0-steps    one drone hovering in still air, its spot jumps 5 cm and back
+    Phase0-brace    one drone on the chosen path, the warning lean raised in small steps
+    Phase0-scout    the scout alone on its path, beside the wind sensor
 """
 
 from collections import defaultdict
@@ -19,14 +25,15 @@ from analysis.measures import CM, measure
 
 
 def kind(run):
-    """'map', 'travel', 'path', 'battery', 'lean', 'spread', or None for other runs."""
+    """One of the names in DRONES below, such as 'map' or 'brace', or None for other runs."""
     label = run.name.split('_')[1].removeprefix('SIM-')
     return label.removeprefix('Phase0-') if label.startswith('Phase0-') else None
 
 
 # The drones in each kind of run. Every other run has both.
 DRONES = {'map': (), 'travel': (), 'path': ('follower',), 'battery': ('follower',),
-          'lean': ('follower',), 'spread': ('follower',)}
+          'lean': ('follower',), 'spread': ('follower',), 'steps': ('follower',),
+          'brace': ('follower',), 'scout': ('scout',)}
 
 
 def flap_distance(settings, x):
@@ -60,28 +67,36 @@ def wind_maps(runs, settings):
 
 # ---------- travel time ----------
 
-def arrival(wind, flaps_told_s, settings):
-    """(when the gust arrived, its peak). Arrived: half way from calm to peak."""
+def half_rise(t, values, start, end, settings):
+    """(when half of the rise was done, the peak, the level before). None without a clear rise.
+
+    Before: the last second before start. The peak is looked for from start to end."""
     get = settings.get
-    t, speed = wind['t'], wind['wind_m_s']
-    good = np.isfinite(speed)
-    t, speed = t[good], speed[good]
-    calm = speed[(t >= flaps_told_s - get('analysis.before_gust_s')) & (t < flaps_told_s)]
-    after = (t >= flaps_told_s) & (t <= get('analysis.window_s'))
+    good = np.isfinite(values)
+    t, values = t[good], values[good]
+    calm = values[(t >= start - get('analysis.before_gust_s')) & (t < start)]
+    after = (t >= start) & (t <= end)
     if not len(calm) or after.sum() < 3:
         return None
     # Smooth over a short time, or one noisy reading would pass for the peak.
     width = max(1, round(get('analysis.wind_smoothing_ms') / 1000 / np.median(np.diff(t))))
-    smooth = np.convolve(speed, np.ones(width) / width, mode='same')
+    smooth = np.convolve(values, np.ones(width) / width, mode='same')
     peak_at = np.flatnonzero(after)[np.argmax(smooth[after])]
     level = calm.mean() + get('analysis.arrival_rise_share') * (smooth[peak_at] - calm.mean())
-    # Go back from the peak to the last moment the wind was still under that level.
+    # Go back from the peak to the last moment the value was still under that level.
     under = np.flatnonzero(smooth[:peak_at] < level)
     if not len(under) or smooth[peak_at] <= calm.mean() + 3 * calm.std():
         return None
     i = under[-1]
     part = (level - smooth[i]) / (smooth[i + 1] - smooth[i])
-    return float(t[i] + part * (t[i + 1] - t[i])), float(smooth[peak_at])
+    return float(t[i] + part * (t[i + 1] - t[i])), float(smooth[peak_at]), float(calm.mean())
+
+
+def arrival(wind, flaps_told_s, settings):
+    """(when the gust arrived, its peak). Arrived: half way from calm to peak."""
+    found = half_rise(wind['t'], wind['wind_m_s'], flaps_told_s,
+                      settings.get('analysis.window_s'), settings)
+    return found and found[:2]
 
 
 def travel_times(runs, settings):
@@ -220,23 +235,13 @@ def drift(runs, settings):
         if path in still and pattern != 'still air':
             added = mean - np.mean(still[path])
             row |= {'added_drift_cm': added,
-                    'large': int(added >= get('analysis.drift_large_times_spread')
-                                 * np.std(still[path], ddof=1)),
+                    'large': int(added >= max(get('analysis.drift_large_times_spread')
+                                              * np.std(still[path], ddof=1),
+                                              CM * get('analysis.drift_at_least_m'))),
                     'consistent': int(spread <= get('analysis.drift_max_spread_share') * mean),
                     'spread_over_added': spread / added if added > 0 else np.nan}
         rows.append(row)
     return rows
-
-
-def test_wind(rows):
-    """The slowest all-on wind where a path passes all three limits, and the best path there."""
-    passed = [r for r in rows if r['fan_pattern'] == 'all_on'
-              and r['large'] == r['consistent'] == r['safe'] == 1]
-    if not passed:
-        return None
-    slowest = min(r['fan_percent'] for r in passed)
-    return min((r for r in passed if r['fan_percent'] == slowest),
-               key=lambda r: r['spread_over_added'])
 
 
 def wind_at_scout(maps, percent, settings):
@@ -247,6 +252,33 @@ def wind_at_scout(maps, percent, settings):
              if (r['fan_pattern'], r['fan_percent']) == ('all_on', percent)
              and np.allclose([r['from_flaps_m'], r['y_m'], r['z_m']], spot, atol=0.02)]
     return float(np.mean(found)) if found else None
+
+
+def test_wind(rows, maps, settings):
+    """(the best path at the test wind, or None, and notes on the speeds that were left out).
+
+    The test wind is the slowest speed with every fan on that gives enough wind at the scout spot
+    and where a path passes all three limits. Paths the main tests don't use can't be picked."""
+    allowed = settings.get('paths.main_test_paths')
+    wanted, notes = settings.get('wind.scout_spot_at_least_m_s'), []
+    passed = [r for r in rows if r['fan_pattern'] == 'all_on'
+              and r['large'] == r['consistent'] == r['safe'] == 1]
+    for percent in sorted({r['fan_percent'] for r in passed}):
+        here = [r for r in passed if r['fan_percent'] == percent]
+        usable = [r for r in here if r['path'] in allowed]
+        if not usable:
+            notes.append("Fans at %g%%: only the %s passed, and the main tests don't use it" % (
+                percent, ' and the '.join(sorted(r['path'] for r in here))))
+            continue
+        wind = wind_at_scout(maps, percent, settings)
+        if wind is None:       # a faster speed can't be called the slowest until this is known
+            return None, notes + ['Fans at %g%%: a path passed, but the wind at the scout spot '
+                                  "wasn't measured at this speed. Measure it first" % percent]
+        if wind >= wanted:
+            return min(usable, key=lambda r: r['spread_over_added']), notes
+        notes.append('Fans at %g%%: a path passed, but the scout spot only gets %.2f m/s, and '
+                     'it needs %g' % (percent, wind, wanted))
+    return None, notes
 
 
 # ---------- battery ----------
@@ -366,8 +398,8 @@ def suggested_settings(travel, battery, calm_winds, settings):
         for r in travel:
             if abs(r['from_flaps_m'] - distance) < 0.02 and abs(r['z_m'] - height) < 0.02 \
                     and abs(r['y_m'] - side) < 0.02 and r['gusts']:
-                suggest('reference.travel_time_%s_ms' % spot, round(r['travel_ms']),
-                        '%s, %d gusts' % (r['gust_type'], r['gusts']))
+                suggest('gusts.%s.travel_time_%s_ms' % (r['gust_type'], spot),
+                        round(r['travel_ms']), 'average of %d gusts' % r['gusts'])
                 if spot == 'main':
                     suggest('gusts.%s.reference_strength_m_s' % r['gust_type'],
                             round(r['peak_m_s'], 2), 'average peak')

@@ -12,12 +12,14 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, REPO)
 
+from analysis import controller_recordings as recordings  # noqa: E402
 from analysis import phase0  # noqa: E402
 from analysis.discard import BlindGust, blind, judge  # noqa: E402
 from analysis.logs import (Condition, changed_settings, changed_since, check_run,  # noqa: E402
@@ -28,7 +30,7 @@ from analysis.pretend_data import (FAULTS, PretendRun, pretend_gusts,  # noqa: E
                                    true_average, write_main_logs, write_phase0_logs)
 from analysis.results import Analysis, holm, october_crossing, second_looks  # noqa: E402
 from analysis.run_all import (Stop, count_table, decide, main,  # noqa: E402
-                              ready_for_results, tilt_by_test)
+                              measured, ready_for_results, tilt_by_test)
 from shared.settings import SettingUnknown, load  # noqa: E402
 from sim.run_gust import run_gust, sim_settings  # noqa: E402
 
@@ -510,14 +512,66 @@ class Phase0Test(FolderTest):
         for path, still, windy in (('line', 1.0, 5.0), ('circle', 1.2, 5.5), ('helix', 1.4, 6.5)):
             self.assertAlmostEqual(drift[path, 'still air']['drift_cm'], still, delta=0.15)
             self.assertAlmostEqual(drift[path, 'all_on']['drift_cm'], windy, delta=0.3)
-        self.assertEqual(phase0.test_wind(list(drift.values()))['fan_percent'], 60)
 
         maps = phase0.wind_maps(kinds['map'], self.settings)
+        best, left_out = phase0.test_wind(list(drift.values()), maps, self.settings)
+        self.assertEqual((best['fan_percent'], left_out), (60, []))
+        self.assertIn(best['path'], ('line', 'circle', 'ellipse'))
         self.assertEqual({r['fan_pattern'] for r in maps},
                          {'all_on', 'half_on', 'diagonals', 'top_rows'})
         middle = next(r for r in maps if r['fan_pattern'] == 'all_on' and r['y_m'] == 0
                       and r['from_flaps_m'] == 0.75)
         self.assertAlmostEqual(middle['wind_m_s'], 2.5 * 0.925, delta=0.05)
+
+    def wind_choice(self, paths, winds, **changes):
+        """paths: (path, fan percent, spread over added drift). winds: fan percent -> m/s."""
+        rows = [dict(path=p, fan_pattern='all_on', fan_percent=f, large=1, consistent=1, safe=1,
+                     spread_over_added=s) for p, f, s in paths]
+        maps = [dict(fan_pattern='all_on', fan_percent=f, from_flaps_m=0.75, y_m=0.0, z_m=0.90,
+                     wind_m_s=w) for f, w in winds.items()]
+        best, notes = phase0.test_wind(rows, maps, self.settings.changed(changes))
+        return best and (best['path'], best['fan_percent']), ' '.join(notes)
+
+    def test_helix_is_never_the_main_path(self):
+        paths = [('helix', 40, 0.01), ('helix', 60, 0.01), ('line', 60, 0.20), ('circle', 60, 0.10)]
+        best, notes = self.wind_choice(paths, {40: 2.5, 60: 3.0})
+        self.assertEqual(best, ('circle', 60))
+        self.assertIn('40%: only the helix passed', notes)
+        best, _ = self.wind_choice(paths, {40: 2.5, 60: 3.0},
+                                   **{'paths.main_test_paths': ['line', 'helix']})
+        self.assertEqual(best, ('helix', 40))
+
+    def test_scout_spot_needs_enough_wind(self):
+        paths = [('line', 40, 0.1), ('line', 60, 0.1)]
+        best, notes = self.wind_choice(paths, {40: 1.99, 60: 2.0})
+        self.assertEqual(best, ('line', 60))
+        self.assertIn('40%: a path passed, but the scout spot only gets 1.99 m/s', notes)
+        best, notes = self.wind_choice(paths, {40: 1.6, 60: 1.9})
+        self.assertIsNone(best)
+        best, _ = self.wind_choice(paths, {40: 1.6}, **{'wind.scout_spot_at_least_m_s': 1.5})
+        self.assertEqual(best, ('line', 40))
+
+    def test_a_wind_nobody_measured_is_never_guessed(self):
+        best, notes = self.wind_choice([('line', 40, 0.1), ('line', 60, 0.1)], {60: 2.5})
+        self.assertIsNone(best)
+        self.assertIn("40%: a path passed, but the wind at the scout spot wasn't measured", notes)
+
+    def test_wind_has_to_add_at_least_2_cm(self):
+        """Still air: 1 cm of drift that hardly changes, so 3 times its spread is far under 2 cm."""
+        def added(windy_cm, **changes):
+            runs = [mock.Mock(events=[], settings={'run': {
+                'fan_percent': percent, 'fan_pattern': 'all_on', 'path': 'line'}}, drift=cm)
+                for percent, cm in ((0, 1.0), (60, windy_cm))]
+            drone = {name: np.zeros(3) for name in (
+                'command_roll_deg', 'command_pitch_deg', 'x_m', 'y_m', 'command_x_m',
+                'command_y_m')}
+            with mock.patch.object(phase0, 'on_path', lambda run, _: [drone | {'cm': run.drift}]), \
+                    mock.patch.object(phase0, 'laps', lambda d: [(d['cm'] + e, d['cm'])
+                                                                 for e in (-0.01, 0, 0.01)]):
+                rows = phase0.drift(runs, self.settings.changed(changes))
+            return next(r['large'] for r in rows if r['fan_percent'] == 60)
+        self.assertEqual((added(2.9), added(3.1)), (0, 1))
+        self.assertEqual(added(2.9, **{'analysis.drift_at_least_m': 0.01}), 1)
 
     def test_a_steady_battery_test_finds_no_bend(self):
         dice = np.random.default_rng(1)
@@ -525,6 +579,131 @@ class Phase0Test(FolderTest):
                 for v in np.linspace(4.15, 3.5, 40)]
         found = phase0.battery_range(rows, self.settings, times=100)
         self.assertIn('no clear change', found['note'])
+
+
+class ControllerRecordingsTest(FolderTest):
+    """The three recordings of item 13, with planted answers."""
+    GUST = Condition('pid', 'none', 0, 'G-med', 'main')
+    WARNED = GUST._replace(warning='reference')
+
+    def record(self, what, fill, break_it=None):
+        """One pretend recording. fill(run) writes what is in it."""
+        run = PretendRun(self.folder, '2027-01-01_SIM-Phase0-%s_run01' % what, self.settings, 1)
+        run.check_clocks()
+        fill(run)
+        run.finish()
+        if break_it:
+            break_it(run.log.folder)
+        return load_run(run.log.folder)
+
+    def brace(self, averages, faults=(), break_it=None):
+        """averages: warning lean -> the average error of each of its gusts."""
+        def fill(run):
+            for lean, errors in averages.items():
+                for error in errors:
+                    run.gust(self.WARNED, error, volts=4.0, drones=('follower',), lean=lean)
+            for lean in faults:
+                run.gust(self.WARNED, 1.0, volts=4.0, drones=('follower',), lean=lean,
+                         fault='tilt_limit')
+        rows = decide([self.record('brace', fill, break_it)], self.settings)
+        rows = [measured(r, self.settings) if r['state'] == 'valid' else r for r in rows]
+        return *recordings.brace_leans(rows, self.settings), len(rows)
+
+    def test_finds_the_planted_answers(self):
+        write_phase0_logs(self.folder, self.settings)
+        runs = {phase0.kind(r): r for r in map(load_run, glob.glob(self.folder + '/*'))}
+        steps = recordings.step_delays([runs['steps']], self.settings)
+        self.assertEqual([r['step_cm'] for r in steps], [-5, 5] * 10)
+        for row in steps:
+            self.assertEqual(row['why_not'], '')
+            self.assertAlmostEqual(row['to_command_ms'], 15, delta=3)
+            self.assertAlmostEqual(row['to_lean_ms'], 60, delta=3)
+            self.assertEqual(row['clock_off_by_up_to_ms'], 0.9)
+
+        rows = [measured(r, self.settings) for r in decide([runs['brace']], self.settings)]
+        table, (best,) = recordings.brace_leans(rows, self.settings)
+        self.assertEqual([(m['warning_lean_deg'], m['gusts']) for m in table],
+                         [(lean, 5) for lean in range(6)])
+        self.assertEqual((best['lowest_error_at_deg'], best['largest_lean_flown']), (3, 0))
+        self.assertAlmostEqual(best['less_error_than_no_lean_percent'], 30, delta=5)
+        self.assertLess(best['chance_it_is_luck'], 0.01)
+
+        winds = recordings.scout_wind([runs['scout']], self.settings)
+        self.assertEqual(len(winds), 10)
+        for row in winds:
+            self.assertAlmostEqual(row['estimate_later_by_ms'], 80, delta=8)
+            # The highest of many noisy sensor readings is a little above the true peak, so the
+            # estimate looks a few percent lower than the planted 10.
+            self.assertAlmostEqual(row['peak_off_percent'], -12, delta=4)
+            # Lining it up takes away the error from the timing, not the one from the size.
+            self.assertLess(row['error_lined_up_m_s'], 0.6 * row['error_m_s'])
+
+    def test_a_step_that_can_not_be_read_says_why(self):
+        def hole(folder):
+            path = os.path.join(folder, 'samples.csv')
+            with open(path, newline='') as f:
+                rows = list(csv.DictReader(f))
+            with open(os.path.join(folder, 'events.csv'), newline='') as f:
+                second = [float(e['sender_time_shared_us']) for e in csv.DictReader(f)][1]
+            with open(path, 'w', newline='') as f:
+                writer = csv.DictWriter(f, list(rows[0]))
+                writer.writeheader()
+                for row in rows:
+                    after = float(row['sender_time_shared_us']) - second
+                    if after > 1_500_000:            # the third step: the drone never leans
+                        row['pitch_deg'] = 0
+                    if not 0 < after < 120_000:
+                        writer.writerow(row)
+        rows = recordings.step_delays(
+            [self.record('steps', lambda run: [run.jump(s) for s in (-0.05, 0.05, -0.05)], hole)],
+            self.settings)
+        self.assertEqual([r['why_not'] for r in rows], [
+            '', 'readings are missing during the change', 'no clear change in the lean'])
+        self.assertTrue(np.isnan(rows[1]['to_lean_ms']))
+        self.assertIn('1 of 3 steps could be read', recordings.steps_in_words(rows)[0])
+
+    def test_a_lean_that_does_nothing_is_not_called_helpful(self):
+        dice = np.random.default_rng(4)
+        table, answers, tried = self.brace({lean: dice.normal(4, 0.8, 5) for lean in range(6)})
+        self.assertGreater(answers[0]['chance_it_is_luck'], 0.05)
+        self.assertIn('not clear yet', ' '.join(recordings.brace_in_words(table, answers, tried)))
+
+    def test_thrown_out_gusts_are_counted_but_not_averaged(self):
+        table, answers, tried = self.brace({0: [4, 4.1], 5: [3, 3.1]}, faults=(5,))
+        self.assertEqual([(m['warning_lean_deg'], m['gusts'], m['tried']) for m in table],
+                         [(0, 2, 2), (5, 2, 3)])
+        self.assertAlmostEqual(table[1]['average_cm'], 3.05, delta=0.1)
+        words = ' '.join(recordings.brace_in_words(table, answers, tried))
+        self.assertIn('2 of 3 gusts', words)
+        self.assertIn('4 of 5 gusts counted', words)
+        self.assertIn('largest lean flown', words)
+
+    def test_no_comparison_without_gusts_that_had_no_lean(self):
+        table, answers, tried = self.brace({2: [4, 4.1], 3: [3, 3.1]})
+        self.assertTrue(np.isnan(answers[0]['lowest_error_at_deg']))
+        self.assertIn('no comparison yet', recordings.brace_in_words(table, answers, tried)[0])
+
+    def test_a_warning_that_came_too_late_is_reported(self):
+        def late(folder):
+            with open(os.path.join(folder, 'events.csv'), newline='') as f:
+                row = [e['event'] for e in csv.DictReader(f)].index('warning_released')
+            change_box(folder, 'events', row, 'detail', 'the gust already passed')
+        table, *_ = self.brace({2: [4, 4.1]}, break_it=late)
+        self.assertEqual(table[0]['warning_too_late'], 1)
+
+    def test_a_scout_without_an_estimate_gives_no_answer(self):
+        rows = recordings.scout_wind([self.record('scout', lambda run: run.gust(
+            self.GUST, 4.0, drones=('scout',)))], self.settings)
+        self.assertEqual(rows[0]['why_not'], 'the scout logged no wind estimate')
+        self.assertTrue(np.isnan(rows[0]['error_m_s']))
+        words = ' '.join(recordings.scout_in_words(rows, 1))
+        self.assertIn('no answer', words)
+        self.assertNotIn('nan', words)
+
+    def test_the_sensor_is_never_guessed_across_a_hole(self):
+        wind = {'t': np.array([0, 0.01, 0.02, 0.2, 0.21]), 'wind_m_s': np.array([0, 1, 2, 4, 5.])}
+        found = recordings.wind_at(wind, np.array([-0.1, 0.005, 0.1, 0.205, 0.3]), 0.05)
+        np.testing.assert_allclose(found, [np.nan, 0.5, np.nan, 4.5, np.nan])
 
 
 class WholeThingTest(FolderTest):
@@ -541,7 +720,8 @@ class WholeThingTest(FolderTest):
         self.assertLess(summary.index('- T6 (learning, reference warning): '),
                         summary.index('## Same answers'))
         for name in ('answers.csv', 'discards.csv', 'valid_gusts.csv', 'second_looks.csv',
-                     'phase0_travel_time.csv', 'benefit.png', 'delay.png', 'progress.png',
+                     'phase0_travel_time.csv', 'phase0_steps.csv', 'phase0_brace.csv',
+                     'phase0_scout_wind.csv', 'benefit.png', 'delay.png', 'progress.png',
                      'phase0_wind_maps.png'):
             self.assertGreater(os.path.getsize(os.path.join(out, name)), 100, name)
 

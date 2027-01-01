@@ -19,14 +19,14 @@ Condition = namedtuple('Condition', 'controller warning delay_ms gust spacing')
 Problem = namedtuple('Problem', 'run gust_number what')
 
 SAMPLE_NUMBERS = ['x_m', 'y_m', 'z_m', 'command_x_m', 'command_y_m', 'command_z_m',
-                  'command_roll_deg', 'command_pitch_deg', 'battery_v',
-                  'motor1', 'motor2', 'motor3', 'motor4']
+                  'command_roll_deg', 'command_pitch_deg', 'pitch_deg', 'battery_v',
+                  'motor1', 'motor2', 'motor3', 'motor4', 'wind_estimate_m_s']
 GUST_MUST_HAVE = ['flight_number', 'gust_number', 'test', 'controller', 'warning',
                   'added_delay_ms', 'gust_type', 'gust_open_ms', 'spacing_m', 'path',
                   'block_number', 'scout_battery_id', 'follower_battery_id',
                   'scout_battery_v', 'follower_battery_v', 'flap_command_shared_us', 'valid']
 # Settings that must stay the same through all main trials.
-FROZEN = ['gusts', 'limits', 'battery', 'positions', 'paths', 'warning', 'reference', 'analysis',
+FROZEN = ['gusts', 'limits', 'battery', 'positions', 'paths', 'warning', 'analysis',
           'pid', 'controller', 'learning', 'warning_response', 'estimator']
 
 

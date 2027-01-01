@@ -122,6 +122,39 @@ class WholeSessionTests(SessionCase):
                 least = sim_settings().get('warning.radio_hop_ms') if hold else 0
                 self.assertTrue(least <= held_ms <= least + 25, held_ms)      # one 20 ms step
 
+    def leans(self, test, gust_type, delay):
+        """Flies one gust. Returns its row and [(ms after the gust should arrive, lean)]."""
+        seen, real = [], gust_session.FollowerController.command
+
+        def command(controller, spot, speed, now_ms):
+            answer = real(controller, spot, speed, now_ms)
+            seen.append((now_ms, controller.bracing.lean))
+            return answer
+        with mock.patch.object(gust_session.FollowerController, 'command', command):
+            row, = self.fly(self.plan((test, gust_type, delay)), 1)
+        due = float(row['predicted_arrival_shared_us']) / 1000
+        return row, [(now - due, lean) for now, lean in seen]
+
+    def test_the_lean_lasts_as_long_as_the_gust_even_if_the_length_comes_late(self):
+        """Both warnings and both controllers. The reference warning's second message only comes
+        late with an added delay. The scout's always does."""
+        for test, delay in (('T2', 0), ('T5', 0), ('T3', 300), ('T6', 300)):
+            with self.subTest(test):
+                _, leans = self.leans(test, 'G-slow', delay)
+                late = self.events('warning_released')[1]
+                self.assertEqual(late['detail'], 'the gust already passed')
+                self.assertGreater(min(lean for ms, lean in leans if 650 < ms < 780), 2.5)
+                self.assertEqual(max(lean for ms, lean in leans if ms > 1350), 0)
+
+    def test_a_first_message_that_comes_too_late_gets_no_lean(self):
+        for test in ('T2', 'T5'):
+            with self.subTest(test):
+                row, leans = self.leans(test, 'G-slow', 600)
+                self.assertEqual(len(self.events('warning_released')), 2)
+                self.assertGreater(float(row['warning_released_shared_us']),
+                                   float(row['predicted_arrival_shared_us']))
+                self.assertEqual({lean for _, lean in leans}, {0.0})
+
     def test_each_gust_starts_with_a_fresh_controller(self):
         made, asked = [], []
         real = gust_session.FollowerController
@@ -353,6 +386,57 @@ class RefusalTests(SessionCase):
     def test_a_path_that_does_not_fit(self):
         with self.assertRaisesRegex(SettingWrong, "doesn't fit"):
             self.fly(self.plan(('T1', 'G-fast', 0)), 1, {'flight_area.desk_side_y_m': -0.3})
+
+    def real_checks(self, purpose='main', **changes):
+        """Every check of a real session, with both safety holds lifted in memory only. Returns
+        what stands in for the ports and the radio. It is called only if every check passed."""
+        settings = sim_settings(APPROVED | {
+            'fans.full_wall_allowed': True, 'run.purpose': purpose,
+            'run.scout_battery_id': 'S1', 'run.follower_battery_id': 'F1'} | changes)
+        plan = self.plan(('T1', 'G-fast', 0, settings.get('run.spacing')), used_for='flight')
+        self.said = io.StringIO()
+        with mock.patch.object(gust_session, 'check_ready_to_fly'), \
+                mock.patch.object(gust_session, 'with_real_hardware', return_value=0) as opened, \
+                contextlib.redirect_stdout(self.said):
+            try:
+                gust_session.real_flight(settings, plan, self.folder, 1)
+            except SettingWrong as why:
+                opened.assert_not_called()
+                return str(why)
+        opened.assert_called_once()
+        return 'every check passed'
+
+    def test_a_real_session_refuses_a_path_too_close_to_the_wind_sensor(self):
+        fine, refused = 'every check passed', 'of the wind sensor'
+        for purpose in ('main', 'calibration'):
+            for spacing in ('main', 'near'):
+                for path, words in (('line', fine), ('circle', refused), ('ellipse', refused),
+                                    ('helix', refused)):
+                    with self.subTest(path, purpose=purpose, spacing=spacing):
+                        self.assertIn(words, self.real_checks(
+                            purpose, **{'run.path': path, 'run.spacing': spacing}))
+
+    def test_when_the_wind_sensor_is_out_of_the_way(self):
+        fine, circle = 'every check passed', {'run.path': 'circle'}
+        # The scout hovers 0.20 m from it, so its edge stays 0.13 m away.
+        self.assertEqual(self.real_checks(**circle | {'run.scout_moves': False}), fine)
+        # A sensor farther away, or none at all in a practice flight.
+        self.assertEqual(self.real_checks(**circle | {'wind.sensor_beside_scout_m': 0.60}), fine)
+        self.assertEqual(self.real_checks('practice', **circle | {'wind_sensor.kind': 'none'}),
+                         fine)
+        # One on its own place counts too, here right on the scout's line.
+        self.assertIn('of the wind sensor', self.real_checks(**{'wind_sensor.spot': [1.0, 0, 1.2]}))
+
+    def test_the_distance_to_the_wind_sensor(self):
+        for path, gap in (('line', 0.13), ('circle', 0.01), ('ellipse', 0.03), ('helix', 0.01)):
+            settings = sim_settings({'run.path': path})
+            scout = gust_session.drone_plans(settings)['scout']
+            self.assertAlmostEqual(gust_session.sensor_gap_m(settings, scout), gap, delta=0.006)
+
+    def test_a_pretend_session_only_warns_about_the_wind_sensor(self):
+        rows = self.fly(self.plan(('T1', 'G-fast', 0)), 1, {'run.path': 'circle'})
+        self.assertEqual(len(rows), 1)
+        self.assertIn('a real flight would refuse', self.said.getvalue())
 
     def test_a_finished_plan(self):
         plan = self.plan(('T1', 'G-fast', 0))

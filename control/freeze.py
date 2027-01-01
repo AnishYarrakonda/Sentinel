@@ -22,12 +22,11 @@ from shared.settings import SettingUnknown, SettingWrong, controller_and_warning
 
 # Everything here has to stay the same for every main trial. What the gust plan changes from
 # gust to gust isn't here: run.test, run.gust_type, run.spacing and run.added_delay_ms.
-# Every gust type is frozen with its own size and its own measured strength.
+# Every gust type is frozen with its own size, its own measured strength and its own travel times.
 FROZEN_GROUPS = ['pid', 'controller', 'learning', 'warning_response', 'estimator', 'limits',
                  'paths', 'positions']
 FROZEN_SETTINGS = ['warning.min_travel_speed_m_s', 'warning.detect_above_m_s',
-                   'warning.watch_before_sending_ms', 'reference.travel_time_main_ms',
-                   'reference.travel_time_near_ms', 'warning.radio_hop_ms',
+                   'warning.watch_before_sending_ms', 'warning.radio_hop_ms',
                    'flight.aim_ahead_s', 'flight.max_command_shift_m',
                    'run.path', 'run.fan_pattern', 'run.fan_percent', 'run.warning_route']
 FITTED = ['learning.fitted_file', 'estimator.fitted_file']
@@ -45,9 +44,16 @@ def fingerprint(contents):
 
 
 def what_to_freeze(settings):
+    path, allowed = settings.get('run.path'), settings.get('paths.main_test_paths')
+    if path not in allowed:
+        raise NotFrozen('STOPPED: run.path is %s, and the main tests only use: %s '
+                        '(paths.main_test_paths).' % (path, ', '.join(allowed)))
+    main_gusts = settings.get('gust_schedule.main_gusts')
     values = {group + '.' + name: settings.get(group + '.' + name)
               for group in FROZEN_GROUPS + ['gusts.' + gust for gust in settings.names('gusts')]
-              for name in settings.names(group)}
+              for name in settings.names(group)
+              # No main trial flies G-med, and Phase 0 doesn't measure its travel time up close.
+              if not (name.startswith('travel_time_') and group[len('gusts.'):] not in main_gusts)}
     values |= {name: settings.get(name) for name in FROZEN_SETTINGS}
     fitted = {}
     for name in FITTED:

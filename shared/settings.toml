@@ -22,7 +22,7 @@
 [run]
 test = "T1"                    # T1 to T6, see [tests] below
 gust_type = "G-med"            # a name from [gusts]
-path = "line"                  # line, circle, ellipse, helix. Phase 0 flies all four, then the most repeatable one is used (F4)
+path = "line"                  # line, circle, ellipse, helix. Phase 0 flies all four, then the most repeatable one in paths.main_test_paths is used (F4, TD90)
 spacing = "main"               # main (1.50 m) or near (0.75 m)
 added_delay_ms = 0             # must be in warning.allowed_added_delays_ms
 warning_route = "computer"     # computer or drone_to_drone. Proposed: start here, measure both, then choose
@@ -48,22 +48,33 @@ T6 = { controller = "learning", warning = "reference" }
 
 
 # ---------- Gusts ----------
+# The last three numbers of each type are for the reference warning. Measure them with the wind
+# sensor before any reference test. One travel time for each gust type is proposed (Phase 0 page,
+# item 18). If the team picks one for all types instead, write the same number in each.
 [gusts.G-med]                  # calibration and tuning only
 open_ms = 300                  # plan
 rows_off = []
 reference_strength_m_s = "unknown: Phase 0 step 7, average peak wind at the follower spot for this gust type"
+travel_time_main_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 1.50 m spacing, for this gust type"
+travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 0.75 m spacing, for this gust type"
 [gusts.G-fast]
 open_ms = 120                  # plan
 rows_off = []
 reference_strength_m_s = "unknown: Phase 0 step 7, average peak wind at the follower spot for this gust type"
+travel_time_main_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 1.50 m spacing, for this gust type"
+travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 0.75 m spacing, for this gust type"
 [gusts.G-slow]
 open_ms = 800                  # plan
 rows_off = []
 reference_strength_m_s = "unknown: Phase 0 step 7, average peak wind at the follower spot for this gust type"
+travel_time_main_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 1.50 m spacing, for this gust type"
+travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 0.75 m spacing, for this gust type"
 [gusts.G-asym]                 # the lopsided gust
 open_ms = 300                  # plan
 rows_off = [4, 5]              # plan: the lower two rows COVERED. Turning them off instead is proposed (F12)
 reference_strength_m_s = "unknown: Phase 0 step 7, average peak wind at the follower spot for this gust type"
+travel_time_main_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 1.50 m spacing, for this gust type"
+travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 0.75 m spacing, for this gust type"
 
 [gust_schedule]
 wait_min_s = 8.0               # plan
@@ -128,6 +139,7 @@ min_flights = 20               # proposed: warn if error bars rest on fewer flig
 max_clock_uncertainty_ms = 10  # proposed
 arrival_rise_share = 0.5       # proposed on the draft Phase 0 page: a gust has arrived when half of its rise is done
 drift_large_times_spread = 3.0     # proposed on the draft Phase 0 page: the "large" rule for the test wind
+drift_at_least_m = 0.02        # proposed on the draft Phase 0 page: also part of "large". The wind has to add at least this much drift
 drift_max_spread_share = 0.25      # proposed on the draft Phase 0 page: the "consistent" rule
 battery_step_v = 0.05          # proposed: battery test readings are grouped in steps this wide
 battery_same_within_share = 0.10   # proposed: "behaves the same" means within this share of the average
@@ -164,7 +176,8 @@ follower_height_m = 1.20       # plan
 scout_y_m = 0.0                # assumed: the addendum doesn't say
 follower_y_m = 0.0             # assumed: the addendum doesn't say
 
-[paths]                        # all proposed, from the draft Phase 0 page
+[paths]                        # all proposed, from the draft Phase 0 page, unless a line says otherwise
+main_test_paths = ["line", "circle", "ellipse"]   # decided 29 Dec (TD90): no helix. One lap takes about 16 s, longer than the 8 to 14 s wait
 speed_m_s = 0.3
 line_length_m = 0.60
 circle_width_m = 0.25
@@ -225,15 +238,10 @@ every_ms = 100
 lost_after_ms = 1000
 max_lost_share = 0.01
 
-[reference]                    # measured with the wind sensor before any reference test
-travel_time_main_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 1.50 m spacing"
-travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot at 0.75 m spacing"
-# How strong each gust is stands with the gust, as gusts.<name>.reference_strength_m_s
-
 [wind]
 expected_m_s = 2.5             # estimate from the October spec, never measured
 sensor_beside_scout_m = 0.20   # plan
-scout_spot_at_least_m_s = 2.0  # plan, gate G0b: about this much wind or more at the scout spot
+scout_spot_at_least_m_s = 2.0  # plan, gate G0b: about this much wind or more at the scout spot. That the test wind must have it is proposed
 
 [wind_sensor]                  # read by the Arduino, turned into m/s by rig/wind_sensor.py. Not wired yet
 kind = "none"                  # none or rev_p. We don't know if the team has the Rev P (F3)
@@ -276,6 +284,14 @@ spread_gusts = 40              # proposed
 lean_gusts = 5                 # proposed: gusts of each type in the lean check
 lean_ok_deg = 15               # chosen 28 Dec (TD19), a starting suggestion: use a lower fan speed above this
 battery_max_flight_s = 600     # proposed: the battery test ends at battery.land_below_v, not at flight.max_flight_s
+# The three controller recordings, item 13 of the draft page
+steps = 10                     # proposed on the page: times the spot jumps away and back, in still air
+step_m = 0.05                  # proposed on the page
+step_hold_s = 3.0              # proposed here: how long it waits after each jump
+brace_leans_deg = [0, 1, 2, 3, 4, 5]   # proposed here: the warning leans to try, in this order. At most warning_response.max_lean_deg
+brace_gusts = 5                # proposed here: good gusts at each lean before it goes up
+scout_gusts = 10               # proposed here: good gusts with the scout on its path
+real_scout_recording_allowed = false   # SAFETY HOLD. Only a person sets this to true, once the wind sensor's spot is settled (TD123)
 
 [estimator]                    # see estimator/README.md
 history_ms = 100               # plan
@@ -523,8 +539,14 @@ acc_noise_g = 0.01
 "room.far_wall_from_flaps_m" = 7.15    # GUESS: from photos, could be 0.20 m off
 "flight_area.desk_side_y_m" = -1.2
 "flight_area.cooler_side_y_m" = 1.8
-"reference.travel_time_main_ms" = 900
-"reference.travel_time_near_ms" = 600
+"gusts.G-med.travel_time_main_ms" = 900
+"gusts.G-med.travel_time_near_ms" = 600
+"gusts.G-fast.travel_time_main_ms" = 900
+"gusts.G-fast.travel_time_near_ms" = 600
+"gusts.G-slow.travel_time_main_ms" = 900
+"gusts.G-slow.travel_time_near_ms" = 600
+"gusts.G-asym.travel_time_main_ms" = 900
+"gusts.G-asym.travel_time_near_ms" = 600
 "warning.radio_hop_ms" = 9
 "gusts.G-med.reference_strength_m_s" = 1.9
 "gusts.G-fast.reference_strength_m_s" = 1.7
@@ -592,3 +614,9 @@ thrown_out_share = 0.08        # gusts given one planted fault
 front_speed_m_s = 2.5
 flaps_to_front_s = 0.05
 battery_bend_v = 3.75          # below this the pretend drone does worse
+step_to_command_ms = 15        # from a new spot to the new commanded lean
+step_to_lean_ms = 60           # from a new spot to the real lean
+best_lean_deg = 3              # the warning lean with the least error
+best_lean_improves = 0.30      # share of the no-lean error it removes
+estimate_later_ms = 80         # the moving scout feels the gust this long after the sensor
+estimate_reads_low = 0.10      # and it feels this much less wind, as a share

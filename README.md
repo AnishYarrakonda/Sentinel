@@ -8,7 +8,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 
 - **Never run anything here that can spin a motor, fan or servo unless someone is in the room and everyone is clear.** Our adult supervisor has to be there for every flight.
 - Indoors only.
-- `fly_both.py` waits for a person to type `go`. If something goes wrong, it lands both drones gently. In the air, ENTER or Ctrl+C once lands both gently. Either one a second time, however long after, cuts the motors and both drones drop. They count together, so one of each also cuts. Don't hold them down: the keys repeat, so it can count as two. `battery_test.py` works the same way.
+- `fly_both.py` waits for a person to type `go`. If something goes wrong, it lands both drones gently. In the air, ENTER or Ctrl+C once lands both gently. Either one a second time, however long after, cuts the motors and both drones drop. They count together, so one of each also cuts. Don't hold them down: the keys repeat, so it can count as two. `battery_test.py` and `landing_test.py` work the same way. All three refuse to fly if our landing app doesn't answer, and land if it stops answering in the air for about a second. **With the radio gone nobody can stop a drone that is landing by itself, so stay clear.**
 - `flight/fly_path.py` also waits for `go`. In the air, ENTER or Ctrl+C once lands every drone gently. Either one a second time, however long after, cuts the motors and they drop. `flight/gust_session.py` does the same, and the first press also stops the fans.
 - **Don't run the full fan wall yet.** The team has it on hold until the fan power supply and fuse question is settled.
 - Turn fan power on only after the Arduino is running. The fans jump to full speed whenever it restarts.
@@ -20,10 +20,11 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 |---|---|
 | `drones/fly_both.py` | Practice program. Checks both drones, then both hover and land together. |
 | `drones/battery_test.py` | Practice program. Drone 1 hovers for 10 seconds on each battery, then it compares our two kinds of battery. |
+| `drones/landing_test.py` | Practice program. One drone hovers low, then stops hearing us, to test that it lands by itself. Read [the steps](docs/lost-radio-test.md) first. |
 | `shared/` | Settings, coordinates, clocks, the warning message and the log files. Every number lives in `shared/settings.toml`. |
 | `flight/` | Flies one or two drones along a path, with the safety rules and the log. |
 | `warning/` | Carries warnings to the follower by either of two routes, and tests both routes. |
-| `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. `sim.fly_room` flies in a pretend copy of our room, and `sim.trouble` shows where a drone ends up there if something goes wrong. |
+| `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. `sim.fly_room` flies in a pretend copy of our room, and `sim.trouble` shows where a drone ends up there if something goes wrong. `sim.warning_map` shows when a warning helps and when it comes too late. |
 | `analysis/` | Checks the logs, applies the discard rules, and works out the answers and charts. Its README lists the choices a person has to approve. |
 | `control/` | The follower's controllers: PID, the learning controller, the response to a warning, and the freeze step. |
 | `estimator/` | How the scout works out the wind from its own motion, in Python and in C for the drone. |
@@ -32,7 +33,9 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `firmware/fan_pico/` | Raspberry Pi Pico program that sets each fan's own speed, with the wiring. |
 | `tests/` | Tests that use pretend drones. No radio needed. |
 | `docs/ai-code-log.md` | Which code AI wrote, when, and from what prompt. |
+| `docs/lost-radio-test.md` | The steps for people to test the landing on a real drone. |
 | `docs/controller-design-note.md` | Why the controllers work the way they do, and which recordings they still need. |
+| `docs/trust-model.md` | The learned trust model, explained in plain words. Simulation only. |
 | `docs/rig-firmware-spec.md` | What the rig program was asked to do (Nov 2026). |
 
 New code goes in the folder it fits: `shared/` for what several programs need, `flight/` for flying paths and gust tests, `warning/` for the warning message's trip, `drones/` for the first practice program, `firmware/` for boards, `docs/` for notes about the code. Raw flight logs go in the team's Drive folder, not here.
@@ -42,16 +45,18 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
 | `battery_test.py` | Yes, 10 tests with a pretend drone | No | **Not flown yet** |
-| `fly_both.py` (this version, 28 Dec) | Yes, 34 tests with pretend drones | Not recorded | **Not flown yet** |
+| `fly_both.py` (this version, 31 Dec) | Yes, 46 tests with pretend drones | Not recorded | **Not flown yet** |
+| `landing_test.py` | Yes, 7 tests with a pretend drone | No | **Not flown yet** |
 | `rig_controller.ino` | Version 1.3: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
-| `shared/` and `sim/` | Yes, 77 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
-| `control/` and `estimator/` | Yes, 72 tests, and whole pretend gusts | No. The wind estimate is part of the drones' app now, which builds and fits, but isn't on a drone | No |
-| `analysis/` | Yes, 40 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
-| `rig/` and `fan_pico` | Yes, 110 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
+| `shared/` and `sim/` | Yes, 100 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
+| `sim/trust.py`, the learned trust model | Yes, 13 tests. Trained on guessed values, so no result yet | Never. Simulation only | Never |
+| `control/` and `estimator/` | Yes, 77 tests, and whole pretend gusts | No. The wind estimate is part of the drones' app now, which builds and fits, but isn't on a drone | No |
+| `analysis/` | Yes, 52 tests, and 2,320 pretend gusts with a known answer | No | No real data yet |
+| `rig/` and `fan_pico` | Yes, 111 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
 | `flight/` | Yes, 71 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
-| `flight/gust_session.py` | Yes, 27 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
-| `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 22 tests, and every Phase 0 step in a row, 117 pretend runs | No | **Not flown yet** |
+| `flight/gust_session.py` | Yes, 35 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
+| `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 39 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The drones' app builds, but isn't on a drone | No |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
@@ -64,15 +69,17 @@ An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. B
 | Stops sending readings but still hears us | Lands gently | Lands gently |
 | Broken sideways position | Comes down gently and level, but may slide | Lands gently |
 | Broken height or tilt reading | Motors cut, because it can't land without them | Lands gently |
-| Loses its radio | **Drops.** It can't hear a landing command, so it cuts its own motors after 1 second | Lands gently |
+| Loses its radio | Lands by itself after 1 second, with our app on it. Nobody can stop it then, not even with ENTER | Lands gently |
 | Flips, or is on the floor with its motors on | Motors stop | Lands gently |
 | Landing isn't working (1 m away, or 1.5 m up) | Motors cut | Lands gently |
 | Someone presses ENTER or Ctrl+C once, or the keyboard is gone | Lands gently | Lands gently |
 | Someone presses ENTER or Ctrl+C a second time | Motors cut, drops | Motors cut, drops |
 
-If the program itself crashes or is closed, both drones also cut their motors.
+If the computer freezes, or the program is killed, both drones land by themselves after 1 second. If the program has an error in the air, it still cuts both motors.
 
-This table is for `fly_both.py`. The programs in `flight/` land a drone gently when its radio is lost, but only with our app on the drones ([how](flight/README.md)). They refuse to fly without it.
+**A drone that loses its radio can still come down hard** if its battery dies. If it also doesn't know its own height, it can't land, and it keeps trying to hover. After a landing by itself its motors are locked until it's turned off and on.
+
+This table is for `fly_both.py`. The landing by itself is our app on the drone ([how it works](flight/README.md)). **It has only been tested in simulation. Until it passes [the real test](docs/lost-radio-test.md) on both drones, don't count on it.**
 
 **After any of these:** the program locks the motors and stops. Check both drones, then run it again. It never restarts them by itself after a problem, because that can twitch the props while someone is reaching for one.
 

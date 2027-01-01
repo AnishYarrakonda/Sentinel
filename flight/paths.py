@@ -155,13 +155,14 @@ class Plan:
     """One drone's whole flight, up to the moment it lands.
 
     laps=None keeps going around until finish() is called. path_starts_at_s makes
-    two drones start their paths together, even if one has farther to climb.
+    two drones start their paths together, even if one has farther to climb. path is the one
+    chosen in [run], unless another is given.
     """
 
-    def __init__(self, settings, center, laps=None, moves=True, path_starts_at_s=0.0):
+    def __init__(self, settings, center, laps=None, moves=True, path_starts_at_s=0.0, path=None):
         get = settings.get
         self.center, self.moves, self.laps = center, moves, laps
-        self.path = make_laps(settings, center)
+        self.path = path or make_laps(settings, center)
         speed, speed_up = get('paths.speed_m_s'), get('paths.speed_up_m_s2')
         height = self.path.start[2] if moves else center[2]
         self.floor_spot = (center[0], center[1], 0.0)

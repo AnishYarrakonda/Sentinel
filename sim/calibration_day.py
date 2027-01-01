@@ -78,11 +78,13 @@ def sensor_maps(raw, quick):
 
 
 def first_flights(settings, raw, runs, laps, seed):
-    """Steps 3, 1 and 4. Returns the first speed where a drone had to land early, or None."""
+    """Steps 3, 1 (with the 5 cm steps) and 4. Returns the first speed where a drone had to land early, or None."""
     run_command(phase0.main, 'battery', '--speed', 'medium', '--out', raw)
     for path in shuffled(settings, 'all_on', runs, seed):
         run_command(fly_path.main, '--pretend', '--phase0', 'path', '--path', path,
                     '--laps', laps, '--follower-battery', 'PRETEND-B1', '--out', raw)
+    run_command(fly_path.main, '--pretend', '--phase0', 'steps', '--follower-battery',
+                'PRETEND-B1', '--out', raw)
     for speed in wind_map.SPEEDS:
         if in_wind(settings, raw, 'all_on', ('--speed', speed), runs, laps, seed):
             return speed         # the page: go up only if the last speed caused no stop
@@ -96,8 +98,8 @@ def other_patterns(settings, raw, percent, runs, laps, seed):
 
 
 def repeat_gusts(raw, percent, path, few):
-    """The lean check, then the 40 gusts."""
-    for what in ('lean', 'spread'):
+    """The lean check, the 40 gusts, then the warning lean and the moving scout."""
+    for what in ('lean', 'spread', 'brace', 'scout'):
         run_command(phase0.main, what, '--path', path, '--percent', percent,
                     *gust_words(few, what), '--out', raw)
 
@@ -120,7 +122,7 @@ def rehearse(out, quick=False, say=print):
     raw, tables = os.path.join(out, 'raw'), os.path.join(out, 'answers')
     os.makedirs(raw)
     runs, laps, seed = (1, 2, 1) if quick else (3, 5, 1)
-    few = {'spread': 6, 'lean': 1, 'grid': 1, 'travel': 2} if quick else {}
+    few = {'spread': 6, 'lean': 1, 'brace': 1, 'scout': 2, 'grid': 1, 'travel': 2} if quick else {}
     settings = load()
     with ProcessPoolExecutor() as pool:
         say('Steps 1 to 5: wind check, battery, still air, steady wind and wind maps')
@@ -129,15 +131,19 @@ def rehearse(out, quick=False, say=print):
         maps.result()
         if stopped:
             say('  A drone had to land early at %s speed, so no faster speed was flown' % stopped)
-        best = answers.test_wind(answers.drift(
-            [run for run in map(load_run, find_runs(raw)) if answers.kind(run) == 'path'],
-            settings))
+        done = [load_run(run) for run in find_runs(raw)]
+        best, left_out = answers.test_wind(
+            answers.drift([run for run in done if answers.kind(run) == 'path'], settings),
+            answers.wind_maps([run for run in done if answers.kind(run) == 'map'], settings),
+            settings)
+        for note in left_out:
+            say('  ' + note)
         if best:
             percent, path = '%g' % best['fan_percent'], best['path']
             say('  Test wind: fans at %s%%, on the %s' % (percent, path))
         else:
             percent, path = '%g' % settings.get('wind_map.low_medium_high_percent')[1], 'circle'
-            say('  No pretend wind passed the three limits. In real life, stop here and ask the '
+            say('  No pretend wind met every rule. In real life, stop here and ask the '
                 'mentor. The rehearsal goes on at %s%%, on the %s' % (percent, path))
         say('Steps 6 and 7: other fan patterns, lean check, repeat gusts, gust grid, travel times')
         for job in [pool.submit(other_patterns, settings, raw, percent, runs, laps, seed),

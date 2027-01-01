@@ -16,7 +16,7 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-from analysis import phase0
+from analysis import controller_recordings, phase0
 from analysis.charts import Charts
 from analysis.discard import blind, in_seconds, judge, off_spot_m, pre_gust_wind
 from analysis.logs import (changed_settings, changed_since, check_run, condition_of, find_runs,
@@ -82,7 +82,7 @@ def decide(runs, settings):
         kind = phase0.kind(run)
         drones = phase0.DRONES.get(kind, ('scout', 'follower'))
         check_run(run, settings, drones)
-        if kind not in (None, 'spread'):
+        if kind not in (None, 'spread', 'brace'):
             continue         # these runs answer other questions, so no gust has to count
         purpose = run.settings.get('run', {}).get('purpose', 'missing')
         if kind is None and not run.simulated and purpose != 'main':
@@ -207,7 +207,7 @@ def edited(runs, out):
 
 
 def do_phase0(runs, rows, settings, out, stamp):
-    """Wind maps, travel times, drift, battery range and gust spread."""
+    """Wind maps, travel times, drift, battery range, gust spread and the controller recordings."""
     groups = defaultdict(list)
     for run in runs:
         if phase0.kind(run):
@@ -224,6 +224,11 @@ def do_phase0(runs, rows, settings, out, stamp):
                and r['state'] == 'valid']
     spread = phase0.gust_spread(repeats, settings)
     lean = phase0.leans(groups['lean'], settings)
+    steps = controller_recordings.step_delays(groups['steps'], settings)
+    braced = [r for r in rows if r['phase0'] == 'brace']
+    brace, best_lean = controller_recordings.brace_leans(
+        [measured(r, settings) if r['state'] == 'valid' else r for r in braced], settings)
+    scout = controller_recordings.scout_wind(groups['scout'], settings)
     tried = [r for r in rows if r['phase0'] == 'spread']
     gaps = sum('radio_packet_lost' in r['reasons'] for r in tried)
     calm = []
@@ -238,26 +243,23 @@ def do_phase0(runs, rows, settings, out, stamp):
                                           settings)
     for name, table in (('wind_map', maps), ('travel_time', travel), ('drift', drift),
                         ('battery', battery), ('battery_range', [window] if window else []),
-                        ('gust_spread', spread), ('lean', lean), ('suggested_settings', suggested)):
+                        ('gust_spread', spread), ('lean', lean), ('steps', steps), ('brace', brace),
+                        ('brace_best', best_lean), ('scout_wind', scout),
+                        ('suggested_settings', suggested)):
         save_table(out, 'phase0_' + name, table)
     charts.maps(maps)
     charts.travel(travel, settings.get('positions.follower_height_m'),
                   settings.get('positions.follower_y_m'))
     charts.drift(drift)
     charts.battery(battery, window)
-    best = phase0.test_wind(drift)
     if drift:
+        best, left_out = phase0.test_wind(drift, maps, settings)
         lines.append('- Test wind: ' + (
-            'fans at %g%%, best path is the %s' % (best['fan_percent'], best['path']) if best else
-            'no wind speed passed all three limits yet'))
-        at_scout = best and phase0.wind_at_scout(maps, best['fan_percent'], settings)
-        wanted = settings.get('wind.scout_spot_at_least_m_s')
-        if best and not at_scout:
-            lines.append('  - No wind check at the scout spot for this fan speed')
-        elif best:
-            lines.append('  - Wind at the scout spot at this speed: %.1f m/s%s' % (
-                at_scout, '' if at_scout >= wanted else
-                '. LESS THAN THE %g m/s THE PLAN WANTS. A person has to decide' % wanted))
+            'fans at %g%%, best path is the %s. Wind at the scout spot: %.2f m/s' % (
+                best['fan_percent'], best['path'],
+                phase0.wind_at_scout(maps, best['fan_percent'], settings)) if best else
+            'not found yet. No fan speed met every rule'))
+        lines += ['  - ' + note for note in left_out]
     if window:
         lines.append('- Battery: usable from %.2f to %.2f V%s' % (
             window['min_usable_v'], window['max_usable_v'],
@@ -277,6 +279,10 @@ def do_phase0(runs, rows, settings, out, stamp):
                          s['spread_percent'], settings.get('gusts_needed.per_condition'),
                          s['smallest_benefit_seen_one_gust_type_percent'],
                          s['smallest_benefit_seen_all_gust_types_percent']))
+    lines += controller_recordings.steps_in_words(steps)
+    lines += controller_recordings.brace_in_words(brace, best_lean, len(braced))
+    lines += controller_recordings.scout_in_words(
+        scout, sum(len(run.gusts) for run in groups['scout']))
     lines += ['- %s = %s (%s)' % (s['setting'], s['value'], s['where_it_comes_from'])
               for s in suggested]
     return lines + ['']

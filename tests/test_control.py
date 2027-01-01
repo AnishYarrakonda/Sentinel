@@ -17,7 +17,8 @@ sys.path.insert(0, REPO)
 
 from control import freeze as freezing  # noqa: E402
 from control.follower import FollowerController, ResetGate, still_needed  # noqa: E402
-from control.freeze import NotFrozen, check_ready_to_fly, freeze  # noqa: E402
+from control.freeze import (NotFrozen, check_ready_to_fly, freeze,  # noqa: E402
+                            what_to_freeze)
 from control.learning import LearningPart, world_lean  # noqa: E402
 from control.pid import (DRONE_NAMES, PidCopy, check_drone_pid, command_to_send,  # noqa: E402
                          push_from_lean)
@@ -26,7 +27,7 @@ from control.pretend_gust import fly  # noqa: E402
 from control.warning_response import WarningResponse  # noqa: E402
 from estimator.small_net import SmallNet  # noqa: E402
 from shared.gust_log import read  # noqa: E402
-from shared.settings import SettingWrong  # noqa: E402
+from shared.settings import SettingUnknown, SettingWrong  # noqa: E402
 from shared.warning import GustWarning  # noqa: E402
 from sim.run_gust import sim_settings  # noqa: E402
 
@@ -147,6 +148,46 @@ class WarningResponseTest(unittest.TestCase):
         self.assertEqual(time_leaning(5000), time_leaning(60000))
         self.assertLess(time_leaning(60000), 1700)
 
+    def test_a_late_second_message_still_counts(self):
+        """It comes after the gust, so there is no arrival time. The result is the same."""
+        first, second = (100, warning(), 600), warning(duration=800, update=True)
+        in_time = self.lean(first, (550, second, 600))
+        self.assertEqual(self.lean(first, (700, second, None)), in_time)
+        self.assertLess(in_time[139], 0)                  # leans until 800 ms after it arrived
+        self.assertGreater(in_time[140], in_time[139])    # and then fades
+
+    def test_the_lean_comes_back_if_the_second_message_comes_after_the_hold(self):
+        leans = self.lean((100, warning(), 600), (1300, warning(duration=800, update=True), None))
+        self.assertEqual(leans[129], 0.0)                 # the 300 ms hold and the fade are over
+        self.assertAlmostEqual(leans[139], -4.0, places=6)
+        self.assertEqual(set(leans[170:]), {0.0})
+        biggest = max(abs(b - a) for a, b in zip(leans, leans[1:]))
+        self.assertLessEqual(biggest, self.most / 100 * 10 + 1e-9)       # it never jumps
+
+    def test_a_late_second_message_never_goes_past_the_limits(self):
+        leans = self.lean((100, warning(60), 600), (700, warning(60, duration=9000, update=True),
+                                                    None))
+        self.assertEqual(min(leans), -self.most)
+        over = 600 + self.settings.get('warning_response.max_hold_ms') + self.settings.get(
+            'warning_response.fade_ms')
+        self.assertEqual(set(leans[over // 10 + 1:]), {0.0})
+
+    def test_a_second_message_adds_nothing_without_a_first_one_in_time(self):
+        second = warning(duration=800, update=True)
+        for first in ((100, warning(), None), (100, warning(number=2), None)):
+            self.assertEqual(set(self.lean(first, (150, second, None))), {0.0})
+        # About another gust, or once the gust should be over, it changes nothing either
+        alone = self.lean((100, warning(), 600))
+        for other in ((700, warning(number=2, duration=800, update=True), None),
+                      (1500, second, None), (700, warning(duration=math.nan, update=True), None)):
+            self.assertEqual(self.lean((100, warning(), 600), other), alone)
+
+    def test_only_the_first_length_counts(self):
+        """A flicker after the gust must not cut the lean short."""
+        messages = [(100, warning(), 600), (700, warning(duration=800, update=True), None)]
+        flicker = (900, warning(duration=70, update=True), None)
+        self.assertEqual(self.lean(*messages, flicker), self.lean(*messages))
+
 
 class LearningTest(unittest.TestCase):
 
@@ -260,13 +301,15 @@ class LearningTest(unittest.TestCase):
 
 class FollowerTest(unittest.TestCase):
 
-    def fly(self, test, message=None, broken=False):
+    def fly(self, test, message=None, broken=False, late_length=None):
         """The commands and the warning's own lean during 3 seconds of the same readings."""
         follower = FollowerController(sim_settings({'run.test': test}), pretend_fit())
         commands, braces, dice = [], [], random.Random(1)
         for now in range(0, 3000, 10):
             if now == 500 and message:
                 follower.on_warning(message, 900)
+            if now == 1400 and late_length:          # after the gust, so with no arrival time
+                follower.on_warning(warning(duration=late_length, update=True), None)
             row = reading((0.2 * math.sin(now / 200) + dice.gauss(0, 0.01), 0.0))
             if broken and now > 100:
                 row['vx_m_s'] = None
@@ -304,6 +347,15 @@ class FollowerTest(unittest.TestCase):
         self.assertGreater(max(braces[0]), 1)
         for other in braces[1:]:
             self.assertEqual(braces[0], other)
+
+    def test_a_late_second_message_is_treated_the_same_in_all_warned_tests(self):
+        braces = [self.fly(test, warning(), late_length=800)[1] for test in ('T2', 'T3', 'T5', 'T6')]
+        self.assertEqual(braces[0], braces[1])
+        self.assertEqual(braces[0], braces[2])
+        self.assertEqual(braces[0], braces[3])
+        self.assertGreater(sum(braces[0]), 1.2 * sum(self.fly('T2', warning())[1]))
+        for test in ('T1', 'T4'):
+            self.assertEqual(self.fly(test)[0], self.fly(test, warning(), late_length=800)[0])
 
     def test_scout_and_reference_warnings_are_treated_the_same(self):
         self.assertEqual(self.fly('T5', warning())[0], self.fly('T6', warning())[0])
@@ -412,6 +464,20 @@ class FreezeTest(unittest.TestCase):
         self.write(self.files['learning.fitted_file'], {'simulated': False, 'numbers': [1, 3]})
         with self.assertRaisesRegex(NotFrozen, 'learning.fitted_file'):
             check_ready_to_fly(ready)
+
+    def test_the_helix_is_never_frozen_for_the_main_tests(self):
+        helix = self.settings.changed({'run.path': 'helix'})
+        with self.assertRaisesRegex(NotFrozen, 'helix.*line, circle, ellipse'):
+            self.frozen(helix)
+        self.frozen(helix.changed({'paths.main_test_paths': ['line', 'helix']}))
+
+    def test_only_travel_times_the_main_trials_use_are_frozen(self):
+        unknown = 'unknown: not measured'
+        ready = self.frozen(self.settings.changed({'gusts.G-med.travel_time_near_ms': unknown}))
+        with self.assertRaisesRegex(NotFrozen, 'G-slow.travel_time_near_ms'):
+            check_ready_to_fly(ready.changed({'gusts.G-slow.travel_time_near_ms': 610}))
+        with self.assertRaises(SettingUnknown):
+            what_to_freeze(ready.changed({'gusts.G-slow.travel_time_near_ms': unknown}))
 
     def test_run_choices_may_change_after_the_freeze(self):
         ready = self.frozen()

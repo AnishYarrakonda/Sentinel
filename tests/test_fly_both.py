@@ -11,7 +11,9 @@ Run it from the main folder of the repo:
 
 import csv
 import io
+import itertools
 import os
+import shutil
 import signal
 import sys
 import tempfile
@@ -21,7 +23,8 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'drones'))
+sys.path[:0] = [os.path.join(os.path.dirname(__file__), '..', 'drones'),
+                os.path.join(os.path.dirname(__file__), '..')]
 
 import fly_both  # noqa: E402
 from cflib.crazyflie import Crazyflie  # noqa: E402
@@ -30,6 +33,9 @@ from cflib.crazyflie.high_level_commander import HighLevelCommander  # noqa: E40
 from cflib.crazyflie.supervisor import Supervisor  # noqa: E402
 from cflib.utils.callbacks import Caller  # noqa: E402
 from cflib.utils.power_switch import PowerSwitch  # noqa: E402
+from flight.pretend_landing import PretendLanding  # noqa: E402
+from shared.settings import load  # noqa: E402
+from warning import packets  # noqa: E402
 
 
 class World:
@@ -78,6 +84,13 @@ class PretendDrone:
         self.restarts = -1          # the first restart() below is just the setup
         self.silent_in_air = False  # stops sending readings once it is up
         self.happens_at = {}        # {seconds after takeoff: what happens}
+        self.has_app = True         # our landing app
+        self.make_app = PretendLanding      # a copy of landing.c, or the real one
+        self.yaw = 0.0
+        self.link_patience = 2.5    # cflib gives up on the radio after this long
+        self.app_answers = True
+        self.app_acts = True        # False: it answers, but never lands the drone
+        self.app_stopped = False    # True: it does nothing, but its last reading still arrives
         self.takeoffs = 0
         self.highest = 0.0
         self.fastest_drop = 0.0
@@ -95,7 +108,10 @@ class PretendDrone:
         self.target = 0.0
         self.climb = 0.0
         self.flags = 0
-        self.watchdog = None
+        self.priority = 1           # whose commands count. 1: takeoff and land, 3: our app
+        self.thrust_at = None       # when its motors last ran
+        self.packet_received = Caller()
+        self.app = self.make_app(self) if self.has_app else None
         self.params = {'deck.bcFlow2': str(self.flow_deck), fly_both.MARK: '0'}
         self.link = False
         self.radio = True           # False: nothing gets through, either way
@@ -111,11 +127,12 @@ class PretendDrone:
                 self.happens_at.pop(when)()
         if self.radio and self.stuck:
             self.stuck.pop()()
-        if not self.radio and now - self.radio_lost_at > 2.5:
+        if not self.radio and now - self.radio_lost_at > self.link_patience:
             self.link = False       # cflib gives up on the radio
-        if self.watchdog is not None and now - self.watchdog > 1.0:
-            self.cut()              # the real drone does this by itself
+        if self.app and self.app_acts and not self.app_stopped:
+            self.app.step()
         if self.mode != 'off':
+            self.thrust_at = now
             self.move()
         if self.silent_in_air and self.z > 0.3:
             self.silent = True      # and it stays silent
@@ -124,7 +141,8 @@ class PretendDrone:
         for log in self.logs:
             values = {'stateEstimate.x': self.x, 'stateEstimate.y': self.y,
                       'stateEstimate.z': self.z, 'pm.vbat': self.battery,
-                      'supervisor.info': self.flags}
+                      'supervisor.info': self.flags | (0b01000000 if self.locked else 0),
+                      'landing.doing': self.app.doing if self.app else 0}
             if self.broken_in_air and self.z > 0.3:
                 self.broken = True
             if self.broken:
@@ -133,6 +151,10 @@ class PretendDrone:
 
     def move(self):
         before = self.z
+        if self.mode == 'app':      # trails the height it's given by half a second
+            self.z += (self.target - self.z) * 2 * 0.05
+            self.fastest_drop = max(self.fastest_drop, (before - self.z) / 0.05)
+            return
         step = self.climb * 0.05
         if step > 0 and self.z <= self.target:
             self.z = min(self.target, self.z + step)
@@ -187,12 +209,48 @@ class PretendDrone:
             self.world.sleep(2)     # cflib waits this long, then gives up
             self.link = False
 
+    # What the copy of our landing app needs
+    def clock_ms(self):
+        return round(self.world.now * 1000)
+
+    def where(self):
+        return self.x, self.y, self.z
+
+    def is_flying(self):
+        """The real one stays true for 2 seconds after the motors stop."""
+        return (not self.locked and not self.flags and self.thrust_at is not None
+                and self.world.now - self.thrust_at < 2)
+
+    def idle_ms(self):
+        return 0                    # takeoff and land keep commanding from inside the drone
+
+    def fly(self, mode, aim, priority):
+        if priority < self.priority or self.locked or self.flags:
+            return
+        self.priority = priority
+        if mode == 'off':
+            self.motors_off()
+            return
+        if self.mode != 'app':
+            self.set_mode('app')
+        self.target = aim[2] if mode == 'position' else aim
+
+    def lock(self):
+        self.cut()
+
+    def answer(self, data):
+        if self.app_answers and self.radio and self.link and not self.silent:
+            self.packet_received.call(data)
+
+    def send_packet(self, data):
+        self.hear(lambda: self.app and not self.app_stopped and self.app.hear(data))
+
     # The commands fly_both.py sends
     def takeoff(self, height, seconds):
         self.hear(lambda: self.do_takeoff(height, seconds))
 
     def do_takeoff(self, height, seconds):
-        if self.locked:
+        if self.locked or self.priority > 1:
             return
         self.takeoffs += 1
         self.took_off_at = self.world.now
@@ -203,6 +261,8 @@ class PretendDrone:
         self.hear(lambda: self.do_land(height, seconds))
 
     def do_land(self, height, seconds):
+        if self.priority > 1:
+            return
         # A second land command on the floor would start the real motors again.
         assert self.mode != 'off' or self.locked or self.flags, 'told to land on the floor'
         if self.mode in ('off', 'landing'):
@@ -213,7 +273,8 @@ class PretendDrone:
 
     def send_zdistance_setpoint(self, roll, pitch, yawrate, zdistance):
         def level():
-            if not self.locked:
+            if not self.locked and self.priority <= 2:
+                self.priority = 2
                 assert (roll, pitch, yawrate) == (0, 0, 0)
                 if self.mode != 'level':
                     self.set_mode('level')
@@ -221,7 +282,7 @@ class PretendDrone:
         self.hear(level)
 
     def stop(self):
-        self.hear(self.motors_off)
+        self.hear(lambda: self.priority <= 2 and self.motors_off())
 
     send_stop_setpoint = stop
 
@@ -229,7 +290,7 @@ class PretendDrone:
         self.hear(self.cut)
 
     def send_emergency_stop_watchdog(self):
-        self.hear(lambda: setattr(self, 'watchdog', self.world.now))
+        raise AssertionError('after the first one, a drone that loses its radio drops')
 
 
 class PretendLog:
@@ -239,6 +300,9 @@ class PretendLog:
 
     def add_variable(self, name, _kind):
         self.names.append(name)
+        sizes = {'float': 4, 'uint8_t': 1}
+        self.size = getattr(self, 'size', 0) + sizes.get(_kind, 2)
+        assert self.size <= 26, 'too much for one radio message'
 
     def start(self):
         self.drone.logs.append(self)
@@ -267,6 +331,7 @@ class PretendConnection:
             supervisor=drone,
             high_level_commander=drone,
             commander=drone,
+            appchannel=drone,
             link=types.SimpleNamespace(
                 out_queue=types.SimpleNamespace(full=lambda: bool(drone.stuck))),
             close_link=self.close,
@@ -276,6 +341,9 @@ class PretendConnection:
         self.drone.link = True
 
     def close(self):
+        # cflib says "no thrust" when it closes, which drops a drone that is still up.
+        if self.drone.link and self.drone.radio and self.drone.priority < 3:
+            self.drone.motors_off()
         self.drone.link = False
         self.drone.logs = []
 
@@ -629,26 +697,219 @@ class FlyBothTest(unittest.TestCase):
         # The drone still hears us, it just isn't answering.
         text = self.fly_with(silent_in_air=True)
         self.assertIn('PROBLEM: Drone 2 stopped sending readings', text)
-        self.assertIn('Drone 1 landed, Drone 2 is not answering', text)
+        self.assertIn('Drone 1 landed, Drone 2 should be down, but we lost touch', text)
         self.assert_stopped_early(text)
         self.assert_landed(self.world.one)
         self.assert_landed(self.world.two)
 
-    def test_lost_radio_does_not_hurt_the_other_drone(self):
+    def assert_landed_by_itself(self, drone):
+        self.assertEqual(drone.modes[-1], 'app')
+        self.assertEqual(drone.mode, 'off')
+        self.assertLess(drone.stopped_height, 0.1)
+        self.assertLess(drone.fastest_drop, 0.4)
+
+    def test_lost_radio_lands_by_itself_and_so_does_the_other(self):
         two = self.world.two
         text = self.fly_with(happens_at={3: two.lose_radio})
+        self.assertIn('Drone 2 stopped sending readings', text)
+        self.assertIn("Drone 2 lost its radio link, so it can't hear us, not even ENTER", text)
+        self.assertIn('Drone 1 landed, Drone 2 should be down, but we lost touch', text)
         self.assert_stopped_early(text)
-        # Drone 2 can't hear a landing command. It cuts its own motors after 1 second.
-        self.assertAlmostEqual(two.stopped_at - two.radio_lost_at, 1.0, delta=0.2)
-        self.assertGreater(two.stopped_height, 0.4)
+        self.assert_landed_by_itself(two)
+        self.assertAlmostEqual(two.stopped_at - two.radio_lost_at, 1 + 0.5 / 0.25 + 0.5, delta=0.6)
+        self.assertTrue(two.locked)
         self.assert_landed(self.world.one)
 
-    def test_radio_back_in_time_still_lands(self):
+    @unittest.skipUnless(shutil.which('gcc'), 'needs a C compiler')
+    def test_the_real_landing_code_lands_it_too(self):
+        from tests.test_landing import RealLanding, build
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        library = build(folder.name)
         two = self.world.two
-        text = self.fly_with(happens_at={3: two.lose_radio, 3.95: two.get_radio_back})
-        self.assert_stopped_early(text)
+        text = self.fly_with(make_app=lambda drone: RealLanding(library, drone),
+                             happens_at={3: two.lose_radio, 4.5: two.get_radio_back})
+        self.assertIsInstance(two.app, RealLanding)
+        self.assertIn('Drone 2 did not hear us for a while, so it is landing by itself', text)
+        self.assert_landed_by_itself(two)
         self.assert_landed(self.world.one)
+
+    def test_radio_back_while_it_lands_by_itself_does_not_drop_it(self):
+        # Our lock at the end would reach it again, so it has to wait for the landing.
+        for patience, back in itertools.product((2.5, 60), (4.1, 4.5, 5, 5.3, 5.6, 6, 7, 8)):
+            with self.subTest(patience=patience, back=back):
+                self.setUp()
+                two = self.world.two
+                two.link_patience = patience
+                text = self.fly_with(happens_at={3: two.lose_radio, back: two.get_radio_back})
+                self.assert_landed_by_itself(two)
+                self.assertTrue(two.locked)
+                self.assertIn('Drone 2 should be down, but we lost touch', text)
+                self.assert_landed(self.world.one)
+
+    def test_lost_radio_at_any_moment_never_drops_it(self):
+        for lost in (0.1, 0.5, 1, 2, 5, 6.4, 6.6, 7, 7.5, 8, 8.5):
+            for gone in (0.5, 0.9, 1.1, 2, 3, 100):
+                with self.subTest(lost=lost, gone=gone):
+                    self.setUp()
+                    two = self.world.two
+                    self.type_at_prompt('q\n')
+                    self.world.keys.insert(0, (lambda: self.screen.getvalue().endswith(
+                        '(or q to quit): '), 'go\n'))
+                    two.happens_at = {lost: two.lose_radio, lost + gone: two.get_radio_back}
+                    self.run_script()
+                    self.assertEqual(two.mode, 'off')
+                    self.assertLess(two.stopped_height or 0.0, 0.1)
+                    self.assertLess(two.fastest_drop, 0.45)
+
+    def test_a_frozen_computer_lands_both(self):
+        """The program gets stuck in the air, so nothing is sent for a while."""
+        for stuck in (1.5, 3, 10):
+            with self.subTest(stuck=stuck):
+                self.setUp()
+                one, frozen = self.world.one, []
+
+                def freeze():
+                    if one.z > 0.4 and not frozen:
+                        frozen.append(1)
+                        self.world.sleep(stuck)
+                    return False
+                self.type_at_prompt('go\n')
+                self.type('', freeze)
+                text = self.run_script()
+                self.assertIn('by itself', text)
+                for drone in (one, self.world.two):
+                    self.assert_landed_by_itself(drone)
+
+    def test_a_press_while_one_lands_by_itself(self):
+        for presses in (1, 2):
+            with self.subTest(presses=presses):
+                self.setUp()
+                two = self.world.two
+                two.happens_at = {3: two.lose_radio, 4.5: two.get_radio_back}
+                self.type_at_prompt('go\n')
+                for _ in range(presses):
+                    self.type('\n', lambda: two.radio and two.mode == 'app' and two.z < 0.4)
+                text = self.run_script()
+                if presses == 1:
+                    self.assertNotIn('MOTORS CUT', text)
+                    self.assert_landed_by_itself(two)
+                else:
+                    self.assertIn('MOTORS CUT: You pressed ENTER or Ctrl+C twice', text)
+                    self.assertTrue(two.locked)
+                    self.assertGreater(two.stopped_height, 0.1)
+
+    def test_never_flies_without_our_landing_app(self):
+        for broken in ('has_app', 'app_answers'):
+            with self.subTest(broken=broken):
+                self.setUp()
+                setattr(self.world.two, broken, False)
+                text = self.run_script()
+                self.assertIn('no good answer from our landing app on Drone 2', text)
+                self.assertIn('NOTHING WILL FLY', text)
+                self.assert_never_flew()
+
+    def test_app_that_stops_right_after_go_stops_the_takeoff(self):
+        normal = fly_both.zero_position
+        calls = []
+
+        def zero(drones, infos):
+            normal(drones, infos)
+            calls.append(1)
+            if len(calls) == 2:          # the one right after go
+                self.world.two.app = None
+        with mock.patch.object(fly_both, 'zero_position', zero):
+            self.type_at_prompt('go\n')
+            text = self.run_script()
+        self.assertIn('our landing app on Drone 2 is not answering. Not taking off', text)
+        self.assert_never_flew()
+
+    def stop_app(self, drone):
+        drone.app_stopped = True
+        self.app_stopped_at = self.world.now
+
+    def test_app_that_stops_in_the_air_lands_both(self):
+        # During the climb and during the hover. Its last reading, "watching", keeps coming.
+        for when in (0.5, 3):
+            with self.subTest(when=when):
+                self.setUp()
+                one, two = self.world.one, self.world.two
+                landed_at = []
+                do_land = one.do_land
+                one.do_land = lambda *a: (landed_at.append(self.world.now), do_land(*a))
+                text = self.fly_with(happens_at={when: lambda: self.stop_app(two)})
+                self.assertIn('PROBLEM: Drone 2 has a landing app that stopped answering', text)
+                self.assertNotIn('Drone 1 has', text)
+                self.assertEqual(two.app.doing, packets.WATCHING)
+                self.assert_stopped_early(text)
+                self.assertIn('Drone 1 landed, Drone 2 landed', text)
+                self.assertAlmostEqual(landed_at[0] - self.app_stopped_at, 1.1, delta=0.4)
+                for drone in (one, two):
+                    self.assert_landed(drone)
+                    self.assertTrue(drone.locked)
+
+    def test_app_that_stops_during_the_landing_still_lands(self):
+        two = self.world.two
+        text = self.fly_with(happens_at={7: lambda: self.stop_app(two)})
+        self.assertIn('Landing...\nPROBLEM: Drone 2 has a landing app that stopped', text)
+        self.assert_stopped_early(text)
         self.assert_landed(two)
+
+    def test_enter_twice_still_cuts_after_an_app_stops(self):
+        two = self.world.two
+        two.happens_at = {3: lambda: self.stop_app(two)}
+        self.type_at_prompt('go\n')
+        self.type('\n\n', lambda: two.mode == 'landing')
+        self.assertIn('MOTORS CUT: You pressed ENTER or Ctrl+C twice', self.run_script())
+        self.assert_both_cut()
+
+    def test_a_few_missing_answers_change_nothing(self):
+        two = self.world.two
+        two.happens_at = {3: lambda: setattr(two, 'app_answers', False),
+                          3.7: lambda: setattr(two, 'app_answers', True)}
+        self.type_at_prompt('go\n')
+        self.type_at_prompt('q\n')
+        text = self.run_script()
+        self.assertIn('DONE! Both landed.', text)
+        self.assertNotIn('PROBLEM', text)
+
+    def test_app_that_stops_right_after_the_checks_keeps_both_down(self):
+        normal_say = fly_both.say
+
+        def say(text):
+            normal_say(text)
+            if text.startswith('TAKING OFF'):
+                self.stop_app(self.world.two)
+
+        with mock.patch.object(fly_both, 'say', say):
+            text = self.fly_with()
+        self.assertIn('our landing app on Drone 2 is not answering. Not taking off', text)
+        self.assert_never_flew()
+
+    def test_our_own_delay_is_not_blamed_on_the_app(self):
+        now = self.world.now
+        info = {'asked_time': None, 'told_time': now - 5}
+        self.assertFalse(fly_both.app_silent(info))      # asked nothing for 5 seconds
+        info['asked_time'] = now - 0.9
+        self.assertFalse(fly_both.app_silent(info))
+        info['asked_time'] = now - 1.1
+        self.assertTrue(fly_both.app_silent(info))
+
+    def test_still_here_is_what_the_flight_folder_sends(self):
+        self.assertEqual(fly_both.STILL_HERE, packets.still_here(load()))
+
+    def test_a_short_radio_gap_changes_nothing(self):
+        two = self.world.two
+        two.happens_at = {3: two.lose_radio, 3.6: two.get_radio_back}
+        self.type_at_prompt('q\n')
+        self.world.keys.insert(0, (lambda: self.screen.getvalue().endswith(
+            '(or q to quit): '), 'go\n'))
+        modes, restart = [], two.restart
+        two.restart = lambda: (modes.append(list(two.modes)), restart())
+        text = self.run_script()
+        self.assertIn('DONE! Both landed.', text)
+        self.assertNotIn('PROBLEM', text)
+        self.assertEqual(modes[-1], ['up', 'landing'])
 
     def test_radio_lost_at_any_moment(self):
         for when in [n / 4 for n in range(0, 38)]:
@@ -694,6 +955,17 @@ class FlyBothTest(unittest.TestCase):
         # Someone may be reaching for a drone, so nothing may spin again.
         self.fly_with(drift_speed=0.1)
         self.assertTrue(self.world.one.locked and self.world.two.locked)
+
+    def test_start_spot_has_to_be_near_zero(self):
+        # docs/lost-radio-test.md says this. Zero is X 1 when a Lighthouse deck is on.
+        link = PretendConnection(self.world.two)
+        link.open_link()
+        for spot, ok in (((0.19, -0.19), True), ((0.21, 0), False), ((0, -0.21), False)):
+            with self.subTest(spot=spot):
+                info = {'got_data': True, 'time': self.world.now, 'battery': 4.1,
+                        'x': spot[0], 'y': spot[1], 'z': 0.0}
+                self.assertEqual(fly_both.problems_before_flight(link, info),
+                                 [] if ok else ['position is off'])
 
     def test_broken_battery_reading_does_not_fly(self):
         self.world.two.battery = float('nan')

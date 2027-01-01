@@ -12,17 +12,21 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 
 import numpy as np  # noqa: E402
 
+from analysis import controller_recordings  # noqa: E402
 from analysis import phase0 as answers  # noqa: E402
 from analysis import run_all  # noqa: E402
 from analysis.logs import load_run  # noqa: E402
+from control.follower import FollowerController  # noqa: E402
+from estimator.recordings import load_recordings  # noqa: E402
 from flight import fly_path, phase0  # noqa: E402
+from flight.steps import step_plans  # noqa: E402
 from rig import gust_map  # noqa: E402
 from rig.boards import ARDUINO  # noqa: E402
 from rig.plan import OneKind  # noqa: E402
 from rig.pretend import PretendRig, sim_settings  # noqa: E402
 from rig.wind_map import pretend_map  # noqa: E402
 from shared.gust_log import read  # noqa: E402
-from shared.settings import load  # noqa: E402
+from shared.settings import SettingUnknown, SettingWrong, load  # noqa: E402
 
 READY = {'flight.phase_0_page_approved': True, 'wind_sensor.kind': 'rev_p',
          'run.purpose': 'calibration', 'run.test': 'T1', 'run.gust_type': 'G-med',
@@ -39,6 +43,19 @@ class Case(unittest.TestCase):
         self.said = io.StringIO()
         with contextlib.redirect_stdout(self.said):
             return function(*args, **more)
+
+    def real_main(self, what, hardware, path='line', **changes):
+        """The real command with every safety hold lifted in memory only. hardware stands in for
+        everything that opens a port or the radio, so it is called only if every check passed."""
+        ready = sim_settings(READY | {'fans.full_wall_allowed': True,
+                                      'phase0_flight.real_scout_recording_allowed': True} | changes)
+        more = ['--early', '150'] if what == 'brace' else []
+        with mock.patch.object(phase0, 'load', return_value=ready), \
+                mock.patch.object(phase0, 'with_real_hardware', side_effect=hardware) as opened:
+            code = self.quiet(phase0.main, [what, '--path', path, '--percent', '60', '--gusts',
+                                            '1', '--battery', 'B1', '--out', self.folder,
+                                            '--real', *more])
+        return code, opened
 
 
 class GustMapTest(Case):
@@ -73,7 +90,20 @@ class GustMapTest(Case):
         rows = answers.travel_times([load_run(self.log)], settings)
         self.assertEqual([(r['y_m'], r['gusts']) for r in rows], [(-0.4, 2), (0.0, 2), (0.4, 2)])
         suggested = answers.suggested_settings(rows, None, [], settings)
-        self.assertEqual(sum(s['setting'] == 'reference.travel_time_main_ms' for s in suggested), 1)
+        names = [s['setting'] for s in suggested]
+        self.assertEqual(names.count('gusts.G-med.travel_time_main_ms'), 1)
+
+    def test_each_gust_type_gets_its_own_travel_time(self):
+        rows = [dict(gust_type=gust, from_flaps_m=far, y_m=0.0, z_m=1.20, gusts=20, travel_ms=ms,
+                     peak_m_s=2.0) for gust, far, ms in
+                (('G-fast', 2.25, 900.4), ('G-slow', 2.25, 960), ('G-fast', 1.50, 600))]
+        found = {s['setting']: s['value']
+                 for s in answers.suggested_settings(rows, None, [], load())}
+        self.assertEqual({n: v for n, v in found.items() if 'travel' in n},
+                         {'gusts.G-fast.travel_time_main_ms': 900,
+                          'gusts.G-slow.travel_time_main_ms': 960,
+                          'gusts.G-fast.travel_time_near_ms': 600})
+        load().changed(found)        # stops if a suggested name isn't a real setting
 
     def test_a_spot_no_gust_reaches_is_shown(self):
         settings = self.go([(2.25, 0.0, 2.20)])
@@ -222,11 +252,29 @@ class OneDroneTest(Case):
 
     def test_real_flights_refuse_before_any_port_or_radio(self):
         with mock.patch.object(phase0, 'with_real_hardware', side_effect=AssertionError):
-            for what in ('path', 'battery', 'lean', 'spread'):
+            for what in ('path', 'battery', 'lean', 'spread', 'brace', 'scout'):
                 code = self.quiet(phase0.main, [what, '--path', 'circle', '--percent', '60',
                                                 '--battery', 'B1', '--real'])
                 self.assertEqual(code, 1)
                 self.assertRegex(self.said.getvalue(), 'SAFETY HOLD|calibration run')
+
+    def test_every_real_gust_flight_passes_its_checks(self):
+        for what in phase0.GUSTS:
+            with self.subTest(what):
+                code, opened = self.real_main(what, lambda *_: 0)
+                self.assertEqual(code, 0, self.said.getvalue())
+                opened.assert_called_once()
+                self.assertEqual(opened.call_args.args[1], phase0.roles_for(what))
+
+    def test_either_safety_hold_stops_every_real_gust_flight(self):
+        for what in phase0.GUSTS:
+            for hold, words in (('fans.full_wall_allowed', 'SAFETY HOLD'),
+                                ('flight.phase_0_page_approved', 'not approved')):
+                with self.subTest(what, hold=hold):
+                    code, opened = self.real_main(what, AssertionError, **{hold: False})
+                    self.assertEqual(code, 1)
+                    self.assertIn(words, self.said.getvalue())
+                    opened.assert_not_called()
 
     def test_too_many_laps_refuse(self):
         self.assertEqual(self.quiet(phase0.main, ['path', '--path', 'helix', '--laps', '20',
@@ -239,6 +287,228 @@ class OneDroneTest(Case):
         self.assertEqual(first, self.quiet(phase0.order, None, 'low', 'all_on', 3, 5))
         self.assertEqual([first.count(path) for path in phase0.PATHS], [3] * 4)
         self.assertNotEqual(first, self.quiet(phase0.order, None, 'low', 'all_on', 3, 6))
+
+
+class StepsTest(Case):
+    """Recording (a) of item 13: 5 cm steps in still air."""
+
+    def go(self, *words):
+        return self.quiet(fly_path.main, ['--pretend', '--phase0', 'steps', '--out', self.folder,
+                                          *words])
+
+    def test_the_log_shows_the_delay_from_command_to_lean(self):
+        self.assertEqual(self.go(), 0)
+        name, = os.listdir(self.folder)
+        run = load_run(os.path.join(self.folder, name))
+        self.assertEqual((answers.kind(run), run.gusts), ('steps', []))
+        steps = [e for e in run.events if e['event'] == 'step_sent']
+        self.assertEqual([e['detail'] for e in steps], ['-0.050 m', '+0.050 m'] * 10)
+        rows = [r for r in read(run.folder, 'samples') if r['command_x_m']]
+        t, asked, real = (np.array([float(r[c]) for r in rows]) for c in (
+            'sender_time_shared_us', 'command_pitch_deg', 'pitch_deg'))
+        for step in steps:
+            sent, way = float(step['sender_time_shared_us']), float(step['detail'][:-2]) / 0.05
+            after = (t > sent - 20_000) & (t < sent + 500_000)
+            first = {name: (t[after][np.argmax(way * lean[after] > 1)] - sent) / 1000
+                     for name, lean in (('asked', asked), ('real', real))}
+            self.assertLess(first['asked'], 30)          # the pretend radio takes 2 to 5 ms
+            self.assertGreater(first['real'], first['asked'])    # the pretend drone leans slowly
+            self.assertLess(first['real'], 100)
+        # 5 cm asks for 2.5 degrees. Aiming ahead of the jump would ask for far more.
+        self.assertLess(max(abs(asked)), 2.6)
+        # The analysis reads the same thing from this log.
+        delays = controller_recordings.step_delays([run], sim_settings())
+        self.assertEqual([r['why_not'] for r in delays], [''] * 20)
+        for row in delays:
+            self.assertLess(0, row['to_command_ms'])
+            self.assertLess(row['to_command_ms'], row['to_lean_ms'])
+            self.assertLess(row['to_lean_ms'], 100)
+
+    def test_the_jump_is_not_taken_for_speed(self):
+        plan = step_plans(sim_settings(), 2)['follower']
+        home, hold = plan.center, sim_settings().get('phase0_flight.step_hold_s')
+        jump = plan.path_start_s + hold
+        self.assertEqual(plan.spot(jump - 0.001), home)
+        self.assertAlmostEqual(home[0] - plan.spot(jump + 0.001)[0], 0.05)
+        self.assertEqual(plan.speed(jump), (0.0, 0.0, 0.0))
+        self.assertEqual(plan.spot(plan.path_end_s - 0.001), home)      # it ends where it began
+        self.assertAlmostEqual(plan.path_end_s - plan.path_start_s, 5 * hold)
+
+    def test_a_big_jump_and_wrong_words_refuse(self):
+        with self.assertRaisesRegex(SettingWrong, 'looks like drift'):
+            step_plans(sim_settings({'phase0_flight.step_m': 0.20}), 10)
+        for words in (['--path', 'circle'], ['--drones', 'both'], ['--laps', '3']):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.go(*words)
+        self.assertEqual(os.listdir(self.folder), [])
+
+    def test_a_real_one_refuses_before_the_radio(self):
+        with mock.patch.object(fly_path, 'real_links', side_effect=AssertionError):
+            self.assertEqual(self.quiet(fly_path.main, ['--phase0', 'steps', '--follower-battery',
+                                                        'B1', '--out', self.folder]), 1)
+        self.assertIn('not approved', self.said.getvalue())
+
+
+class BraceTest(Case):
+    """Recording (b) of item 13: the warning lean goes up in small steps."""
+    READY = READY | {'run.test': 'T3', 'phase0_flight.brace_leans_deg': [0, 2, 5]}
+
+    def test_the_lean_goes_up_from_zero(self):
+        settings, leans = sim_settings(self.READY), {}
+        plan = phase0.gust_plan(settings, 'brace', 2, 'pretend')
+        phase0.check_gusts(settings, plan, 'brace', True)
+        command = FollowerController.command
+
+        def watch(controller, *values):
+            sent = command(controller, *values)
+            at = round(controller.bracing.per_wind
+                       * settings.get('gusts.G-med.reference_strength_m_s'), 6)
+            leans.setdefault(at, set()).add(round(controller.extra_lean[0], 6))
+            return sent
+        with mock.patch.object(FollowerController, 'command', watch):
+            ended, log, _, links = self.quiet(phase0.pretend_run, settings, 'brace', self.folder,
+                                              5, plan, None, 6)
+        self.assertEqual(list(links), ['follower'])
+        self.assertEqual(ended[2].good, 6)
+        self.assertEqual(list(leans), [0, 2, 5])
+        self.assertEqual([min(seen) for seen in leans.values()], [0, -2, -5])
+        self.assertEqual({max(seen) for seen in leans.values()}, {0})
+        run = load_run(log.folder)
+        self.assertEqual({(g['test'], g['gust_type'], g['valid']) for g in run.gusts},
+                         {('T3', 'G-med', '1')})
+        self.assertTrue(all(g['warning_released_shared_us'] for g in run.gusts))
+        chosen = [e['detail'] for e in run.events if e['event'] == 'lean_chosen']
+        self.assertEqual(chosen, ['%d degrees, starting 150 ms early' % lean
+                                  for lean in (0, 0, 2, 2, 5, 5)])
+        self.assertIn('Warning lean 5 degrees: asked for up to', self.said.getvalue())
+        rows = run_all.decide([run], settings)
+        self.assertEqual([r['state'] for r in rows], ['valid'] * 6)
+        self.assertEqual(run.problems, [])
+        table, _ = controller_recordings.brace_leans(
+            [run_all.measured(r, settings) for r in rows], settings)
+        self.assertEqual([(m['warning_lean_deg'], m['gusts'], m['warning_too_late'],
+                           m['start_early_ms']) for m in table],
+                         [(0, 2, 0, 150), (2, 2, 0, 150), (5, 2, 0, 150)])
+
+    def test_it_goes_on_where_the_last_flight_stopped(self):
+        plan = phase0.gust_plan(sim_settings(self.READY), 'brace', 5, 'pretend', done=7)
+        self.assertEqual(plan.next()['warning_lean_deg'], 2)
+        self.assertEqual(len(plan.gusts), 15)
+        with self.assertRaisesRegex(SettingWrong, '--done'):
+            phase0.gust_plan(sim_settings(self.READY), 'brace', 5, 'pretend', done=15)
+
+    def test_leans_that_are_not_small_steps_up_from_zero_refuse(self):
+        for leans in ([], [1, 2], [0, 2, 1], [0, 2, 2], [0, 6]):
+            with self.assertRaisesRegex(SettingWrong, 'brace_leans_deg'):
+                phase0.gust_plan(sim_settings({'phase0_flight.brace_leans_deg': leans}), 'brace',
+                                 1, 'pretend')
+
+    def test_unknown_numbers_and_the_other_route_refuse(self):
+        for name in ('warning_response.start_early_ms', 'gusts.G-med.reference_strength_m_s',
+                     'gusts.G-med.travel_time_main_ms'):
+            settings = sim_settings(self.READY | {name: 'unknown: Phase 0'})
+            plan = phase0.gust_plan(settings, 'brace', 1, 'pretend')
+            with self.assertRaises(SettingUnknown):
+                phase0.check_gusts(settings, plan, 'brace', True)
+        settings = sim_settings(self.READY | {'run.warning_route': 'drone_to_drone'})
+        with self.assertRaisesRegex(SettingWrong, 'flies alone'):
+            phase0.check_recording(settings, 'brace', True)
+
+    def test_it_never_goes_on_by_itself_after_an_early_landing(self):
+        def push(pretend, links, flight):
+            pretend.world.every(100_000, lambda: links['follower'].push.__setitem__(
+                1, 6.0 if pretend.flaps_open() else 0.0))
+        fly, flights = phase0.pretend_run, []
+
+        def pushed(settings, what, out, laps, plan, break_it, gusts):
+            flights.append(what)
+            return fly(settings, what, out, laps, plan, push, gusts)
+        with mock.patch.object(phase0, 'pretend_run', pushed):
+            self.assertEqual(self.quiet(phase0.main, ['brace', '--path', 'circle', '--gusts', '1',
+                                                      '--out', self.folder]), 1)
+        self.assertEqual(len(flights), 1)
+        self.assertIn('do not go on', self.said.getvalue())
+
+
+class MovingScoutTest(Case):
+    """Recording (c) of item 13: the scout on its path, beside the wind sensor."""
+
+    def test_the_scout_flies_alone_and_the_wind_is_there_to_compare(self):
+        settings = sim_settings(READY | {'run.path': 'line', 'run.scout_battery_id': 'S1',
+                                         'run.follower_battery_id': 'not flying'})
+        plan = phase0.gust_plan(settings, 'scout', 2, 'pretend')
+        ended, log, _, links = self.quiet(phase0.pretend_run, settings, 'scout', self.folder, 5,
+                                          plan, None, 2)
+        self.assertEqual(list(links), ['scout'])
+        self.assertTrue(links['scout'].landed_softly)
+        self.assertEqual(ended[2].good, 2)
+        run = load_run(log.folder)
+        self.assertEqual({drone for _, drone in run.samples}, {'scout'})
+        self.assertEqual(run_all.decide([run], settings), [])
+        self.assertEqual(run.problems, [])
+        for row in controller_recordings.scout_wind([run], settings):
+            self.assertEqual(row['why_not'], '')
+            # The pretend estimate is the true wind where the scout is, plus noise. So it only
+            # looks wrong because the scout meets the gust somewhere else than the sensor.
+            self.assertGreater(row['estimate_later_by_ms'] * row['scout_downwind_of_sensor_m'], 0)
+            self.assertLess(row['error_lined_up_m_s'], 0.2)
+            self.assertLess(row['error_lined_up_m_s'], row['error_m_s'])
+        for recording in load_recordings([log.folder], 'scout'):
+            self.assertGreater(np.ptp(recording.wind), 1)              # the sensor felt the gust
+        rows = [r for r in read(log.folder, 'samples') if r['gust_number'] == '1']
+        self.assertGreater(np.ptp([float(r['command_x_m']) for r in rows]), 0.5)    # it moved
+        self.assertGreater(max(float(r['wind_estimate_m_s']) for r in rows), 1)
+
+    def test_the_scouts_own_rules_still_count(self):
+        def blind(pretend, links, flight):
+            def look():
+                links['scout'].silent = pretend.flaps_open()
+            pretend.world.every(10_000, look)
+        settings = sim_settings(READY)
+        plan = phase0.gust_plan(settings, 'scout', 1, 'pretend')
+        _, log, _, _ = self.quiet(phase0.pretend_run, settings, 'scout', self.folder, 5, plan,
+                                  blind, 1)
+        self.assertEqual(read(log.folder, 'gusts')[0]['discard_reason'], 'radio_packet_lost')
+
+    def test_a_path_too_close_to_the_sensor_refuses_for_real(self):
+        for path in ('circle', 'ellipse', 'helix'):
+            with self.subTest(path):
+                code, opened = self.real_main('scout', AssertionError, path=path)
+                self.assertEqual(code, 1)
+                self.assertIn('of the wind sensor', self.said.getvalue())
+                opened.assert_not_called()
+                # A pretend flight only says so.
+                settings = sim_settings(READY | {'run.path': path})
+                self.quiet(phase0.check_gusts, settings,
+                           phase0.gust_plan(settings, 'scout', 1, 'pretend'), 'scout', True)
+                self.assertEqual(self.said.getvalue().count('WARNING'), 1)
+        with self.assertRaisesRegex(SettingWrong, 'beside_scout'):
+            phase0.check_recording(sim_settings({'wind_sensor.spot': [2.25, 0.0, 1.2]}), 'scout',
+                                   True)
+
+    def test_no_real_scout_recording_until_the_sensors_spot_is_settled(self):
+        hold = 'phase0_flight.real_scout_recording_allowed'
+        self.assertIs(load().get(hold), False)
+        for path in phase0.PATHS:
+            for value in (False, 'yes'):            # only a real true lifts it
+                with self.subTest(path, value=value):
+                    code, opened = self.real_main('scout', AssertionError, path=path,
+                                                  **{hold: value})
+                    self.assertEqual(code, 1)
+                    self.assertIn('TD123', self.said.getvalue())
+                    opened.assert_not_called()
+        # It stops nothing else: not the other recordings, and not a pretend one.
+        code, opened = self.real_main('spread', lambda *_: 0, **{hold: False})
+        self.assertEqual(code, 0, self.said.getvalue())
+        opened.assert_called_once()
+        phase0.check_recording(sim_settings({hold: False}), 'scout', True)
+
+    def test_the_follower_alone_may_fly_every_path(self):
+        for path in phase0.PATHS:
+            with self.subTest(path):
+                code, opened = self.real_main('spread', lambda *_: 0, path=path)
+                self.assertEqual(code, 0, self.said.getvalue())
+                opened.assert_called_once()
 
 
 class BeforeTheLimitsAreKnownTest(Case):

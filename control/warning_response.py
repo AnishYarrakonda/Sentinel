@@ -10,6 +10,10 @@ controller is flying.
     holds    as long as the gust lasts, or hold_ms if nobody knows yet
     fades    gently back to zero
 
+A second message says how long the gust lasted. It counts even if the gust has already
+reached the follower, but only if the first message came in time. If the lean had already
+started to fade, it comes back until the gust should be over.
+
 No warning means exactly 0.0, not almost zero.
 """
 
@@ -39,24 +43,31 @@ class WarningResponse:
         self.number = None         # which gust this is about
         self.start = self.end = None
         self.size = 0.0
+        self.knows_length = False  # True once the second message said how long it lasted
 
     def warn(self, warning, arrival_ms):
-        """Take in a warning. arrival_ms is in shared time, or None if we can't tell."""
+        """Take in a warning. arrival_ms is in shared time, or None if there is no time left to
+        lean or we can't tell when the gust arrives."""
         lasts = self.hold if warning.duration_ms is None else warning.duration_ms
-        numbers = (arrival_ms, warning.strength_m_s, lasts)
-        if any(n is None or not math.isfinite(n) for n in numbers) or warning.strength_m_s <= 0:
+        if not math.isfinite(lasts):
             return
         lasts = max(0.0, min(self.max_hold, lasts))
-        if warning.gust_number == self.number:
-            # The second message about a gust only adds how long it lasted.
-            if warning.is_update:
-                self.end = self.start + self.early + lasts
-            return
         if warning.is_update:
-            return                 # its first message got lost, so the gust is already over
+            # It only adds how long the gust lasted, so its own arrival time doesn't matter.
+            # If the first message got lost or came too late, there is nothing to add to.
+            if warning.gust_number == self.number and not self.knows_length:
+                self.end = self.start + self.early + lasts
+                self.knows_length = True
+            return
+        numbers = (arrival_ms, warning.strength_m_s)
+        if any(n is None or not math.isfinite(n) for n in numbers) or warning.strength_m_s <= 0:
+            return
+        if warning.gust_number == self.number:
+            return
         self.number = warning.gust_number
         self.start = arrival_ms - self.early
         self.end = arrival_ms + lasts
+        self.knows_length = False
         self.size = min(self.most, self.per_wind * warning.strength_m_s)
 
     def lean_deg(self, now_ms):
