@@ -16,14 +16,18 @@ def in_window(settings, row, switch_us):
                                  <= switch_us + settings.get('analysis.window_s') * US)
 
 
-def broken_rules(settings, samples, events, switch_us, stopped, warning_lost):
-    """(reasons, rules that couldn't be checked). samples and events are log rows."""
+def broken_rules(settings, samples, events, switch_us, stopped, warning_lost,
+                 measured='follower'):
+    """(reasons, rules that couldn't be checked). samples and events are log rows.
+
+    measured: the drone these rules are about. It's the scout only when the scout flies alone.
+    """
     get, reasons, unchecked = settings.get, [], []
     drones = {}
     for row in samples:
         if in_window(settings, row, switch_us):
             drones.setdefault(row['drone'], []).append(row)
-    follower = drones.get('follower', [])
+    follower = drones.get(measured, [])
 
     if stopped:
         reasons.append('stopped_early')

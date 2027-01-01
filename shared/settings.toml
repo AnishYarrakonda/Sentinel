@@ -276,6 +276,13 @@ spread_gusts = 40              # proposed
 lean_gusts = 5                 # proposed: gusts of each type in the lean check
 lean_ok_deg = 15               # chosen 28 Dec (TD19), a starting suggestion: use a lower fan speed above this
 battery_max_flight_s = 600     # proposed: the battery test ends at battery.land_below_v, not at flight.max_flight_s
+# The three controller recordings, item 13 of the draft page
+steps = 10                     # proposed on the page: times the spot jumps away and back, in still air
+step_m = 0.05                  # proposed on the page
+step_hold_s = 3.0              # proposed here: how long it waits after each jump
+brace_leans_deg = [0, 1, 2, 3, 4, 5]   # proposed here: the warning leans to try, in this order. At most warning_response.max_lean_deg
+brace_gusts = 5                # proposed here: good gusts at each lean before it goes up
+scout_gusts = 10               # proposed here: good gusts with the scout on its path
 
 [estimator]                    # see estimator/README.md
 history_ms = 100               # plan

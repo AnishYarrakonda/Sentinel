@@ -93,6 +93,9 @@ If a choice changes the approved analysis, ask the SRC before using it as the ma
 | `..._Phase0-battery_run01` | One drone hovering through gusts, full to empty | The usable battery range |
 | `..._Phase0-lean_run01` | One drone on the chosen path, the strongest gusts | The most lean the controller asked for |
 | `..._Phase0-spread_run01` | About 40 G-med gusts on the chosen path | How much gusts vary, and the smallest benefit 80 gusts can show |
+| `..._Phase0-steps_run01` | One drone hovering in still air, its spot jumps 5 cm and back | Nothing yet. It only checks the log |
+| `..._Phase0-brace_run01` | G-med gusts, the warning lean raised in small steps | Nothing yet. It only checks the log |
+| `..._Phase0-scout_run01` | The scout alone on its path, beside the wind sensor | Nothing yet. It only checks the log |
 
 Only laps that are alike count for drift: not the first or last one in still air, and none before the wind is steady. The repeat gusts can be read before Phase 0 has given the battery range and the wind limit. The checker then says those rules weren't checked. Main tests still stop without them.
 

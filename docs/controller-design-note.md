@@ -76,6 +76,8 @@ Also from Phase 0, with no extra flights: how often readings are more than 50 ms
 
 Also from Phase 0: how long the drone takes to settle after a gust. We assume 3 seconds is enough.
 
+**Programs, tested in simulation only:** 3 is `flight.fly_path --phase0 steps`, 4 is `flight.phase0 brace` and 6 is `flight.phase0 scout`. See `flight/README.md`.
+
 ## What each gust's row says about the learning part
 
 - **If it switched off**, why and when: `learning_off_reason` and `learning_off_shared_us`. Then we can count how often T4 to T6 fell back to plain PID.

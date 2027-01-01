@@ -46,6 +46,8 @@ class GustSide:
         """on_warning(warning, arrival) gets each warning once the added delay is over."""
         check_gust_run(flight.settings, phase_0)
         self.flight, self.settings, self.on_warning = flight, flight.settings, on_warning
+        # The follower is the one we measure. In one Phase 0 recording the scout flies alone.
+        self.measured = 'follower' if 'follower' in flight.drones else 'scout'
         self.routes = Routes(self.settings.get('run.warning_route'),
                              {role: self._sender(role) for role in flight.drones}, self._routed)
         flight.on_packet, flight.on_step = self.routes.receive, self._move_warnings
@@ -68,16 +70,17 @@ class GustSide:
         flight, now = self.flight, self.flight.now_us()
         warned = gust['warning'] != 'none'
         if self.gust is None or gust['gust_number'] != self.gust['gust_number']:
-            if warned and len(flight.drones) < 2:
+            if warned and len(flight.drones) < 2 and not self._can_warn_alone(gust):
                 raise ValueError('a test with a warning needs both drones')
             self.first, self.fields, self.batteries = {}, {}, {}
             self.queue = DelayQueue(gust['added_delay_ms'])
             self.wanted.clear()
-            self._set_up_us, self.routes.ready = None, {'scout': False, 'follower': False}
+            self._set_up_us, self.routes.ready = None, dict.fromkeys(flight.drones, False)
             self.gust = gust
         apps_ready = self.routes.is_ready() or not warned
-        if len(flight.drones) == 2 and (self._set_up_us is None or not apps_ready
-                                        and now - self._set_up_us > SET_UP_AGAIN_US):
+        if (len(flight.drones) == 2 or warned) and (
+                self._set_up_us is None or not apps_ready
+                and now - self._set_up_us > SET_UP_AGAIN_US):
             self._set_up_us = now
             by_scout = gust['warning'] == 'scout'
             self.wanted.append(('set_up', by_scout, hold_before_sending_ms(
@@ -93,10 +96,15 @@ class GustSide:
         self.batteries = {role: d.reading['battery_v'] for role, d in flight.drones.items()}
         return True
 
+    def _can_warn_alone(self, gust):
+        """The reference warning goes from the computer straight to the follower, without a scout."""
+        return (self.measured == 'follower' and gust['warning'] == 'reference'
+                and self.routes.route == 'computer')
+
     def next_spot(self):
         """(seconds until the follower passes the chosen spot, seconds for one lap). None if it
         hovers. Asked at the same moment before every gust, so it gives nothing away."""
-        plan = self.flight.drones['follower'].plan
+        plan = self.flight.drones[self.measured].plan
         if not plan.moves:
             return None
         lap = plan.path.lap_seconds
@@ -140,7 +148,7 @@ class GustSide:
             tried = 'sent' in self.first or 'asked' in self.first
             lost = tried and 'arrived' not in self.first
             reasons, unchecked = broken_rules(self.settings, rows['samples'], rows['events'],
-                                              switch_shared_us, stopped, lost)
+                                              switch_shared_us, stopped, lost, self.measured)
         self.flight.write(rows)
         self.flight.event('gust_mark', 'computer', detail=json.dumps(reasons),
                           gust_number=gust_number)
