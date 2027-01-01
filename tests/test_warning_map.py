@@ -37,6 +37,12 @@ class OneGustTests(unittest.TestCase):
         self.assertEqual(without['off'], late['off'])
         self.assertNotEqual(without['off'], fly()['off'])
 
+    def test_a_warning_that_comes_after_the_gust_is_ignored_like_in_a_real_flight(self):
+        without = fly('T1', spacing='near')
+        late = fly(spacing='near', delay=400)
+        self.assertLess(late['lead_ms'], 0)
+        self.assertEqual(without['off'], late['off'])
+
     def test_delay_and_a_smaller_gap_both_shorten_the_head_start(self):
         first = fly()['lead_ms']
         self.assertAlmostEqual(first - fly(delay=300)['lead_ms'], 300, delta=15)

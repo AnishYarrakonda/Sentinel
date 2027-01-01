@@ -24,9 +24,9 @@ from estimator.train import save_new
 from estimator.wind import WindEstimator
 from shared.gust_log import RunLog, next_run_name
 from shared.settings import check_run
-from shared.warning import arrival_time_ms
 from sim.pretend_drones import STEP_US, pid_stand_in, wind_stand_in
 from sim.run_gust import Session, sim_settings
+from warning.arrival import estimate
 
 RESET_AT_MS = 5000       # pretend: 4 s after the last gust, plus a little
 
@@ -68,8 +68,9 @@ class FollowerInSim:
             self.controller.on_reading(self.late[0][1], self.late.pop(0)[0])
         if drone.warning is not self.warning:
             self.warning = drone.warning
-            self.controller.on_warning(self.warning, arrival_time_ms(
-                self.settings, self.warning, drone.seen[0]))
+            # The same rule as flight/gust_session.py: once the gust has passed, don't lean at all
+            arrival = estimate(self.settings, self.warning, drone.seen[0], now)
+            self.controller.on_warning(self.warning, arrival.time_ms if arrival.brace else None)
         goal = self.controller.command(spot, spot_speed, now)
         side = [push_from_lean(pid.lean_deg(goal[i], drone.seen[i], drone.speed[i]))
                 for i, pid in enumerate(self.pid)]

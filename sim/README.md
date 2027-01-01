@@ -119,6 +119,7 @@ What to know when reading it:
 - It uses the approved measure, the average distance from the commanded spot. A drone trails its moving path even with no gust, and that counts as error too. A lean can hide some of that trailing, which looks like help against the gust. The table "Where the error comes from" separates the two.
 - The warning lean is tuned on G-med with PID only, as planned, before any other gust is flown.
 - Until a team member picks the gust type for the delay sweep, the map shows G-slow, because it moves the pretend drone most. The tables have all three.
+- The follower ignores a warning that comes after the gust should have arrived, like the real flight code. So the benefit drops straight to zero there, and never below it.
 - Everything under "What is too simple" applies here too.
 
 ## What is too simple
