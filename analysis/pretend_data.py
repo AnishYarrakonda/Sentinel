@@ -252,6 +252,10 @@ def write_phase0_logs(folder, settings, seed=1):
                     speed = 2.5 * shape(y, height) * (1 - 0.1 * (x + scout_at)) * (1 - y * y)
                     run.wind_reading(None, run.now_s, round(x, 2), height, speed, round(y, 2))
                     run.now_s += run.step
+        if pattern == 'all_on':      # the wind check at the scout spot, which is lower
+            for _ in range(20):
+                run.wind_reading(None, run.now_s, 0.0, get('positions.scout_height_m'), 2.5 * 0.925)
+                run.now_s += run.step
         run.finish()
 
     medium = Condition('pid', 'none', 0, 'G-med', 'main')

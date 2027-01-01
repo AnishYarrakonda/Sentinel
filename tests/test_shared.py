@@ -21,7 +21,7 @@ def ready_settings(**run):
     """Settings a run could start with."""
     changes = {'run.fan_percent': 50, 'run.scout_battery_id': 'A', 'run.follower_battery_id': 'B',
                'warning.detect_above_m_s': 0.8, 'warning.watch_before_sending_ms': 60,
-               'reference.travel_time_main_ms': 900, 'reference.travel_time_near_ms': 600,
+               'gusts.G-med.travel_time_main_ms': 900, 'gusts.G-med.travel_time_near_ms': 600,
                'gusts.G-med.reference_strength_m_s': 1.9, 'warning.radio_hop_ms': 9}
     changes.update({'run.' + name: value for name, value in run.items()})
     return load().changed(changes)
@@ -44,7 +44,7 @@ class SettingsTest(unittest.TestCase):
                 elif isinstance(value, str) and value.lower().startswith('unknown'):
                     self.assertRegex(value, r'^unknown: .{10,}')
         settings = load()
-        for name in ('run', 'limits', 'battery', 'warning', 'reference', 'room', 'gusts'):
+        for name in ('run', 'limits', 'battery', 'warning', 'room', 'gusts'):
             look(settings.group(name))
 
     def test_spelling_mistake_stops(self):
@@ -87,11 +87,15 @@ class SettingsTest(unittest.TestCase):
 
     def test_run_stops_early_if_a_number_it_needs_is_unknown(self):
         for test, name in (('T1', 'run.follower_battery_id'), ('T5', 'warning.detect_above_m_s'),
-                           ('T3', 'reference.travel_time_main_ms'),
+                           ('T3', 'gusts.G-med.travel_time_main_ms'),
                            ('T6', 'gusts.G-med.reference_strength_m_s'),
                            ('T3', 'warning.radio_hop_ms')):
             with self.subTest(name), self.assertRaisesRegex(SettingUnknown, name):
                 check_run(ready_settings(test=test).changed({name: 'unknown: measure it'}))
+        # The travel time has to be the one of this gust type and this spacing.
+        with self.assertRaisesRegex(SettingUnknown, 'gusts.G-slow.travel_time_near_ms'):
+            check_run(ready_settings(test='T3', gust_type='G-slow', spacing='near').changed(
+                {'gusts.G-slow.travel_time_main_ms': 950}))
         # A test without a warning doesn't need the warning numbers.
         check_run(ready_settings(test='T1').changed({'warning.detect_above_m_s': 'unknown: x'}))
 

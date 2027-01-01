@@ -76,7 +76,20 @@ class GustMapTest(Case):
         rows = answers.travel_times([load_run(self.log)], settings)
         self.assertEqual([(r['y_m'], r['gusts']) for r in rows], [(-0.4, 2), (0.0, 2), (0.4, 2)])
         suggested = answers.suggested_settings(rows, None, [], settings)
-        self.assertEqual(sum(s['setting'] == 'reference.travel_time_main_ms' for s in suggested), 1)
+        names = [s['setting'] for s in suggested]
+        self.assertEqual(names.count('gusts.G-med.travel_time_main_ms'), 1)
+
+    def test_each_gust_type_gets_its_own_travel_time(self):
+        rows = [dict(gust_type=gust, from_flaps_m=far, y_m=0.0, z_m=1.20, gusts=20, travel_ms=ms,
+                     peak_m_s=2.0) for gust, far, ms in
+                (('G-fast', 2.25, 900.4), ('G-slow', 2.25, 960), ('G-fast', 1.50, 600))]
+        found = {s['setting']: s['value']
+                 for s in answers.suggested_settings(rows, None, [], load())}
+        self.assertEqual({n: v for n, v in found.items() if 'travel' in n},
+                         {'gusts.G-fast.travel_time_main_ms': 900,
+                          'gusts.G-slow.travel_time_main_ms': 960,
+                          'gusts.G-fast.travel_time_near_ms': 600})
+        load().changed(found)        # stops if a suggested name isn't a real setting
 
     def test_a_spot_no_gust_reaches_is_shown(self):
         settings = self.go([(2.25, 0.0, 2.20)])
@@ -347,7 +360,7 @@ class BraceTest(Case):
 
     def test_unknown_numbers_and_the_other_route_refuse(self):
         for name in ('warning_response.start_early_ms', 'gusts.G-med.reference_strength_m_s',
-                     'reference.travel_time_main_ms'):
+                     'gusts.G-med.travel_time_main_ms'):
             settings = sim_settings(self.READY | {name: 'unknown: Phase 0'})
             plan = phase0.gust_plan(settings, 'brace', 1, 'pretend')
             with self.assertRaises(SettingUnknown):

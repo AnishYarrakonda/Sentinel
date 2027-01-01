@@ -66,4 +66,4 @@ uv run --python 3.12 --with-requirements requirements.txt python -m control.pret
 
 ## Freezing
 
-After tuning on G-med, `python -m control.freeze v1` writes `frozen/v1.json` with every setting and fitted number. Set `run.purpose = "main"` and `run.frozen_file = "frozen/v1.json"`. A main trial then refuses to start if anything changed, if a number is unknown, or if it was fitted to pretend data.
+After tuning on G-med, `python -m control.freeze v1` writes `frozen/v1.json` with every setting and fitted number. Set `run.purpose = "main"` and `run.frozen_file = "frozen/v1.json"`. A main trial then refuses to start if anything changed, if a number is unknown, or if it was fitted to pretend data. It also won't freeze a path the main tests don't use, such as the helix (`paths.main_test_paths`).

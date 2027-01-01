@@ -72,7 +72,7 @@ uv run --python 3.12 --with-requirements requirements.txt python -m flight.phase
 
 - `--early 150` starts the lean 150 ms before the gust should arrive. 150 is only an example. To compare times, fly it again with another one.
 - One battery isn't enough. The program says how to go on, such as `--done 12`. If the drone landed early because it drifted or leaned too far, look at the log before you go on.
-- It needs numbers from step 7 (`reference.travel_time_main_ms` and the G-med `reference_strength_m_s`) and from the route test (`warning.radio_hop_ms`). Without them it refuses.
+- It needs numbers from step 7 (the G-med `travel_time_main_ms` and `reference_strength_m_s`) and from the route test (`warning.radio_hop_ms`). Without them it refuses.
 
 **c. Scout on its path** (`scout`). It saves the scout's motion and the wind sensor on the same clock, so we can check if the wind estimate still works while the scout moves. If the scout's wind app is off, the estimate can be worked out later from the log. **The sensor stands 0.20 m beside the scout's spot.** On the line the edge of the drone stays 0.13 m from it, but on the circle and helix only 0.01 m, and on the ellipse 0.03 m. So a real flight refuses any path that comes closer than `flight_area.min_gap_to_things_m` (0.10 m). That doesn't count drift, so the sensor can still be hit on the line.
 

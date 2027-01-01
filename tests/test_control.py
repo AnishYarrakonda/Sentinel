@@ -17,7 +17,8 @@ sys.path.insert(0, REPO)
 
 from control import freeze as freezing  # noqa: E402
 from control.follower import FollowerController, ResetGate, still_needed  # noqa: E402
-from control.freeze import NotFrozen, check_ready_to_fly, freeze  # noqa: E402
+from control.freeze import (NotFrozen, check_ready_to_fly, freeze,  # noqa: E402
+                            what_to_freeze)
 from control.learning import LearningPart, world_lean  # noqa: E402
 from control.pid import (DRONE_NAMES, PidCopy, check_drone_pid, command_to_send,  # noqa: E402
                          push_from_lean)
@@ -26,7 +27,7 @@ from control.pretend_gust import fly  # noqa: E402
 from control.warning_response import WarningResponse  # noqa: E402
 from estimator.small_net import SmallNet  # noqa: E402
 from shared.gust_log import read  # noqa: E402
-from shared.settings import SettingWrong  # noqa: E402
+from shared.settings import SettingUnknown, SettingWrong  # noqa: E402
 from shared.warning import GustWarning  # noqa: E402
 from sim.run_gust import sim_settings  # noqa: E402
 
@@ -412,6 +413,20 @@ class FreezeTest(unittest.TestCase):
         self.write(self.files['learning.fitted_file'], {'simulated': False, 'numbers': [1, 3]})
         with self.assertRaisesRegex(NotFrozen, 'learning.fitted_file'):
             check_ready_to_fly(ready)
+
+    def test_the_helix_is_never_frozen_for_the_main_tests(self):
+        helix = self.settings.changed({'run.path': 'helix'})
+        with self.assertRaisesRegex(NotFrozen, 'helix.*line, circle, ellipse'):
+            self.frozen(helix)
+        self.frozen(helix.changed({'paths.main_test_paths': ['line', 'helix']}))
+
+    def test_only_travel_times_the_main_trials_use_are_frozen(self):
+        unknown = 'unknown: not measured'
+        ready = self.frozen(self.settings.changed({'gusts.G-med.travel_time_near_ms': unknown}))
+        with self.assertRaisesRegex(NotFrozen, 'G-slow.travel_time_near_ms'):
+            check_ready_to_fly(ready.changed({'gusts.G-slow.travel_time_near_ms': 610}))
+        with self.assertRaises(SettingUnknown):
+            what_to_freeze(ready.changed({'gusts.G-slow.travel_time_near_ms': unknown}))
 
     def test_run_choices_may_change_after_the_freeze(self):
         ready = self.frozen()
