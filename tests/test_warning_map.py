@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 
 from control.freeze import NotFrozen  # noqa: E402
 from control.pretend_gust import pretend_training  # noqa: E402
+from control.warning_response import WarningResponse  # noqa: E402
 from shared.settings import load  # noqa: E402
 from sim import warning_map  # noqa: E402
 
@@ -42,6 +43,22 @@ class OneGustTests(unittest.TestCase):
         late = fly(spacing='near', delay=400)
         self.assertLess(late['lead_ms'], 0)
         self.assertEqual(without['off'], late['off'])
+
+    def test_a_late_second_message_still_counts_if_the_first_came_in_time(self):
+        heard = []
+
+        def note(response, warning, arrival):
+            heard.append((warning.is_update, arrival is None))
+            was(response, warning, arrival)
+
+        was = WarningResponse.warn
+        with mock.patch.object(WarningResponse, 'warn', note):
+            both = fly()
+        self.assertEqual(heard, [(False, False), (True, True)])
+        first_only = mock.patch.object(WarningResponse, 'warn', lambda response, warning, arrival:
+                                       None if warning.is_update else was(response, warning, arrival))
+        with first_only:
+            self.assertNotEqual(both['off'], fly()['off'])
 
     def test_delay_and_a_smaller_gap_both_shorten_the_head_start(self):
         first = fly()['lead_ms']

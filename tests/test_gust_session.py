@@ -122,6 +122,39 @@ class WholeSessionTests(SessionCase):
                 least = sim_settings().get('warning.radio_hop_ms') if hold else 0
                 self.assertTrue(least <= held_ms <= least + 25, held_ms)      # one 20 ms step
 
+    def leans(self, test, gust_type, delay):
+        """Flies one gust. Returns its row and [(ms after the gust should arrive, lean)]."""
+        seen, real = [], gust_session.FollowerController.command
+
+        def command(controller, spot, speed, now_ms):
+            answer = real(controller, spot, speed, now_ms)
+            seen.append((now_ms, controller.bracing.lean))
+            return answer
+        with mock.patch.object(gust_session.FollowerController, 'command', command):
+            row, = self.fly(self.plan((test, gust_type, delay)), 1)
+        due = float(row['predicted_arrival_shared_us']) / 1000
+        return row, [(now - due, lean) for now, lean in seen]
+
+    def test_the_lean_lasts_as_long_as_the_gust_even_if_the_length_comes_late(self):
+        """Both warnings and both controllers. The reference warning's second message only comes
+        late with an added delay. The scout's always does."""
+        for test, delay in (('T2', 0), ('T5', 0), ('T3', 300), ('T6', 300)):
+            with self.subTest(test):
+                _, leans = self.leans(test, 'G-slow', delay)
+                late = self.events('warning_released')[1]
+                self.assertEqual(late['detail'], 'the gust already passed')
+                self.assertGreater(min(lean for ms, lean in leans if 650 < ms < 780), 2.5)
+                self.assertEqual(max(lean for ms, lean in leans if ms > 1350), 0)
+
+    def test_a_first_message_that_comes_too_late_gets_no_lean(self):
+        for test in ('T2', 'T5'):
+            with self.subTest(test):
+                row, leans = self.leans(test, 'G-slow', 600)
+                self.assertEqual(len(self.events('warning_released')), 2)
+                self.assertGreater(float(row['warning_released_shared_us']),
+                                   float(row['predicted_arrival_shared_us']))
+                self.assertEqual({lean for _, lean in leans}, {0.0})
+
     def test_each_gust_starts_with_a_fresh_controller(self):
         made, asked = [], []
         real = gust_session.FollowerController

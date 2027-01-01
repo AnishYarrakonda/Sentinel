@@ -119,7 +119,8 @@ class TrustingFollower:
         if not warning.is_update and arrival.brace:
             self.inputs = (arrival.left_ms, warning.strength_m_s, x - warning.x_m)
             self.trust = min(MOST_TRUST, max(0.0, float(self.policy(self.inputs))))
-        # As in flight/gust_session.py, a gust that already passed gets no lean at all
+        # As in flight/gust_session.py: a first message that comes after the gust gets no lean,
+        # but the second one, with the gust's length, may come late
         self.controller.on_warning(
             replace(warning, strength_m_s=warning.strength_m_s * self.trust),
             arrival.time_ms if arrival.brace else None)

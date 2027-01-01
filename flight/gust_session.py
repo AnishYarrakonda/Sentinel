@@ -103,6 +103,8 @@ class GustDrones(GustSide):
     def _warned(self, warning, arrival):
         with self.lock:
             if self.controller:
+                # No arrival time means a first message gets no lean. A second message about a
+                # gust that did get one still counts (see control/warning_response.py).
                 self.controller.on_warning(warning, arrival.time_ms if arrival.brace else None)
 
     def _note_controller(self, name, now_ms, detail):

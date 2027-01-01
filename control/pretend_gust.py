@@ -68,7 +68,8 @@ class FollowerInSim:
             self.controller.on_reading(self.late[0][1], self.late.pop(0)[0])
         if drone.warning is not self.warning:
             self.warning = drone.warning
-            # The same rule as flight/gust_session.py: once the gust has passed, don't lean at all
+            # The same rule as flight/gust_session.py: a first message that comes too late gets
+            # no lean, but a second one still counts if the first came in time
             arrival = estimate(self.settings, self.warning, drone.seen[0], now)
             self.controller.on_warning(self.warning, arrival.time_ms if arrival.brace else None)
         goal = self.controller.command(spot, spot_speed, now)
