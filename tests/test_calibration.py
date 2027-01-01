@@ -94,8 +94,8 @@ class GustMapTest(Case):
         self.assertEqual(names.count('gusts.G-med.travel_time_main_ms'), 1)
 
     def test_each_gust_type_gets_its_own_travel_time(self):
-        rows = [dict(gust_type=gust, from_flaps_m=far, y_m=0.0, z_m=1.20, gusts=20, travel_ms=ms,
-                     peak_m_s=2.0) for gust, far, ms in
+        rows = [dict(gust_type=gust, fan_percent=60, from_flaps_m=far, y_m=0.0,
+                     z_m=1.20, gusts=20, travel_ms=ms, peak_m_s=2.0) for gust, far, ms in
                 (('G-fast', 2.25, 900.4), ('G-slow', 2.25, 960), ('G-fast', 1.50, 600))]
         found = {s['setting']: s['value']
                  for s in answers.suggested_settings(rows, None, [], load())}
@@ -104,6 +104,11 @@ class GustMapTest(Case):
                           'gusts.G-slow.travel_time_main_ms': 960,
                           'gusts.G-fast.travel_time_near_ms': 600})
         load().changed(found)        # stops if a suggested name isn't a real setting
+        # Gusts recorded at two fan speeds are never averaged. Only the test wind counts.
+        rows += [r | {'fan_percent': 40, 'travel_ms': 1300} for r in rows]
+        self.assertEqual(answers.suggested_settings(rows, None, [], load()), [])
+        self.assertEqual(found, {s['setting']: s['value'] for s in answers.suggested_settings(
+            rows, None, [], load(), 60)})
 
     def test_a_spot_no_gust_reaches_is_shown(self):
         settings = self.go([(2.25, 0.0, 2.20)])

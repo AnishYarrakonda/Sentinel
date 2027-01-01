@@ -24,11 +24,14 @@ from shared.settings import SettingUnknown, SettingWrong, controller_and_warning
 # gust to gust isn't here: run.test, run.gust_type, run.spacing and run.added_delay_ms.
 # Every gust type is frozen with its own size, its own measured strength and its own travel times.
 FROZEN_GROUPS = ['pid', 'controller', 'learning', 'warning_response', 'estimator', 'limits',
-                 'paths', 'positions']
+                 'paths', 'positions', 'battery', 'analysis']
 FROZEN_SETTINGS = ['warning.min_travel_speed_m_s', 'warning.detect_above_m_s',
                    'warning.watch_before_sending_ms', 'warning.radio_hop_ms',
                    'flight.aim_ahead_s', 'flight.max_command_shift_m',
-                   'run.path', 'run.fan_pattern', 'run.fan_percent', 'run.warning_route']
+                   'run.path', 'run.fan_pattern', 'run.fan_percent', 'run.warning_route',
+                   'run.scout_moves', 'gust_schedule.flaps_open_at_lap_share',
+                   'gust_schedule.wait_min_s', 'gust_schedule.wait_max_s']
+NOT_FROZEN = ['analysis.approved_by']      # who agreed, not a number. It may be filled in later
 FITTED = ['learning.fitted_file', 'estimator.fitted_file']
 PURPOSES = ('practice', 'calibration', 'main')
 
@@ -53,7 +56,8 @@ def what_to_freeze(settings):
               for group in FROZEN_GROUPS + ['gusts.' + gust for gust in settings.names('gusts')]
               for name in settings.names(group)
               # No main trial flies G-med, and Phase 0 doesn't measure its travel time up close.
-              if not (name.startswith('travel_time_') and group[len('gusts.'):] not in main_gusts)}
+              if not (name.startswith('travel_time_') and group[len('gusts.'):] not in main_gusts)
+              and group + '.' + name not in NOT_FROZEN}
     values |= {name: settings.get(name) for name in FROZEN_SETTINGS}
     fitted = {}
     for name in FITTED:

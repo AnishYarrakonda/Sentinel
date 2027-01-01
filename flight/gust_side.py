@@ -54,6 +54,7 @@ class GustSide:
         self.gust = None
         self.queue = DelayQueue(0)
         self.first = {}
+        self.sent = self.arrived = 0     # this gust's warning messages
         self.fields = {}
         self.wanted = deque()        # what rig/ asked to send, for the flight's thread to do
         self._set_up_us = None       # when the apps were last told what to do
@@ -73,6 +74,7 @@ class GustSide:
             if warned and len(flight.drones) < 2 and not self._can_warn_alone(gust):
                 raise ValueError('a test with a warning needs both drones')
             self.first, self.fields, self.batteries = {}, {}, {}
+            self.sent = self.arrived = 0
             self.queue = DelayQueue(gust['added_delay_ms'])
             self.wanted.clear()
             self._set_up_us, self.routes.ready = None, dict.fromkeys(flight.drones, False)
@@ -146,9 +148,11 @@ class GustSide:
                     if in_window(self.settings, row, switch_shared_us):
                         row['gust_number'] = gust_number
             tried = 'sent' in self.first or 'asked' in self.first
-            lost = tried and 'arrived' not in self.first
+            # Each warning is two messages. If either one is lost, the plan throws the gust out.
+            lost = tried and ('arrived' not in self.first or self.sent > self.arrived)
             reasons, unchecked = broken_rules(self.settings, rows['samples'], rows['events'],
-                                              switch_shared_us, stopped, lost, self.measured)
+                                              switch_shared_us, stopped, lost, self.measured,
+                                              list(self.batteries.values()))
         self.flight.write(rows)
         self.flight.event('gust_mark', 'computer', detail=json.dumps(reasons),
                           gust_number=gust_number)
@@ -222,6 +226,8 @@ class GustSide:
 
     def _note(self, step, sender, sender_us, shared_us, data):
         warning = unpack(data)
+        self.sent += step == 'sent'
+        self.arrived += step == 'arrived'
         self.first.setdefault(step, shared_us)     # the update comes later and doesn't count
         self.flight.event('warning_' + step, sender, sender_us, shared_us,
                           json.dumps(warning.__dict__), 'follower')

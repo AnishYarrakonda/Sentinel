@@ -17,10 +17,14 @@ from shared.gust_log import FILES, RUN_NAME
 # One condition: every gust with the same five things belongs together.
 Condition = namedtuple('Condition', 'controller warning delay_ms gust spacing')
 Problem = namedtuple('Problem', 'run gust_number what')
+DELAY_OFF_BY_MS = 50      # an added delay is right within this much. The tested ones are 100 apart
+OPEN_OFF_BY_MS = 60       # the same for how long the flaps stayed open
+SLOWEST_READING_MS = 200  # readings that seem to travel longer than this mean a clock drifted
 
 SAMPLE_NUMBERS = ['x_m', 'y_m', 'z_m', 'command_x_m', 'command_y_m', 'command_z_m',
                   'command_roll_deg', 'command_pitch_deg', 'pitch_deg', 'battery_v',
-                  'motor1', 'motor2', 'motor3', 'motor4', 'wind_estimate_m_s']
+                  'motor1', 'motor2', 'motor3', 'motor4', 'wind_estimate_m_s',
+                  'arrival_time_shared_us']
 GUST_MUST_HAVE = ['flight_number', 'gust_number', 'test', 'controller', 'warning',
                   'added_delay_ms', 'gust_type', 'gust_open_ms', 'spacing_m', 'path',
                   'block_number', 'scout_battery_id', 'follower_battery_id',
@@ -28,6 +32,10 @@ GUST_MUST_HAVE = ['flight_number', 'gust_number', 'test', 'controller', 'warning
 # Settings that must stay the same through all main trials.
 FROZEN = ['gusts', 'limits', 'battery', 'positions', 'paths', 'warning', 'analysis',
           'pid', 'controller', 'learning', 'warning_response', 'estimator']
+# The plan keeps the flight path the same within a comparison, so these can't differ either.
+FROZEN_RUN = ['path', 'fan_pattern', 'fan_percent', 'warning_route', 'scout_moves']
+# These may have to change, for example after a crash. The checker says so, and a person decides.
+WORTH_KNOWING = ['scout_drone', 'follower_drone', 'frozen_file']
 
 
 def number(text):
@@ -150,7 +158,8 @@ def wanted_conditions(settings):
     gust = settings.get('analysis.delay_sweep_gust')
     delays = settings.get('warning.allowed_added_delays_ms')
     sweep = [Condition('learning', 'scout', d, gust, 'main') for d in delays if d > 0]
-    sweep += [Condition('learning', 'reference', d, gust, 'main') for d in (300, 600)]
+    sweep += [Condition('learning', 'reference', d, gust, 'main')
+              for d in settings.get('gust_schedule.delay_sweep_reference_ms')]
     near = [Condition('learning', w, 0, gust, 'near') for w in warnings]
     return {'main': main, 'delay sweep': sweep, 'spacing test': near}
 
@@ -176,6 +185,22 @@ def wrong_condition(gust, settings):
             gust['gust_type'], wanted, gust['gust_open_ms'])
     if gust['warning'] == 'none' and gust['warning_arrived_shared_us'] != '':
         return 'a gust with no warning got one'
+    waited = (number(gust['warning_released_shared_us'])
+              - number(gust['warning_arrived_shared_us'])) / 1000
+    if abs(waited - number(gust['added_delay_ms'])) > DELAY_OFF_BY_MS:
+        return 'the label says %s ms of added delay, but the warning waited %.0f ms' % (
+            gust['added_delay_ms'], waited)
+    return ''
+
+
+def wrong_sender(run, gust):
+    """Did the other kind of warning get sent? Says so, or gives ''."""
+    senders = {e['sender'] for e in run.events
+               if e['event'] == 'warning_sent' and e['gust_number'] == gust['gust_number']}
+    if gust['warning'] == 'scout' and senders and 'scout' not in senders or (
+            gust['warning'] == 'reference' and 'scout' in senders):
+        return 'the label says a %s warning, but it came from the %s' % (
+            gust['warning'], ' and the '.join(sorted(senders)))
     return ''
 
 
@@ -195,6 +220,14 @@ def check_run(run, settings, drones=('scout', 'follower')):
         if event['event'] == 'rule_not_checked':
             run.problem('the flight program could not check a rule: ' + event['detail'],
                         event['gust_number'])
+        if event['event'] == 'clock_problem':
+            run.problem("the %s clock stopped being checked (%s). Don't trust the times after "
+                        'that' % (event['sender'], event['detail']))
+    rows = {g['gust_number'] for g in run.gusts}
+    for event in run.events:
+        if event['event'] == 'gust_started' and event['gust_number'] not in rows:
+            run.problem('gust %s was started but has no row, so the program was probably killed'
+                        % event['gust_number'], event['gust_number'])
     known = {g['gust_number'] for g in run.gusts}
     for key in sorted({key for key, _ in run.samples} - known):
         if run.gusts and key:
@@ -214,9 +247,27 @@ def check_run(run, settings, drones=('scout', 'follower')):
         if gust['warning'] != 'none' and gust['warning_sent_shared_us'] == '':
             run.problem('a %s warning was due but never sent. It still counts, because a '
                         'warning that fails is part of the answer' % gust['warning'], n)
+            if gust['warning'] == 'reference':
+                run.problem('THE REFERENCE WARNING FAILED. Only broken equipment does that, so a '
+                            'person has to look', n)
+        told, sent = number(gust['flap_command_shared_us']), number(gust['warning_sent_shared_us'])
+        if sent < told:
+            run.problem('a false alarm: the warning was sent %.1f s before the flaps opened. The '
+                        'real one may have been ignored' % ((told - sent) / 1e6), n)
+        open_ms = (number(gust['flap_close_shared_us']) - told) / 1000
+        if abs(open_ms - number(gust['gust_open_ms'])) > OPEN_OFF_BY_MS:
+            run.problem('the flaps were told to close after %.0f ms, but the label %s means %s ms'
+                        % (open_ms, gust['gust_type'], gust['gust_open_ms']), n)
         for drone in drones:
             if (n, drone) not in run.samples:
                 run.problem('no readings from the %s' % drone, n)
+                continue
+            readings = run.samples[n, drone]
+            trip = np.nanmedian(readings['arrival_time_shared_us'] - readings['t_us']) / 1000
+            if not -settings.get('analysis.max_clock_uncertainty_ms') <= trip <= (
+                    SLOWEST_READING_MS):
+                run.problem('the %s readings seem to take %.0f ms to arrive, so its clock is '
+                            'probably off' % (drone, trip), n)
         if n not in run.wind:
             run.problem('no wind readings', n)
     check_clocks(run, settings, drones)
@@ -288,17 +339,72 @@ def one_condition_flights(runs, settings):
 def changed_since(runs, settings):
     """Analysis choices that aren't the same now as when the gusts were flown.
 
-    Picking a method after seeing the data is the one thing this folder has to prevent.
-    A setting that is new since then doesn't count.
+    Picking a method or a limit after seeing the data is the one thing this folder has to
+    prevent. A setting that is new since then doesn't count.
     """
-    now, result = json.loads(json.dumps(settings.group('analysis'))), []
+    now, result = json.loads(json.dumps({g: settings.group(g) for g in FROZEN})), []
     for run in runs:
-        then = frozen_part(run, 'analysis') or {}
-        different = sorted(name for name, value in then.items() if now.get(name) != value)
-        if different:
+        different = []
+        for group in FROZEN:
+            different += different_names(frozen_part(run, group) or {}, now[group], group)
+        choices = [d.removeprefix('analysis.') for d in different if d.startswith('analysis.')]
+        others = [d for d in different if not d.startswith('analysis.')]
+        if choices:
             result.append(Problem(run.name, '', 'analysis choices changed since this run: '
-                                  + ', '.join(different)))
+                                  + ', '.join(sorted(choices))))
+        if others:
+            result.append(Problem(run.name, '', 'settings changed since this run: '
+                                  + ', '.join(sorted(others))))
     return result
+
+
+def different_names(then, now, group):
+    """Every setting with another value now. Outside [analysis], filling in an unknown is fine:
+    a main test can't fly without the numbers it uses."""
+    result = []
+    for name, value in then.items():
+        full, new = group + '.' + name, now.get(name) if isinstance(now, dict) else None
+        if isinstance(value, dict):
+            result += different_names(value, new, full)
+        elif new != value and not (group != 'analysis' and isinstance(value, str)
+                                   and value.startswith('unknown')):
+            result.append(full)
+    return result
+
+
+def target_changed(runs, settings):
+    """Addendum 1 allows a lower target, but only if it was chosen before those tests began."""
+    now = settings.get('gusts_needed.per_condition')
+    return [Problem(run.name, '', 'the target was %s valid gusts for each condition when this was '
+                    'flown, and now it is %s. Addendum 1 only allows that before the tests begin. If '
+                    'time ran out, keep the old target, use --early and report the final counts'
+                    % (then, now)) for run in runs
+            if (then := run.settings.get('gusts_needed', {}).get('per_condition', now)) != now]
+
+
+def same_gusts(runs):
+    """Pairs of runs with the same gusts in them, such as a copied folder with a new name."""
+    seen, pairs = {}, []
+    for run in runs:
+        times = tuple(sorted((g['flap_command_shared_us'], g['flap_switch_shared_us'],
+                              g['follower_battery_v']) for g in run.gusts))
+        if times and times in seen:
+            pairs.append((seen[times], run.name))
+        seen.setdefault(times, run.name)
+    return pairs
+
+
+def run_choice(run, name):
+    return run.settings.get('run', {}).get(name)
+
+
+def worth_knowing(runs):
+    """Differences that may be fine, but that a person should know about."""
+    first = next((r for r in runs if r.settings), None)
+    return [Problem(run.name, '', 'run.%s is %s here and %s in %s' % (
+        name, run_choice(run, name), run_choice(first, name), first.name))
+        for run in runs for name in WORTH_KNOWING
+        if run.settings and run_choice(run, name) != run_choice(first, name)]
 
 
 def changed_settings(runs):
@@ -308,6 +414,8 @@ def changed_settings(runs):
     for run in runs:
         different = [g for g in FROZEN if run.settings
                      and frozen_part(run, g) != frozen_part(first, g)]
+        different += ['run.' + name for name in FROZEN_RUN if run.settings
+                      and run_choice(run, name) != run_choice(first, name)]
         if different:
             result.append(Problem(run.name, '', 'settings changed since %s: %s'
                                   % (first.name, ', '.join(different))))

@@ -63,6 +63,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `flight/two_marks.py`, `tests/test_two_marks.py`, `flight/README.md`, `warning/drone_app/README.md` | Changed by Claude: the practice flight between the X's works for either drone, refuses on a weak base station signal and lands if the position jumps. Simulation only | Prompt 23 below |
 | 31 Dec 2026 | `flight/README.md` | Corrected by Claude after a review: when the position jumps, the drone lands over the newest reading, which can be a false one. Words only, no code | Prompt 23 below |
 | 31 Dec 2026 | `docs/trust-model.md`, `sim/trust.py` | Changed by Claude: the trust model trained again with the rule that obeys the late second message, why that rule helps in one simulation and hurts in another, and a clearer picture | No new prompt from a person. Same work as Prompt 22 |
+| 31 Dec 2026 | `sim/stress_analysis.py`, `tests/test_stress.py`, `docs/stress-test.md`, `analysis/`, `control/freeze.py`, `flight/gust_marks.py`, `flight/gust_side.py`, `rig/session.py`, `rig/plan.py` and their READMEs | Written and changed by Claude: thousands of pretend experiments and broken logs to test the data checks and the statistics, and fixes for what broke. Pretend data only | Prompt 31 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `drones/landing_test.py`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `docs/lost-radio-test.md`, `README.md`, `warning/drone_app/README.md`, `.gitignore` and this log | Written and changed by Claude: a drone in `fly_both.py` that loses its radio is landed by our app on the drone, instead of dropping. It won't fly if the app doesn't answer. A new practice program and the steps for people to test that landing on a real drone. Simulation only | Prompt 24 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: in the air, `fly_both.py` lands both drones if a drone's landing app stops answering "I'm still here" for about a second. It used to trust a reading that keeps coming even if the app has stopped. The steps for the real landing test now say to start on X 1. Seven new tests. Simulation only | Prompt 25 below |
 | 31 Dec 2026 | `flight/flight.py`, `flight/safety.py`, `tests/test_flight.py`, `flight/README.md`, `README.md` and this log | Changed by Claude: the programs in `flight/` land every drone if a drone's landing app stops answering "I'm still here" in the air for about a second, the same rule as in `fly_both.py`. Seven new tests. Simulation only | Prompt 26 below |
@@ -289,6 +290,10 @@ Later the same night, no separate message from a person. Another Claude thread r
 The review that asked for it added:
 
 > Make the program refuse two real drones until a person marks the spots as confirmed in the settings.
+
+**Prompt 31 (31 Dec 2026).** A team member's Claude then picked a stress test of the whole analysis and wrote the detailed instructions.
+
+> Is there any other large-scale work that you can automate for me? You know, because I have Macs, I want to do it really thoroughly, even if we might waste a little bit of usage for diminishing returns. Still, any return is better. So, like, using a bunch of agents to research something or code something and do some kind of good research like that.
 
 **Prompt 32 (31 Dec 2026).** No separate message from a person. It was written by another team member's Claude, in its review of the work from Prompt 27:
 
