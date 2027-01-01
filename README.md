@@ -31,6 +31,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `rig/` | Runs the fans, the flaps and the order of the gusts. Pretend unless you ask for real boards. Has a bench checklist. |
 | `firmware/rig_controller/` | Arduino Mega program for the flaps and the fan hubs, with its own README. |
 | `firmware/fan_pico/` | Raspberry Pi Pico program that sets each fan's own speed, with the wiring. |
+| `claude_control/` | A web page on a Google Sheet to see and steer our three Claudes. It controls no drone, fan or motor. Not in Google yet. |
 | `tests/` | Tests that use pretend drones. No radio needed. |
 | `docs/ai-code-log.md` | Which code AI wrote, when, and from what prompt. |
 | `docs/lost-radio-test.md` | The steps for people to test the landing on a real drone. |
@@ -58,6 +59,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `flight/gust_session.py` | Yes, 35 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
 | `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 39 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The drones' app builds, but isn't on a drone | No |
+| `claude_control/` | Yes, 21 tests on a pretend Google Sheet, and the page in a real browser with pretend data | Not in Google yet | Never. It has nothing to do with flying |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.
 

@@ -66,6 +66,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `drones/fly_both.py`, `drones/landing_test.py`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `docs/lost-radio-test.md`, `README.md`, `warning/drone_app/README.md`, `.gitignore` and this log | Written and changed by Claude: a drone in `fly_both.py` that loses its radio is landed by our app on the drone, instead of dropping. It won't fly if the app doesn't answer. A new practice program and the steps for people to test that landing on a real drone. Simulation only | Prompt 24 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: in the air, `fly_both.py` lands both drones if a drone's landing app stops answering "I'm still here" for about a second. It used to trust a reading that keeps coming even if the app has stopped. The steps for the real landing test now say to start on X 1. Seven new tests. Simulation only | Prompt 25 below |
 | 31 Dec 2026 | `flight/flight.py`, `flight/safety.py`, `tests/test_flight.py`, `flight/README.md`, `README.md` and this log | Changed by Claude: the programs in `flight/` land every drone if a drone's landing app stops answering "I'm still here" in the air for about a second, the same rule as in `fly_both.py`. Seven new tests. Simulation only | Prompt 26 below |
+| 31 Dec 2026 | `claude_control/Code.gs`, `claude_control/index.html`, `claude_control/appsscript.json`, `claude_control/README.md`, `claude_control/pictures/`, `tests/claude_control/fake_google.js`, `tests/claude_control/code_test.js`, `tests/claude_control/page_check.js`, `tests/test_claude_control.py`, `README.md` and this log | All written by Claude: a web page on a Google Sheet to see what each of our three Claudes is doing, ask one to pause, set the order of jobs and answer questions, with its tests and setup steps. The pictures are of the page with pretend data. Tested on pretend data, not in Google yet. It controls no drone, fan or motor | Prompt 27 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -244,3 +245,15 @@ The team captain asked for a different job to be done "before that". Claude took
 **Prompt 26 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
 
 > Make the programs in flight/ land every drone if a landing app stops answering in the air for about 1 second, the same way fly_both.py does. Simulation only.
+
+**Prompt 27 (31 Dec 2026).** A team member asked for it, and that member's Claude wrote the instructions. They are long, so these are the parts that decided the design:
+
+> One app to control all three Claudes, with the coding done on [another team member's] account. It has to look great, run smoothly, and let people change the controls to suit themselves.
+
+> A Google Sheet called "CLAUDE CONTROL" in the Sentinel folder, with a web page made in Google Apps Script attached to it.
+
+> Show three separate states: "Saved", "Seen by <Claude>, <time>", "Done". Never show "Paused" before that Claude has written that it paused.
+
+> Smallest permission: only the sheet it's attached to (spreadsheets.currentonly). No Drive, mail or outside web access.
+
+> Use LockService for every write, and find rows by ID, never by row number, so two people can't overwrite each other. Show sheet text as text, never as HTML.
