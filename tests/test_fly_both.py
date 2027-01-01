@@ -34,8 +34,19 @@ from cflib.crazyflie.supervisor import Supervisor  # noqa: E402
 from cflib.utils.callbacks import Caller  # noqa: E402
 from cflib.utils.power_switch import PowerSwitch  # noqa: E402
 from flight.pretend_landing import PretendLanding  # noqa: E402
+import shared.settings  # noqa: E402
 from shared.settings import load  # noqa: E402
 from warning import packets  # noqa: E402
+
+
+# Made-up spots for the pretend drones. Nobody has decided the real ones.
+SPOTS = {'Drone 1': [0.0, 0.0], 'Drone 2': [0.5, -1.0]}
+
+
+def spot_settings(**changes):
+    """The real settings, with the start spots filled in and confirmed."""
+    spots = {**SPOTS, 'confirmed': True, **changes}
+    return load().changed({'start_spots.' + name: value for name, value in spots.items()})
 
 
 class World:
@@ -46,6 +57,8 @@ class World:
         self.keys = []          # what the person types: (when it is allowed, text)
         self.drones = {address: PretendDrone(self) for address in fly_both.DRONES.values()}
         self.one, self.two = self.drones.values()
+        if len(self.drones) == 2:       # someone put each one on its own spot
+            self.one.spot, self.two.spot = SPOTS.values()
 
     def time(self):
         return self.now
@@ -77,6 +90,8 @@ class PretendDrone:
         self.world = world
         self.battery = 4.1
         self.flow_deck = 1
+        self.lighthouse_deck = 1
+        self.spot = (0.0, 0.0)      # where it stands, in its own readings
         self.drift_speed = 0.0      # in x, in meters per second, while flying
         self.drift_speed_y = 0.0
         self.climb_speed = 0.0      # goes up by itself, ignoring its commands
@@ -98,7 +113,8 @@ class PretendDrone:
 
     def restart(self):
         self.restarts += 1
-        self.x = self.y = self.z = 0.0
+        self.x, self.y = self.spot
+        self.z = 0.0
         self.mode = 'off'           # off, up (or hovering), landing or level
         self.modes = []             # every mode it has been in
         self.locked = False         # an emergency stop lasts until a restart
@@ -112,7 +128,8 @@ class PretendDrone:
         self.thrust_at = None       # when its motors last ran
         self.packet_received = Caller()
         self.app = self.make_app(self) if self.has_app else None
-        self.params = {'deck.bcFlow2': str(self.flow_deck), fly_both.MARK: '0'}
+        self.params = {'deck.bcFlow2': str(self.flow_deck), fly_both.MARK: '0',
+                       'deck.bcLighthouse4': str(self.lighthouse_deck)}
         self.link = False
         self.radio = True           # False: nothing gets through, either way
         self.radio_lost_at = None
@@ -420,6 +437,7 @@ class FlyBothTest(unittest.TestCase):
                 (fly_both.cflib.crtp, 'init_drivers', lambda: None),
                 (sys, 'stdin', types.SimpleNamespace(readline=self.world.readline)),
                 (fly_both, 'typed', self.world.readline),
+                (shared.settings, 'load', spot_settings),
                 (sys, 'argv', ['fly_both.py', 'quick'])):
             patch = mock.patch.object(target, name, value)
             patch.start()
@@ -680,7 +698,7 @@ class FlyBothTest(unittest.TestCase):
                 self.assertIn('PROBLEM: Drone 2 does not know its sideways position', text)
                 self.assert_stopped_early(text)
                 self.assert_landed(self.world.two, how='level')
-                self.assertLess(abs(self.world.two.x), 0.5)
+                self.assertLess(abs(self.world.two.x - self.world.two.spot[0]), 0.5)
                 self.assert_landed(self.world.one)
 
     def test_broken_height_or_tilt_is_cut_and_the_other_lands(self):
@@ -956,16 +974,105 @@ class FlyBothTest(unittest.TestCase):
         self.fly_with(drift_speed=0.1)
         self.assertTrue(self.world.one.locked and self.world.two.locked)
 
-    def test_start_spot_has_to_be_near_zero(self):
-        # docs/lost-radio-test.md says this. Zero is X 1 when a Lighthouse deck is on.
+    def test_every_drone_has_to_be_near_its_own_spot(self):
+        # docs/lost-radio-test.md says this for one drone, which starts on X 1. That's zero.
         link = PretendConnection(self.world.two)
         link.open_link()
-        for spot, ok in (((0.19, -0.19), True), ((0.21, 0), False), ((0, -0.21), False)):
-            with self.subTest(spot=spot):
+        for spot, (off_x, off_y, ok) in itertools.product(
+                ((0.0, 0.0), (0.5, -1.0)),
+                ((0.19, -0.19, True), (0.21, 0, False), (0, -0.21, False),
+                 (float('nan'), 0, False))):
+            with self.subTest(spot=spot, off=(off_x, off_y)):
                 info = {'got_data': True, 'time': self.world.now, 'battery': 4.1,
-                        'x': spot[0], 'y': spot[1], 'z': 0.0}
-                self.assertEqual(fly_both.problems_before_flight(link, info),
-                                 [] if ok else ['position is off'])
+                        'x': spot[0] + off_x, 'y': spot[1] + off_y, 'z': 0.0, 'spot': spot}
+                found = fly_both.problems_before_flight(link, info)
+                self.assertEqual(len(found), 0 if ok else 1)
+                self.assertTrue(ok or found[0].startswith('position is off'))
+
+    def refuse(self, *words):
+        """It says why, and nothing flies."""
+        text = self.run_script()
+        for part in ('NOTHING WILL FLY', *words):
+            self.assertIn(part, text)
+        self.assertNotIn('Type go', text)
+        self.assert_never_flew()
+
+    def refuse_settings(self, settings, *words):
+        """It stops before it even restarts a drone, because that can twitch the props."""
+        with mock.patch.object(shared.settings, 'load', lambda: settings):
+            self.refuse(*words)
+        self.assertEqual([self.world.one.restarts, self.world.two.restarts], [0, 0])
+
+    def test_two_drones_wait_for_a_person_to_pick_the_spots(self):
+        # Change this test when a person has picked and confirmed the real spots.
+        self.refuse_settings(load(), 'start_spots.Drone 1 is not known yet')
+        self.assertIs(load().get('start_spots.confirmed'), False)
+
+    def test_bad_start_spots_stop_it(self):
+        nan = float('nan')
+        for changes, words in (
+                ({'Drone 2': 'unknown: not picked'}, 'start_spots.Drone 2 is not known yet'),
+                ({'confirmed': False}, 'nobody has confirmed the start spots'),
+                ({'confirmed': 'yes'}, 'nobody has confirmed the start spots'),
+                ({'Drone 2': [0.0, 0.0]}, '0.00 m apart, and need 0.74 m'),
+                ({'Drone 2': [0.73, 0.0]}, 'the start spots in shared/settings.toml are too close'),
+                ({'Drone 2': [nan, 2.0]}, 'two numbers'), ({'Drone 2': [1.0]}, 'two numbers'),
+                ({'Drone 2': 1.0}, 'two numbers'), ({'Drone 2': ['1', '2']}, 'two numbers')):
+            with self.subTest(changes=changes):
+                self.setUp()
+                self.refuse_settings(spot_settings(**changes), words)
+
+    def test_the_gap_follows_the_drift_limit(self):
+        self.assertAlmostEqual(fly_both.start_spots()[1], 2 * 0.3 + 0.092 * 2 ** 0.5 + 0.01)
+        with mock.patch.object(fly_both, 'MAX_DRIFT', 0.6):
+            with self.assertRaisesRegex(fly_both.Problem, 'need 1.34 m'):
+                fly_both.start_spots()
+
+    def test_swapped_drones_do_not_fly(self):
+        one, two = self.world.one, self.world.two
+        one.spot, two.spot = two.spot, one.spot
+        self.refuse('Drone 1: position is off', 'Drone 2: position is off')
+
+    def test_a_drone_on_the_wrong_spot_does_not_fly(self):
+        self.world.two.spot = (0.5, -0.75)
+        self.refuse('Drone 2: position is off', 'its start spot is x 0.50 m, y -1.00 m')
+
+    def test_drones_that_really_sit_too_close_do_not_fly(self):
+        # Each one is within 0.2 m of its own spot, but they lean toward each other.
+        settings = spot_settings(**{'Drone 2': [0.8, 0.0]})
+        self.world.one.spot, self.world.two.spot = (0.1, 0.0), (0.7, 0.0)
+        with mock.patch.object(shared.settings, 'load', lambda: settings):
+            self.refuse('the drones are too close together', '0.60 m apart')
+
+    def test_two_drones_need_their_lighthouse_decks(self):
+        # Without it, the one on X 1 would read zero wherever it stands.
+        self.world.one.lighthouse_deck = 0
+        self.refuse('Drone 1: Lighthouse deck not found')
+
+    def test_a_drone_moved_while_it_waits_for_go_does_not_fly(self):
+        def move():
+            if self.screen.getvalue().endswith('(or q to quit): '):
+                self.world.two.x += 0.3
+                return True
+            return False
+        self.type('go\n', move)
+        self.type_at_prompt('q\n')
+        self.assertIn('Drone 2: position is off', self.run_script())
+        self.assert_never_flew()
+
+    def test_one_drone_alone_needs_no_spots_or_deck(self):
+        name = 'Drone 2'
+        self.world.two.lighthouse_deck = 0
+        with mock.patch.object(shared.settings, 'load', side_effect=AssertionError), \
+                mock.patch.object(fly_both, 'DRONES', {name: fly_both.DRONES[name]}):
+            self.assertEqual(fly_both.start_spots(), ({name: (0.0, 0.0)}, 0.0))
+            self.world.two.spot = (0.0, 0.0)
+            self.type_at_prompt('go\n')
+            self.type_at_prompt('q\n')
+            text = self.run_script()
+        self.assertNotIn('PROBLEM', text)
+        self.assertIn('DONE!', text)
+        self.assertEqual([self.world.one.takeoffs, self.world.two.takeoffs], [0, 1])
 
     def test_broken_battery_reading_does_not_fly(self):
         self.world.two.battery = float('nan')

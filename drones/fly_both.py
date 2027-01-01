@@ -8,6 +8,8 @@
 # that loses its radio can't hear any of this, so our app on the drone lands it
 # by itself after 1 second. Nothing flies if a drone's app doesn't answer, and
 # both land if an app stops answering in the air.
+# Each drone has its own start spot, in [start_spots] in shared/settings.toml. Two
+# drones don't even restart until a person has filled in both spots and confirmed them.
 # Everything printed is also saved in fly_both_log.txt next to this file, and
 # each flight's readings are saved in fly_both_flights.csv.
 #
@@ -15,6 +17,7 @@
 #   python fly_both.py quick    short check (1 restart), then fly
 
 import csv
+import itertools
 import math
 import os
 import select
@@ -50,6 +53,7 @@ LAND_SPEED = 0.25   # how fast to come down, in meters per second
 # Landing isn't working if a drone gets this far, so cut that drone's motors.
 CUT_DRIFT = 1.0     # meters
 CUT_HEIGHT = 1.5    # meters
+START_OFF = 0.2     # won't fly if a drone reads farther than this from its start spot, each way
 MAX_WANDER = 0.1    # won't fly if position moves this much while sitting still
 LOST_RADIO = 1.0    # a drone that hears nothing this long lands by itself, in seconds
 APP_SILENT = 1.0    # land both if a landing app leaves us without an answer this long, in seconds
@@ -169,6 +173,49 @@ def set_param(scf, which, value):
         scf.cf.param.set_value(which, value)
     except KeyError:
         raise Problem('a drone lost radio connection during the checks')
+
+
+# ---------- start spots ----------
+
+def start_spots():
+    """Where each drone has to stand, and the smallest gap allowed between two drones.
+
+    A spot is (x, y) in meters, the way the drone itself reads it: X 1 is zero. One drone
+    alone starts on X 1. Two drones need their own spots, and a person has to confirm them.
+    """
+    if len(DRONES) == 1:
+        return {name: (0.0, 0.0) for name in DRONES}, 0.0
+    # Only two drones need this, and it needs Python 3.11.
+    from shared.settings import SettingUnknown, load
+    settings = load()
+    try:
+        spots = {name: settings.get('start_spots.' + name) for name in DRONES}
+    except SettingUnknown as why:
+        raise Problem(str(why))
+    for name, spot in spots.items():
+        if not (isinstance(spot, list) and len(spot) == 2
+                and all(type(number) in (int, float) and math.isfinite(number)
+                        for number in spot)):
+            raise Problem('the start spot of %s has to be two numbers in meters, like [x, y]. '
+                          'It is %r' % (name, spot))
+    # The same rule as flight/room_check.py: both drones at their drift limit, with any
+    # corner pointing at the other one, still have a little room left.
+    size = math.hypot(settings.get('drone_body.width_m'), settings.get('drone_body.length_m'))
+    gap = 2 * MAX_DRIFT + size + settings.get('flight_area.min_gap_between_drones_m')
+    check_gap(spots, gap, 'the start spots in shared/settings.toml are')
+    if settings.get('start_spots.confirmed') is not True:
+        raise Problem('nobody has confirmed the start spots yet. A person checks them, then '
+                      'sets start_spots.confirmed to true in shared/settings.toml')
+    return spots, gap
+
+
+def check_gap(places, gap, what):
+    """Stop if any two drones are too close together, measured center to center."""
+    for (one, a), (two, b) in itertools.combinations(places.items(), 2):
+        apart = math.dist(a, b)
+        if not apart >= gap - 1e-9:     # 'not (good)' also catches a broken number
+            raise Problem('%s too close together: %s and %s are %.2f m apart, and need %.2f m'
+                          % (what, one, two, apart, gap))
 
 
 # ---------- checks before flying ----------
@@ -297,11 +344,11 @@ def why_quiet(name, old):
     return '%s RESTARTED BY ITSELF. Check its battery plug, do not fly it' % name
 
 
-def connect_and_listen(drones, infos):
+def connect_and_listen(drones, infos, spots, gap):
     """Connect to both and make sure both stay connected."""
     for name in DRONES:
         scf = connect(name)
-        drones[name], infos[name] = scf, {}
+        drones[name], infos[name] = scf, {'spot': spots[name], 'gap': gap}
         set_param(scf, MARK, '77')
         set_param(scf, 'commander.enHighLevel', '1')
         start_watching(scf, infos[name])
@@ -326,13 +373,20 @@ def problems_before_flight(scf, info):
         return ['lost radio connection']
     if not flow_deck_ok(scf):
         problems.append('Flow deck not found')
+    # Without this deck a drone always reads zero at the start, wherever it stands. That's
+    # fine for one drone, but two could then be closer together than we think.
+    if len(DRONES) > 1 and int(get_param(scf, 'deck.bcLighthouse4')) != 1:
+        problems.append("Lighthouse deck not found, so it can't tell if it's on its start spot")
     if not info['got_data'] or time.time() - info['time'] > 0.8:
         return problems + ['not sending any readings']
     # Written as 'not (good)' so a broken reading (NaN) also counts as a problem.
     if not info['battery'] >= MIN_BATTERY:
         problems.append('battery too low (%.2f V)' % info['battery'])
-    if not all(abs(info[axis]) <= 0.2 for axis in 'xyz'):
-        problems.append('position is off')
+    spot = (*info['spot'], 0.0)
+    if not all(abs(info[axis] - at) <= START_OFF for axis, at in zip('xyz', spot)):
+        problems.append('position is off. It reads x %.2f m, y %.2f m, height %.2f m, and its '
+                        'start spot is x %.2f m, y %.2f m' % (
+                            info['x'], info['y'], info['z'], *info['spot']))
     return problems
 
 
@@ -396,11 +450,17 @@ def zero_position(drones, infos):
             bad.append('%s: %s' % (name, ', '.join(problems)))
     if bad:
         raise Problem('. '.join(bad))
+    # Both can be near their spots and still lean toward each other, so check the real gap too.
+    check_gap({name: (info['start_x'], info['start_y']) for name, info in infos.items()},
+              max(info['gap'] for info in infos.values()), 'the drones are')
     check_landing_apps(drones, infos)
 
 
 def get_ready(drones, infos, restarts):
     """Restart, connect, listen and check. Tries 3 times by itself."""
+    spots, gap = start_spots()       # first, because a restart can twitch the props
+    say('Start spots, in meters from X 1: ' + ', '.join(
+        '%s at x %.2f, y %.2f' % (name, *spot) for name, spot in spots.items()))
     for attempt in range(1, 4):
         try:
             disconnect_all(drones)
@@ -410,7 +470,7 @@ def get_ready(drones, infos, restarts):
                 restarts = 1
             else:
                 restart_all()
-            connect_and_listen(drones, infos)
+            connect_and_listen(drones, infos, spots, gap)
             zero_position(drones, infos)
             return
         except Problem as why:

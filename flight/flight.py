@@ -49,6 +49,7 @@ class DroneState:
         self.still_here_us = None
         self.app = None            # what the landing app on the drone last said
         self.app_us = 0
+        self.asked_us = None       # when the first "still here" it hasn't answered yet was sent
         self.cuts = 0
         self.problems = []
         self.farthest_m = 0.0
@@ -253,6 +254,8 @@ class Flight:
                 if d.still_here_us is None or now - d.still_here_us >= STILL_HERE_EVERY_US:
                     if self.send(d, d.link.send_packet, self._still_here):
                         d.still_here_us = now
+                        if d.asked_us is None:
+                            d.asked_us = now
         if self.flying:
             self._fly(now)
         if self.on_step:
@@ -295,7 +298,7 @@ class Flight:
             arrived, data = d.link.packets.popleft()
             landing = packets.read_landing(data)
             if landing:
-                d.app, d.app_us = landing, arrived
+                d.app, d.app_us, d.asked_us = landing, arrived, None
             elif self.on_packet:
                 self._outside(self.on_packet, d.role, data)
         while d.link.readings:

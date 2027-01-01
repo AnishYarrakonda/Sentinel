@@ -13,6 +13,7 @@ flight_logs/
 warning/drone_app/src/wind_numbers.h
 rig_runs/
 gust_plans/
+drone_app_pictures/
 *.log
 
 # Python
