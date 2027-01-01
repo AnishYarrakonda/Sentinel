@@ -112,64 +112,63 @@ class SplitTest(unittest.TestCase):
         self.assertAlmostEqual(found['difference'], -1)
 
 
-def delivery_log(nose_deg=0.0, lean_deg=0.0, speed=(0.0, 0.0), wind_speed=0.0, come_from=0.0, count=4):
+def delivery_log(nose_deg=0.0, lean_deg=0.0, speed=(0.0, 0.0), count=4):
     """Their log for a level flight. nose_deg is the compass heading. speed is right, forward."""
     half = np.radians(-nose_deg) / 2
     lean_half = np.radians(lean_deg) / 2                      # around their x: nose up is positive
     q = [np.cos(half) * np.sin(lean_half), np.sin(half) * np.sin(lean_half),
          np.sin(half) * np.cos(lean_half), np.cos(half) * np.cos(lean_half)]
-    same = lambda row: np.repeat(np.array([row], float), count, axis=0)
+    def same(row):
+        return np.repeat(np.array([row], float), count, axis=0)
     return {'orientation': same(q), 'velocity': same([*speed, 0]), 'angular': same([0, 0, 0]),
             'linear_acceleration': same([0, 0, -9.81]), 'battery_voltage': np.full(count, 20.0),
-            'battery_current': np.full(count, 20.0), 'wind_speed': np.full(count, wind_speed),
-            'wind_angle': np.full(count, come_from + delivery.COMPASS_OFF_DEG)}
+            'battery_current': np.full(count, 20.0)}
+
+
+def still_flight(name, strength, dice, date, count=150):
+    """Hovers in wind from any side, and follows our formula exactly."""
+    f = made_up(name, strength, dice, date, count=count)
+    toward = dice.uniform(0, 2 * np.pi, count)
+    r = f.readings.copy()
+    motor = r[:, INPUTS.index('motor1')] / 65535
+    r[:, INPUTS.index('vx_m_s')] = 0
+    r[:, INPUTS.index('acc_x_g')] = 0.05 * motor * strength * np.cos(toward) + 0.01
+    r[:, INPUTS.index('acc_y_g')] = 0.05 * motor * strength * np.sin(toward)
+    return f._replace(readings=r, keep=np.ones(count, bool), wind=np.full(count, float(strength)))
 
 
 class DeliveryTest(unittest.TestCase):
-    def test_flying_fast_in_still_air_means_no_wind(self):
-        for nose in (0, 90, 200):                             # air comes from straight ahead
-            log = delivery_log(nose, speed=(0, 8), wind_speed=8, come_from=nose)
-            for axis in (0, 90):
-                np.testing.assert_allclose(delivery.along(log, axis)[1], 0, atol=1e-9)
-
-    def test_wind_directions(self):
-        # Hovering with the nose north. Wind from the south pushes forward, from the east pushes left.
-        for come_from, forward, left in ((180, 5, 0), (90, 0, 5), (0, -5, 0), (270, 0, -5)):
-            log = delivery_log(wind_speed=5, come_from=come_from)
-            np.testing.assert_allclose(delivery.along(log, 0)[1], forward, atol=1e-9)
-            np.testing.assert_allclose(delivery.along(log, 90)[1], left, atol=1e-9)
-
     def test_leaning_and_speed_use_our_directions(self):
-        log = delivery_log(nose_deg=130, lean_deg=-10, speed=(1, 4))    # nose down, sliding right
-        x = dict(zip(INPUTS, delivery.along(log, 0)[0][0]))
+        x = dict(zip(INPUTS, delivery.readings_from(delivery_log(130, -10, (1, 4)))[0]))
         self.assertAlmostEqual(x['pitch_deg'], 10)            # ours: nose down is positive
         self.assertAlmostEqual(x['roll_deg'], 0)
-        self.assertAlmostEqual(x['yaw_deg'], 0)
         self.assertAlmostEqual(x['acc_z_g'], 1)
-        self.assertAlmostEqual(x['vx_m_s'], 4)
-        self.assertAlmostEqual(x['vy_m_s'], -1)
+        self.assertAlmostEqual(x['vx_m_s'], 4)                # forward
+        self.assertAlmostEqual(x['vy_m_s'], -1)               # to the left
 
-    def test_a_drone_leaning_forward_to_hover_feels_a_push_backward_on_both_axes(self):
-        # Level push of 0.1 g toward the tail: a hover leaned forward, seen by a tilted accelerometer.
+    def test_a_drone_leaning_forward_to_hover_feels_a_push_backward(self):
         lean = np.arctan(0.1)
         log = delivery_log(lean_deg=-np.degrees(lean))
-        lift = 1 / np.cos(lean)                               # what holds it up, along its top
-        force_forward, force_up = -0.1, 0.0                   # the air's push, in g, level
-        c, s = np.cos(lean), np.sin(lean)
-        felt = [force_forward * c - force_up * s, 0, -(lift + force_forward * s)]
-        log['linear_acceleration'][:] = np.array(felt) * 9.81
-        def push(axis):
-            x = dict(zip(INPUTS, delivery.along(log, axis)[0].T))
-            return sideways_push_g(x['roll_deg'], x['pitch_deg'], x['yaw_deg'], x['acc_x_g'], x['acc_y_g'])
-        np.testing.assert_allclose(push(0), -0.1, atol=1e-6)
-        np.testing.assert_allclose(push(90), 0, atol=1e-6)
+        c, s = np.cos(lean), np.sin(lean)                     # a level push of 0.1 g toward the tail
+        log['linear_acceleration'][:] = np.array([-0.1 * c, 0, -(1 / c - 0.1 * s)]) * 9.81
+        push, _, _ = delivery.sideways(delivery.readings_from(log))
+        np.testing.assert_allclose(push, [[-0.1, 0]] * 4, atol=1e-6)
+
+    def test_sideways_push_to_the_left_is_the_second_number(self):
+        r = np.zeros((1, 15))
+        r[0, INPUTS.index('acc_y_g')], r[0, INPUTS.index('acc_z_g')] = 0.2, 1
+        np.testing.assert_allclose(delivery.sideways(r)[0], [[0, 0.2]], atol=1e-9)
+
+    def test_the_formula_finds_the_strength_from_any_side(self):
+        dice = np.random.default_rng(4)
+        train = [still_flight(str(w), w, dice, 'a') for w in (2, 4, 9)]
+        check, test = [still_flight('c', 5, dice, 'b')], still_flight('t', 6, dice, 'c')
+        guess, _ = delivery.fit_strength([(1, False, False, 1)], train, check, 10)
+        self.assertLess(methods.typical(guess(methods.windows(test, 10)), 6), 0.05)
 
     def test_days_never_mix(self):
         dice = np.random.default_rng(0)
-        flights = []
-        for d in range(18):
-            f = made_up('f%d' % d, np.full(120, float(d)), dice, 'day%02d' % d)
-            flights.append({a: f._replace(keep=np.ones(120, bool)) for a in delivery.AXES})
+        flights = [still_flight('f%d' % d, d, dice, 'day%02d' % d) for d in range(18)]
         for seed in range(5):
             seen = []
             for test, test_days, check_days in delivery.splits(flights, seed):
