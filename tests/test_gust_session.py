@@ -354,6 +354,57 @@ class RefusalTests(SessionCase):
         with self.assertRaisesRegex(SettingWrong, "doesn't fit"):
             self.fly(self.plan(('T1', 'G-fast', 0)), 1, {'flight_area.desk_side_y_m': -0.3})
 
+    def real_checks(self, purpose='main', **changes):
+        """Every check of a real session, with both safety holds lifted in memory only. Returns
+        what stands in for the ports and the radio. It is called only if every check passed."""
+        settings = sim_settings(APPROVED | {
+            'fans.full_wall_allowed': True, 'run.purpose': purpose,
+            'run.scout_battery_id': 'S1', 'run.follower_battery_id': 'F1'} | changes)
+        plan = self.plan(('T1', 'G-fast', 0, settings.get('run.spacing')), used_for='flight')
+        self.said = io.StringIO()
+        with mock.patch.object(gust_session, 'check_ready_to_fly'), \
+                mock.patch.object(gust_session, 'with_real_hardware', return_value=0) as opened, \
+                contextlib.redirect_stdout(self.said):
+            try:
+                gust_session.real_flight(settings, plan, self.folder, 1)
+            except SettingWrong as why:
+                opened.assert_not_called()
+                return str(why)
+        opened.assert_called_once()
+        return 'every check passed'
+
+    def test_a_real_session_refuses_a_path_too_close_to_the_wind_sensor(self):
+        fine, refused = 'every check passed', 'of the wind sensor'
+        for purpose in ('main', 'calibration'):
+            for spacing in ('main', 'near'):
+                for path, words in (('line', fine), ('circle', refused), ('ellipse', refused),
+                                    ('helix', refused)):
+                    with self.subTest(path, purpose=purpose, spacing=spacing):
+                        self.assertIn(words, self.real_checks(
+                            purpose, **{'run.path': path, 'run.spacing': spacing}))
+
+    def test_when_the_wind_sensor_is_out_of_the_way(self):
+        fine, circle = 'every check passed', {'run.path': 'circle'}
+        # The scout hovers 0.20 m from it, so its edge stays 0.13 m away.
+        self.assertEqual(self.real_checks(**circle | {'run.scout_moves': False}), fine)
+        # A sensor farther away, or none at all in a practice flight.
+        self.assertEqual(self.real_checks(**circle | {'wind.sensor_beside_scout_m': 0.60}), fine)
+        self.assertEqual(self.real_checks('practice', **circle | {'wind_sensor.kind': 'none'}),
+                         fine)
+        # One on its own place counts too, here right on the scout's line.
+        self.assertIn('of the wind sensor', self.real_checks(**{'wind_sensor.spot': [1.0, 0, 1.2]}))
+
+    def test_the_distance_to_the_wind_sensor(self):
+        for path, gap in (('line', 0.13), ('circle', 0.01), ('ellipse', 0.03), ('helix', 0.01)):
+            settings = sim_settings({'run.path': path})
+            scout = gust_session.drone_plans(settings)['scout']
+            self.assertAlmostEqual(gust_session.sensor_gap_m(settings, scout), gap, delta=0.006)
+
+    def test_a_pretend_session_only_warns_about_the_wind_sensor(self):
+        rows = self.fly(self.plan(('T1', 'G-fast', 0)), 1, {'run.path': 'circle'})
+        self.assertEqual(len(rows), 1)
+        self.assertIn('a real flight would refuse', self.said.getvalue())
+
     def test_a_finished_plan(self):
         plan = self.plan(('T1', 'G-fast', 0))
         plan.note(1, 'run', 1, None)

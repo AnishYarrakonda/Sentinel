@@ -43,6 +43,18 @@ class Case(unittest.TestCase):
         with contextlib.redirect_stdout(self.said):
             return function(*args, **more)
 
+    def real_main(self, what, hardware, path='line', **changes):
+        """The real command with both safety holds lifted in memory only. hardware stands in for
+        everything that opens a port or the radio, so it is called only if every check passed."""
+        ready = sim_settings(READY | {'fans.full_wall_allowed': True} | changes)
+        more = ['--early', '150'] if what == 'brace' else []
+        with mock.patch.object(phase0, 'load', return_value=ready), \
+                mock.patch.object(phase0, 'with_real_hardware', side_effect=hardware) as opened:
+            code = self.quiet(phase0.main, [what, '--path', path, '--percent', '60', '--gusts',
+                                            '1', '--battery', 'B1', '--out', self.folder,
+                                            '--real', *more])
+        return code, opened
+
 
 class GustMapTest(Case):
     def go(self, places, gusts=2, break_it=None, **changes):
@@ -244,18 +256,6 @@ class OneDroneTest(Case):
                 self.assertEqual(code, 1)
                 self.assertRegex(self.said.getvalue(), 'SAFETY HOLD|calibration run')
 
-    def real_main(self, what, hardware, **changes):
-        """The real command with both safety holds lifted in memory only. hardware stands in for
-        everything that opens a port or the radio, so it is called only if every check passed."""
-        ready = sim_settings(READY | {'fans.full_wall_allowed': True} | changes)
-        more = ['--early', '150'] if what == 'brace' else []
-        with mock.patch.object(phase0, 'load', return_value=ready), \
-                mock.patch.object(phase0, 'with_real_hardware', side_effect=hardware) as opened:
-            code = self.quiet(phase0.main, [what, '--path', 'line', '--percent', '60', '--gusts',
-                                            '1', '--battery', 'B1', '--out', self.folder,
-                                            '--real', *more])
-        return code, opened
-
     def test_every_real_gust_flight_passes_its_checks(self):
         for what in phase0.GUSTS:
             with self.subTest(what):
@@ -397,7 +397,7 @@ class BraceTest(Case):
                 phase0.check_gusts(settings, plan, 'brace', True)
         settings = sim_settings(self.READY | {'run.warning_route': 'drone_to_drone'})
         with self.assertRaisesRegex(SettingWrong, 'flies alone'):
-            phase0.check_recording(settings, 'brace', True)
+            phase0.check_recording(settings, 'brace')
 
     def test_it_never_goes_on_by_itself_after_an_early_landing(self):
         def push(pretend, links, flight):
@@ -449,16 +449,26 @@ class MovingScoutTest(Case):
         self.assertEqual(read(log.folder, 'gusts')[0]['discard_reason'], 'radio_packet_lost')
 
     def test_a_path_too_close_to_the_sensor_refuses_for_real(self):
-        phase0.check_recording(sim_settings({'run.path': 'line'}), 'scout', False)
         for path in ('circle', 'ellipse', 'helix'):
-            settings = sim_settings({'run.path': path})
-            with self.assertRaisesRegex(SettingWrong, 'of the wind sensor'):
-                phase0.check_recording(settings, 'scout', False)
-            self.quiet(phase0.check_recording, settings, 'scout', True)
-            self.assertIn('WARNING', self.said.getvalue())
+            with self.subTest(path):
+                code, opened = self.real_main('scout', AssertionError, path=path)
+                self.assertEqual(code, 1)
+                self.assertIn('of the wind sensor', self.said.getvalue())
+                opened.assert_not_called()
+                # A pretend flight only says so.
+                settings = sim_settings(READY | {'run.path': path})
+                self.quiet(phase0.check_gusts, settings,
+                           phase0.gust_plan(settings, 'scout', 1, 'pretend'), 'scout', True)
+                self.assertEqual(self.said.getvalue().count('WARNING'), 1)
         with self.assertRaisesRegex(SettingWrong, 'beside_scout'):
-            phase0.check_recording(sim_settings({'wind_sensor.spot': [2.25, 0.0, 1.2]}), 'scout',
-                                   True)
+            phase0.check_recording(sim_settings({'wind_sensor.spot': [2.25, 0.0, 1.2]}), 'scout')
+
+    def test_the_follower_alone_may_fly_every_path(self):
+        for path in phase0.PATHS:
+            with self.subTest(path):
+                code, opened = self.real_main('spread', lambda *_: 0, path=path)
+                self.assertEqual(code, 0, self.said.getvalue())
+                opened.assert_called_once()
 
 
 class BeforeTheLimitsAreKnownTest(Case):
