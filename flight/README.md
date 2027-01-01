@@ -40,11 +40,13 @@ On top of the checks below, it looks at each base station by itself. The limits 
 | Before `go` | A station is heard less than 50% of the time | Won't fly |
 | Before `go` | A station is heard less than 80% of the time | Says so, but can fly |
 | Before `go` | Both were gone at once for more than 0.25 s | Won't fly |
-| In the air | The position jumps more than 10 cm between two readings | Lands gently where it is |
+| In the air | The position jumps more than 10 cm between two readings | Lands gently over the newest reading. If that reading is false, it slides sideways as far as the jump |
 | In the air | One station is gone, the other still there | Flies on, and says so after landing |
 | In the air | Both gone for 0.5 s | Comes down level, may slide |
 
 It uses the drone's own Lighthouse numbers, with X 1 as zero, not the fan wall coordinates. If a base station or an X moves, change `MARKS` in the file.
+
+The jump check only looks sideways. A jump of more than 1 m cuts the motors, because of an older rule below, and the drone drops. So keep people and anything breakable at least 1.5 m from both X's. That distance is a guess, not measured.
 
 ## Phase 0 in front of the fans
 
