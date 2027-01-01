@@ -25,15 +25,28 @@ A `--phase0` flight goes around two extra times. The first and last lap don't co
 
 ## One drone between the two X's
 
-`two_marks.py` is practice for Drone 1 alone, 0.4 m high with the fans off. `hover` goes up over X 1 and lands there. `trip` goes up over X 1, across to X 2 and lands there. Do the hover first: it also says if one motor works harder than the others. Point the front of the drone (the antenna side) at X 2.
+`two_marks.py` is practice for one drone alone, 0.4 m high with the fans off. `hover` goes up over X 1 and lands there. `trip` goes up over X 1, across to X 2 and lands there. Do the hover first: it also says if one motor works harder than the others. Point the front of the drone (the antenna side) at X 2.
 
 ```bash
-python -m flight.two_marks trip --pretend                          # safe, no radio
-uv run --python 3.12 --with cflib==0.1.34 python -m flight.two_marks hover
-uv run --python 3.12 --with cflib==0.1.34 python -m flight.two_marks trip
+python -m flight.two_marks trip --drone 2 --pretend                          # safe, no radio
+uv run --python 3.12 --with cflib==0.1.34 python -m flight.two_marks hover --drone 2
+uv run --python 3.12 --with cflib==0.1.34 python -m flight.two_marks trip --drone 2
 ```
 
-It uses the drone's own Lighthouse numbers, with X 1 as zero, not the fan wall coordinates. If a base station or an X moves, change `X1` and `X2` in the file.
+On top of the checks below, it looks at each base station by itself. The limits are our guesses:
+
+| When | What | What it does |
+|---|---|---|
+| Before `go` | A station is heard less than 50% of the time | Won't fly |
+| Before `go` | A station is heard less than 80% of the time | Says so, but can fly |
+| Before `go` | Both were gone at once for more than 0.25 s | Won't fly |
+| In the air | The position jumps more than 10 cm between two readings | Lands gently over the newest reading. If that reading is false, it slides sideways as far as the jump |
+| In the air | One station is gone, the other still there | Flies on, and says so after landing |
+| In the air | Both gone for 0.5 s | Comes down level, may slide |
+
+It uses the drone's own Lighthouse numbers, with X 1 as zero, not the fan wall coordinates. If a base station or an X moves, change `MARKS` in the file.
+
+The jump check only looks sideways. A jump of more than 1 m cuts the motors, because of an older rule below, and the drone drops. So keep people and anything breakable at least 1.5 m from both X's. That distance is a guess, not measured.
 
 ## Phase 0 in front of the fans
 
