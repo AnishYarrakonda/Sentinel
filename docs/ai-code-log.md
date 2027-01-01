@@ -65,7 +65,12 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `docs/trust-model.md`, `sim/trust.py` | Changed by Claude: the trust model trained again with the rule that obeys the late second message, why that rule helps in one simulation and hurts in another, and a clearer picture | No new prompt from a person. Same work as Prompt 22 |
 | 31 Dec 2026 | `drones/fly_both.py`, `drones/landing_test.py`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `docs/lost-radio-test.md`, `README.md`, `warning/drone_app/README.md`, `.gitignore` and this log | Written and changed by Claude: a drone in `fly_both.py` that loses its radio is landed by our app on the drone, instead of dropping. It won't fly if the app doesn't answer. A new practice program and the steps for people to test that landing on a real drone. Simulation only | Prompt 24 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: in the air, `fly_both.py` lands both drones if a drone's landing app stops answering "I'm still here" for about a second. It used to trust a reading that keeps coming even if the app has stopped. The steps for the real landing test now say to start on X 1. Seven new tests. Simulation only | Prompt 25 below |
-| 31 Dec 2026 | `benchmarks/public_flights/`, `tests/test_public_flights.py`, and the new lines in `README.md` | All written by Claude: a side check of the wind formula and the wind network on two sets of public flights by other researchers, one indoors and one outdoors. Not our data, not our experiment | Prompt 26 below |
+| 31 Dec 2026 | `flight/flight.py`, `flight/safety.py`, `tests/test_flight.py`, `flight/README.md`, `README.md` and this log | Changed by Claude: the programs in `flight/` land every drone if a drone's landing app stops answering "I'm still here" in the air for about a second, the same rule as in `fly_both.py`. Seven new tests. Simulation only | Prompt 26 below |
+| 31 Dec 2026 | `claude_control/Code.gs`, `claude_control/index.html`, `claude_control/appsscript.json`, `claude_control/README.md`, `claude_control/pictures/`, `tests/claude_control/fake_google.js`, `tests/claude_control/code_test.js`, `tests/claude_control/page_check.js`, `tests/test_claude_control.py`, `README.md` and this log | All written by Claude: a web page on a Google Sheet to see what each of our three Claudes is doing, ask one to pause, set the order of jobs and answer questions, with its tests and setup steps. The pictures are of the page with pretend data. Tested on pretend data, not in Google yet. It controls no drone, fan or motor | Prompt 27 below |
+| 31 Dec 2026 | `drone_app/` (the programs, the page, its README and `browser_check.js`), `tests/test_drone_control_app.py`, the new `[drone_app]` group in `shared/settings.toml`, `README.md`, `.gitignore` and this log | All written by Claude: the drone control app, one screen to set up, check, fly, watch and stop a flight. It uses the flying and safety code in `flight/` as it was. Pretend drones only, and it can't open the radio. 43 new tests. Simulation only | Prompt 28 below |
+| 31 Dec 2026 | `drones/fly_both.py`, `shared/settings.toml`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `README.md` and this log | Changed by Claude: in `fly_both.py` each drone has its own start spot, read from the settings, and has to sit near it. Two drones are refused if the spots are missing, too close together or not confirmed by a person, or if a drone has no Lighthouse deck. The real spots are still unknown. Nine new tests. Simulation only | Prompt 29 below |
+| 31 Dec 2026 | `drone_app/steering.py` (new), `drone_app/pilot.py`, `drone_app/server.py`, `drone_app/web/page.js`, `drone_app/browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: changing the position, height and speed in the air, in the drone control app, for pretend drones only. 16 new tests. Simulation only. No person has approved it for a real drone | Prompt 28 below |
+| 31 Dec 2026 | `benchmarks/public_flights/`, `tests/test_public_flights.py`, and the new lines in `README.md` | All written by Claude: a side check of the wind formula and the wind network on two sets of public flights by other researchers, one indoors and one outdoors. Not our data, not our experiment | Prompt 30 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -241,7 +246,45 @@ The team captain asked for a different job to be done "before that". Claude took
 
 > docs/lost-radio-test.md should say where to put the drone: on X 1.
 
-**Prompt 26 (31 Dec 2026).**
+**Prompt 26 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
+
+> Make the programs in flight/ land every drone if a landing app stops answering in the air for about 1 second, the same way fly_both.py does. Simulation only.
+
+**Prompt 27 (31 Dec 2026).** A team member asked for it, and that member's Claude wrote the instructions. They are long, so these are the parts that decided the design:
+
+> One app to control all three Claudes, with the coding done on [another team member's] account. It has to look great, run smoothly, and let people change the controls to suit themselves.
+
+> A Google Sheet called "CLAUDE CONTROL" in the Sentinel folder, with a web page made in Google Apps Script attached to it.
+
+> Show three separate states: "Saved", "Seen by <Claude>, <time>", "Done". Never show "Paused" before that Claude has written that it paused.
+
+> Smallest permission: only the sheet it's attached to (spreadsheets.currentonly). No Drive, mail or outside web access.
+
+> Use LockService for every write, and find rows by ID, never by row number, so two people can't overwrite each other. Show sheet text as text, never as HTML.
+
+**Prompt 28 (31 Dec 2026).** Written by another team member's Claude after that team member asked for a drone control app. The main parts:
+
+> One screen on a Mac that replaces the flying commands pasted into Terminal. Path, speed, height, land, stop, battery and signal. It should look great and feel smooth. Simulation only. Don't connect to a drone or open the radio.
+
+> Use flight/flight.py (Flight), flight/safety.py and the plans in flight/paths.py and flight/two_marks.py as they are. Don't write a second flight loop or copy a rule.
+
+> ENTER or Ctrl+C once lands gently, a second time cuts the motors, however long after. The LAND button counts as the same press, in the same counter.
+
+> If the page closes, freezes or stops talking to the program for about 1 second in the air, the drones land gently.
+
+> A person types go for every flight. No go button, no saved go, no automatic next flight.
+
+> Changing speed, height or position in the air is new flying behaviour. Build it for pretend drones only. The safety checks must follow the changed target. Smooth means the target speeds up and slows down gently and stops when the key or mouse is let go.
+
+**Prompt 29 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
+
+> Give each drone its own start spot in fly_both.py, read from the settings, with a safe gap between them. Each drone must read within 0.2 m of its own spot. Simulation only.
+
+The review that asked for it added:
+
+> Make the program refuse two real drones until a person marks the spots as confirmed in the settings.
+
+**Prompt 30 (31 Dec 2026).**
 
 > Is there any other large-scale work that you can automate for me? You know, because I have Macs, I want to do it really thoroughly, even if we might waste a little bit of usage for diminishing returns. Still, any return is better. So, like, using a bunch of agents to research something or code something and do some kind of good research like that.
 

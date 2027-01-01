@@ -15,6 +15,7 @@ from flight.flight import ERRORS_BEFORE_SILENCE, Flight, run
 from flight.paths import make_plans
 from flight.pretend import PretendDrone, PretendTime
 from flight.room_check import room_problems
+from flight.safety import app_silent
 from shared.coordinates import follower_spot, scout_spot
 from shared.gust_log import read
 from shared.settings import SettingUnknown, load
@@ -498,6 +499,82 @@ class AbortTests(unittest.TestCase):
             air.listen()
             found = air.flight.problems_before_takeoff(1e6)
             self.assertTrue(any(words in text for text in found), found)
+
+    def stop_app(self, air, drone):
+        """Its landing app does nothing any more, but its readings still arrive."""
+        drone.landing = None
+        self.stopped_s = air.flight.seconds()
+
+    def test_app_that_stops_in_the_air_lands_every_drone(self):
+        # Either drone, during the climb and on the path
+        for role in ('scout', 'follower'):
+            for when in (0.5, 8):
+                with self.subTest(role=role, when=when):
+                    air = Air()
+                    air.at(when, lambda: self.stop_app(air, air.drones[role]))
+                    self.check(air, role + ' has a landing app that stopped answering')
+                    self.assertEqual(len(air.events('problem')), 1)
+                    for event in air.events('landing'):
+                        began = (event['sender_time_shared_us'] - air.flight.took_off_us) / 1e6
+                        self.assertAlmostEqual(began - self.stopped_s, 1.1, delta=0.2)
+
+    def test_a_drone_flying_alone_lands_too(self):
+        air = Air(roles=('follower',))
+        air.at(8, lambda: self.stop_app(air, air.follower))
+        self.assertIn('stopped answering', air.fly().stopped_early)
+        self.assertTrue(air.follower.landed_softly)
+        self.assertIsNone(air.follower.dropped_from)
+
+    def test_a_few_missing_answers_change_nothing(self):
+        air = Air()
+        answer = air.follower.answer
+        air.set_at(8, air.follower, answer=lambda data: None)
+        air.set_at(8.7, air.follower, answer=answer)
+        self.assertIsNone(air.fly().stopped_early)
+        self.assertEqual(air.events('problem'), [])
+
+    def test_our_own_delay_is_not_blamed_on_the_app(self):
+        air = Air()
+        air.listen()
+        state, now = air.flight.drones['follower'], air.world.now_us()
+        state.app_us, state.asked_us = now - 5_000_000, None      # asked nothing for 5 seconds
+        self.assertFalse(app_silent(state, now))
+        state.asked_us = now - 900_000
+        self.assertFalse(app_silent(state, now))
+        state.asked_us = now - 1_100_000
+        self.assertTrue(app_silent(state, now))
+        air = Air()
+        air.at(8, lambda: air.world.sleep(1.6))
+        self.check(air, 'the computer got stuck')
+        self.assertFalse(any('stopped answering' in line for line in air.said))
+
+    def test_app_that_stops_during_the_landing_still_lands(self):
+        air = Air()
+        air.at(8, lambda: air.typed.append('\n'))
+        air.at(8.2, lambda: self.stop_app(air, air.follower))
+        self.check(air, 'ENTER')
+        self.assertTrue(any('stopped answering' in line for line in air.said))
+
+    def test_enter_twice_still_cuts_after_an_app_stops(self):
+        air = Air()
+        air.at(8, lambda: self.stop_app(air, air.follower))
+        air.at(9.6, lambda: air.typed.extend(['\n', '\n']))
+        self.check(air, 'MOTORS CUT', follower='cut', scout='cut')
+
+    def test_app_that_stops_just_before_go_keeps_every_drone_down(self):
+        air = Air()
+        self.assertEqual(air.listen(), [])
+        air.follower.landing = None
+        state = air.flight.drones['follower']
+        run(air.flight, lambda: air.world.now_us() - state.app_us > 950_000, air.sleep)
+        self.assertEqual(air.flight.problems_before_takeoff(5_000_000), [])   # not noticed yet
+        air.flight.take_off()
+        run(air.flight, sleep=air.sleep)
+        self.assertIn('stopped answering', air.flight.stopped_early)
+        for drone in air.drones.values():
+            self.assertEqual(drone.highest, 0.0)
+            self.assertNotIn('position', drone.modes)
+            self.assertTrue(drone.locked)
 
     def test_drone_clock_restart_does_not_end_the_program(self):
         air = Air()
