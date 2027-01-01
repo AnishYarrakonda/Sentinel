@@ -37,9 +37,10 @@ HALF_TURN = np.diag([-1.0, -1.0, 1.0])
 
 # readings has one row per moment, in the order of estimator.wind.INPUTS.
 # wind is one number for a steady flight, one for each moment in delivery.py, and
-# None for the flights where it swings. keep, if given, marks the moments to answer.
-Flight = namedtuple('Flight', 'name vehicle path controller wind rate_hz readings keep',
-                    defaults=[None])
+# None for the flights where it swings. keep, if given, marks the moments to answer,
+# and level the moments when the drone isn't climbing or coming down either.
+Flight = namedtuple('Flight', 'name vehicle path controller wind rate_hz readings keep level',
+                    defaults=[None, None])
 
 
 def readings_from(t, v, R, motors, gyro=None):

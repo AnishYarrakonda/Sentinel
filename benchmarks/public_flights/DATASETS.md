@@ -7,12 +7,12 @@ Searched by Claude. "Opened" means the files or the paper were opened. "Web page
 | Flights | Why |
 |---|---|
 | Neural-Fly, [doi:10.1126/scirobotics.abm6597](https://doi.org/10.1126/scirobotics.abm6597) (opened) | Indoor fan wall, 41 flights, 9 steady wind strengths and a swinging one, motor commands, attitude and speed. Educational use only, files not shared here |
+| Package delivery drone, Rodrigues and others, [doi:10.1184/R1/12683453](https://doi.org/10.1184/R1/12683453) (opened) | 196 outdoor flights on 17 days with a wind sensor on the drone. CC BY 4.0. No motor readings, and the sensor's direction turned out unreliable, so we used only its strength |
 
 ## Worth trying next
 
 | Flights | Good | Missing |
 |---|---|---|
-| Package delivery drone, Rodrigues and others, [doi:10.1184/R1/12683453](https://doi.org/10.1184/R1/12683453) (paper opened) | 209 outdoor flights with a real wind sensor on the drone, attitude, speed, acceleration. Listed as CC BY | No motor readings. About 5 readings a second, so no 100 ms window |
 | PARASITE, Schön and others, [doi:10.5281/zenodo.18268508](https://doi.org/10.5281/zenodo.18268508) (web page) | Motor speeds and attitude beside mast wind sensors. CC BY 4.0 | Hover only. Readings a second and number of flights unknown |
 | Wind tunnel flights, Kistner and others, [doi:10.5281/zenodo.10047739](https://doi.org/10.5281/zenodo.10047739) (web page) | Small drone in a wind tunnel with a measured wind and gusts. CC BY 4.0 | Only acceleration is listed |
 | DJI Air 3S hovers, Polle and others, [doi:10.5281/zenodo.19098691](https://doi.org/10.5281/zenodo.19098691) (web page) | 50 hovers beside a wind sensor. CC BY 4.0 | Attitude only |

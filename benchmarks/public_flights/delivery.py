@@ -14,6 +14,8 @@ like our scout. In most of them it is climbing or coming down. Score: average ov
 flights, then over days.
 
 windy_days   Also shown: train on the calmer days, test on the four windiest.
+hovering     Added AFTER seeing the main result: the same answers, scored only at
+             moments when the drone isn't climbing or coming down either (under 0.5 m/s).
 
 WHAT CHANGED, AND WHY. The first version (commit 5953974) scored the wind's
 direction too, while cruising as well. We ran it once, with one repeat, and the
@@ -55,7 +57,9 @@ FLYING_ABOVE_M = 5
 LARGEST_POWER_W = 1000                 # only sets the scale of the stand-in
 LONGEST_GAP_S = 0.5
 ALMOST_STILL_M_S = 1.0
+LEVEL_M_S = 0.5
 FEWEST_MOMENTS = 100
+FEWEST_LEVEL = 30
 
 
 def matrix(q):
@@ -99,7 +103,8 @@ def read_flight(folder, row):
     gaps = np.concatenate([[True], np.diff(a['time']) > LONGEST_GAP_S])
     since = np.arange(len(gaps)) - np.maximum.accumulate(np.where(gaps, np.arange(len(gaps)), 0))
     keep &= since >= LENGTH - 1
-    return Flight(row['flight'], 'matrice', row['route'], row['date'], wind, 7, readings, keep)
+    return Flight(row['flight'], 'matrice', row['route'], row['date'], wind, 7, readings, keep,
+                  np.abs(a['velocity'][:, 2]) < LEVEL_M_S)
 
 
 def load(folder):
@@ -214,15 +219,18 @@ def run_split(job):
     for method, fit in METHODS.items():
         answer, _ = fit(training, checking, LENGTH, seed)
         for f in tested:
-            error = methods.typical(answer(methods.windows(f, LENGTH)), methods.true_wind(f, LENGTH))
-            rows.append({'test': test, 'group': day(f), 'seed': seed, 'history_ms': 1300,
-                         'method': method, 'flight': f.name, 'error': error})
+            missed = answer(methods.windows(f, LENGTH)) - methods.true_wind(f, LENGTH)
+            basics = {'group': day(f), 'seed': seed, 'history_ms': 1300, 'method': method, 'flight': f.name}
+            rows.append(basics | {'test': test, 'error': methods.typical(missed, 0)})
+            level = f.level[f.keep]
+            if test == 'new_day' and level.sum() >= FEWEST_LEVEL:
+                rows.append(basics | {'test': 'hovering', 'error': methods.typical(missed[level], 0)})
     return rows
 
 
 def summary(rows):
     out = {}
-    for test in ('new_day', 'windy_days'):
+    for test in ('new_day', 'hovering', 'windy_days'):
         mine = [r for r in rows if r['test'] == test]
         out[test] = {m: float(group_errors(mine, m)[1].mean()) for m in METHODS}
         out[test]['flights'] = len({r['flight'] for r in mine})
