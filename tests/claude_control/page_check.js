@@ -139,14 +139,33 @@ async function realCode(browser) {
   await clock.clock.runFor(600000); await clock.waitForTimeout(200); assert.equal(wait.calls.length, 1);
   say('it reads the sheet every minute, and not at all while the page is hidden');
 
+  const window2 = await open(browser, { viewport: { width: 1000, height: 620 } }, join(g, wait));
+  await window2.getByText('You are Anish.').waitFor(); await card(window2, 'Vedhanth').getByRole('button', { name: "Pause Vedhanth's Claude" }).click();
+  await window2.waitForTimeout(400); assert.ok(g.rows('Orders').some(r => r[3] === 'Vedhanth' && r[4] === 'PAUSE'));
+  say('a pause works at the size of the sheet\'s window');
+
   const locked = await open(browser, {}, join(fakeGoogle({ noSheet: 'throws' }), wait));
   await locked.getByText('The page can\u2019t reach its sheet').waitFor(); assert.equal(await locked.getByText('DEMO').count(), 0);
   say('if the small permission does not work, the page says stop');
 
 }
 
-/* ---- Part 2: the DEMO, on a phone and a laptop, light and dark ---- */
+/* ---- Part 2: the DEMO, on a phone, a laptop and in the sheet's window, light and dark ---- */
 async function demo(browser) {
+  for (const colorScheme of ['light', 'dark']) {
+    const { log } = (g => { g.api.openPage(); return g; })(fakeGoogle()), { width, height } = log.windows[0].page;
+    const p = await open(browser, { viewport: { width, height }, colorScheme, reducedMotion: 'reduce', deviceScaleFactor: pictures ? 2 : 1 });
+    await p.getByRole('button', { name: 'Vedhanth', exact: true }).click(); await p.getByText('You are Vedhanth.').waitFor(); await p.waitForTimeout(300);
+    if (pictures) await p.screenshot({ path: path.join(pictures, 'window-' + colorScheme + '.png') });
+    for (const size of ['Normal', 'Very large']) {
+      await p.getByRole('button', { name: 'Settings' }).click(); await p.getByRole('radio', { name: size }).check(); await p.waitForTimeout(50);
+      const b = await p.locator('#settings').boundingBox(); assert.ok(b.y >= 0 && b.y + b.height <= height, 'the settings fit in the window');
+      await p.getByRole('button', { name: 'Close' }).click(); assert.ok(await wide(p), 'sideways scroll in the window');
+    }
+    assert.ok(await card(p, 'Vedhanth').getByText('To stop it at once').isVisible());
+    await p.getByRole('heading', { name: 'What this page can\'t do' }).scrollIntoViewIfNeeded(); assert.ok(await p.getByText('It never controls a drone').isVisible());
+    say('DEMO in the sheet\'s window, ' + width + ' by ' + height + ' px, ' + colorScheme);
+  }
   for (const width of [375, 1280]) for (const colorScheme of ['light', 'dark']) {
     const p = await open(browser, { viewport: { width, height: width === 375 ? 812 : 860 }, colorScheme, reducedMotion: 'reduce', hasTouch: width === 375, deviceScaleFactor: pictures ? 2 : 1 });
     await p.getByRole('button', { name: 'Vedhanth', exact: true }).click(); await p.getByText('You are Vedhanth.').waitFor(); await p.waitForTimeout(300);
