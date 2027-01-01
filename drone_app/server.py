@@ -117,7 +117,7 @@ def make_server(word, port, news, pass_on):
             self.send_header('Connection', 'close')
             self.end_headers()
             self.close_connection = True
-            info = frame = -1
+            info = frame = 0                 # a page can come before the first news: it waits
             try:
                 while not news.over:
                     lines, info, frame = news.after(info, frame)

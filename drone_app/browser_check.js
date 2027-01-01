@@ -35,8 +35,11 @@ async function start(browser, size = {width: 1440, height: 860}, more = {}) {
       await page.waitForFunction(() => !document.getElementById('check').disabled);
       await wait(400); await page.click('#check');
     },
+    async asking() {        // the page puts the cursor in the box a moment after it asks
+      await own.reach('asking'); await page.waitForFunction(() => document.activeElement.id === 'go');
+    },
     async fly(flight) {
-      await own.ready(flight); await own.reach('asking');
+      await own.ready(flight); await own.asking();
       await page.keyboard.type('go'); await page.keyboard.press('Enter'); await own.reach('flying');
     },
     presses: () => page.evaluate(() => info.presses),
@@ -75,7 +78,7 @@ const CHECKS = {
     await a.picture('5-landing'); await a.reach('over'); await a.end();
   },
   async 'go held down'(browser) {
-    const a = await start(browser); await a.ready('hover'); await a.reach('asking'); await a.page.keyboard.type('go');
+    const a = await start(browser); await a.ready('hover'); await a.asking(); await a.page.keyboard.type('go');
     for (let n = 0; n < 40; n++) { await a.page.keyboard.down('Enter'); await wait(30); }
     await a.page.keyboard.up('Enter');
     say(await a.stage() === 'flying' && await a.presses() === 0, 'holding the ENTER after go does not land it'); await a.end();
@@ -173,7 +176,7 @@ const CHECKS = {
     const size = +await a.page.inputValue('#slider-size');
     say(size < 1.2 && !await a.page.isDisabled('#check'), `the helix slider stops at ${size} m, where the checks stop it`);
     await a.page.click('[data-id=hover]'); await wait(300);
-    await a.ready('hover'); await a.reach('asking'); await a.page.keyboard.type('yes'); await a.page.keyboard.press('Enter');
+    await a.ready('hover'); await a.asking(); await a.page.keyboard.type('yes'); await a.page.keyboard.press('Enter');
     await a.reach('blocked'); say(true, 'a wrong word does not fly'); await a.end();
   }};
 
