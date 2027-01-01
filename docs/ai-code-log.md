@@ -67,6 +67,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: in the air, `fly_both.py` lands both drones if a drone's landing app stops answering "I'm still here" for about a second. It used to trust a reading that keeps coming even if the app has stopped. The steps for the real landing test now say to start on X 1. Seven new tests. Simulation only | Prompt 25 below |
 | 31 Dec 2026 | `flight/flight.py`, `flight/safety.py`, `tests/test_flight.py`, `flight/README.md`, `README.md` and this log | Changed by Claude: the programs in `flight/` land every drone if a drone's landing app stops answering "I'm still here" in the air for about a second, the same rule as in `fly_both.py`. Seven new tests. Simulation only | Prompt 26 below |
 | 31 Dec 2026 | `claude_control/Code.gs`, `claude_control/index.html`, `claude_control/appsscript.json`, `claude_control/README.md`, `claude_control/pictures/`, `tests/claude_control/fake_google.js`, `tests/claude_control/code_test.js`, `tests/claude_control/page_check.js`, `tests/test_claude_control.py`, `README.md` and this log | All written by Claude: a web page on a Google Sheet to see what each of our three Claudes is doing, ask one to pause, set the order of jobs and answer questions, with its tests and setup steps. The pictures are of the page with pretend data. Tested on pretend data, not in Google yet. It controls no drone, fan or motor | Prompt 27 below |
+| 31 Dec 2026 | `drone_app/` (the programs, the page, its README and `browser_check.js`), `tests/test_drone_control_app.py`, the new `[drone_app]` group in `shared/settings.toml`, `README.md`, `.gitignore` and this log | All written by Claude: the drone control app, one screen to set up, check, fly, watch and stop a flight. It uses the flying and safety code in `flight/` as it was. Pretend drones only, and it can't open the radio. 43 new tests. Simulation only | Prompt 28 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -257,3 +258,15 @@ The team captain asked for a different job to be done "before that". Claude took
 > Smallest permission: only the sheet it's attached to (spreadsheets.currentonly). No Drive, mail or outside web access.
 
 > Use LockService for every write, and find rows by ID, never by row number, so two people can't overwrite each other. Show sheet text as text, never as HTML.
+
+**Prompt 28 (31 Dec 2026).** Written by another team member's Claude after that team member asked for a drone control app. The main parts:
+
+> One screen on a Mac that replaces the flying commands pasted into Terminal. Path, speed, height, land, stop, battery and signal. It should look great and feel smooth. Simulation only. Don't connect to a drone or open the radio.
+
+> Use flight/flight.py (Flight), flight/safety.py and the plans in flight/paths.py and flight/two_marks.py as they are. Don't write a second flight loop or copy a rule.
+
+> ENTER or Ctrl+C once lands gently, a second time cuts the motors, however long after. The LAND button counts as the same press, in the same counter.
+
+> If the page closes, freezes or stops talking to the program for about 1 second in the air, the drones land gently.
+
+> A person types go for every flight. No go button, no saved go, no automatic next flight.

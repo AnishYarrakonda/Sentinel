@@ -1,0 +1,80 @@
+# The drone control app
+
+One screen to pick a flight, check the drone, fly it, watch it and stop it. **PRETEND DRONES ONLY.** Nothing in this folder can open the radio, and real flights are off.
+
+**Tested in simulation only.** The pretend drone's numbers are made up, so nothing on the screen is ever a result.
+
+## Start it
+
+From the main folder:
+
+```bash
+uv run --python 3.12 python -m drone_app
+```
+
+The page opens by itself. Keep the Terminal window open. Ctrl+C there closes the app when the drone is on the ground.
+
+## Fly
+
+1. Pick the drone, the flight and the numbers. The path redraws as you move a slider. A slider stops where the checks would say no.
+2. Press **Run the checks**. If something is wrong, it says what, and what to do.
+3. Type `go` and press ENTER. There is no go button, and nothing ever takes off by itself.
+4. Watch it. It lands by itself at the end.
+
+"Practice a problem" gives the pretend drone a problem, such as a low battery or a push in the air.
+
+## Stop
+
+| You do this in the air | What happens |
+|---|---|
+| ENTER or Ctrl+C, on the page or in Terminal, or the LAND button | Lands gently |
+| Any one of those a second time, however long after | The motors stop and it drops |
+| Close, hide or freeze the page for 1 second | Lands gently |
+| Close the Terminal window | Lands gently |
+
+Keep the page where you can see it. If another tab or window covers all of it, the browser stops drawing it, and that counts as hidden. The 1 second is our guess (`drone_app.page_gone_s`).
+
+Holding a key counts once. The ENTER that sends `go` doesn't count.
+
+## How it works, simply
+
+- **It has no flying code of its own.** It calls `fly()` in `flight/fly_path.py`, the same function the Terminal commands use. So the checks, the question, the safety rules and the landing are the same ones, from `flight/`.
+- **A button press is turned into an empty line,** exactly what ENTER in Terminal makes. That's why all the ways to stop count together.
+- **Two programs run at once.** One flies and one runs the web page, so a slow page can't slow down the 50 commands a second. The flying one never waits for the page.
+- **The page has to prove that it's awake.** Each picture of the flight has a number, and the page sends back the number of the last one it really drew. If that's more than 1 second old, the drone lands. A page that is closed, hidden or frozen draws nothing, so one rule covers all three.
+- **The pretend drone runs at real speed.** In our tests, pretend time jumps ahead. Here it follows the clock, and if the computer gets stuck, the drone goes on without us, like a real one would.
+- **Only this computer can use it.** It listens on 127.0.0.1, and every command needs a random word made at each start, so another web page can't send one.
+
+| File | What it does |
+|---|---|
+| `__main__.py` | Starts both programs and opens the page |
+| `pilot.py` | Runs the flight, and passes on what people press |
+| `setups.py` | Turns the sliders into the plans from `flight/`, and finds how far each slider may go |
+| `checks.py` | Advice for each failed check. It decides nothing |
+| `pretend.py` | The real-speed clock, and the problems to practice |
+| `server.py` | The web server |
+| `web/` | The page. `page.js` starts with the part about stopping |
+| `browser_check.js` | Checks the page in a real browser and measures it (needs Node and Playwright) |
+
+## Settings
+
+They are in `[drone_app]` in `shared/settings.toml`. `real_flights_allowed` is a safety switch that only a person changes. The app has no real flights yet, so it does nothing even if someone turns it on.
+
+Colors, keys and saved setups are kept by the browser on that computer.
+
+## Measured, in simulation
+
+On a 4-core Linux computer in Chromium, 31 Dec 2026. Not measured on a Mac, or in Safari.
+
+| What | Number |
+|---|---|
+| Pictures a second | 60, longest gap 17 ms |
+| Commands a second | 50, longest gap 21 ms |
+| From a press to the flight acting on it, with the page kept 70% busy | 20 ms at most, in 4 presses |
+| From closing, hiding or freezing the page to landing | about 1 second |
+
+## Not finished
+
+- Real flights. They need a person's yes, a review and every refusal the Terminal commands have.
+- Two drones at once. Each drone needs its own start spot first.
+- Changing the speed, height or position in the air.

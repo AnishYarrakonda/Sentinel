@@ -23,6 +23,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `drones/landing_test.py` | Practice program. One drone hovers low, then stops hearing us, to test that it lands by itself. Read [the steps](docs/lost-radio-test.md) first. |
 | `shared/` | Settings, coordinates, clocks, the warning message and the log files. Every number lives in `shared/settings.toml`. |
 | `flight/` | Flies one or two drones along a path, with the safety rules and the log. |
+| `drone_app/` | The drone control app: one screen to set up, fly and stop a flight. **Pretend drones only.** |
 | `warning/` | Carries warnings to the follower by either of two routes, and tests both routes. |
 | `sim/` | Runs a complete pretend gust to test our code. Its numbers are made up and are never a result. `sim.fly_room` flies in a pretend copy of our room, and `sim.trouble` shows where a drone ends up there if something goes wrong. `sim.warning_map` shows when a warning helps and when it comes too late. |
 | `analysis/` | Checks the logs, applies the discard rules, and works out the answers and charts. Its README lists the choices a person has to approve. |
@@ -58,6 +59,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
 | `flight/gust_session.py` | Yes, 35 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
 | `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 39 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
+| `drone_app/` | Yes, 43 tests with a pretend drone, and checks in a real browser | No | No. It has no real flights |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The drones' app builds, but isn't on a drone | No |
 | `claude_control/` | Yes, 21 tests on a pretend Google Sheet, and the page in a real browser with pretend data | Not in Google yet | Never. It has nothing to do with flying |
 
@@ -110,6 +112,14 @@ For a whole session of 18 gusts:
 ```bash
 uv run --python 3.12 python -m rig.run
 ```
+
+## The drone control app, with a pretend drone (safe, nothing moves)
+
+```bash
+uv run --python 3.12 python -m drone_app
+```
+
+It opens a page where you pick a flight, run the checks, type `go`, watch it and land it. **Pretend drones only. It can't reach a real drone.** See [drone_app/README.md](drone_app/README.md).
 
 ## Fly both drones (practice only)
 
