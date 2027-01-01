@@ -96,7 +96,20 @@ If a choice changes the approved analysis, ask the SRC before using it as the ma
 
 Only laps that are alike count for drift: not the first or last one in still air, and none before the wind is steady. The repeat gusts can be read before Phase 0 has given the battery range and the wind limit. The checker then says those rules weren't checked. Main tests still stop without them.
 
-`phase0_suggested_settings.csv` lists numbers to copy into `settings.toml`. A person checks them first.
+`phase0_suggested_settings.csv` lists numbers to copy into `settings.toml`. A person checks them first. Each gust type gets its own travel time, because the flaps stay open for different times and the wind may rise differently.
+
+**How the test wind is picked.** It is the slowest fan speed, with every fan on, that passes all of these:
+
+| Rule | Setting | State |
+|---|---|---|
+| The scout spot gets at least 2 m/s | `wind.scout_spot_at_least_m_s` | The number is in the plan. Using it here is proposed |
+| The wind adds at least 2 cm of drift | `analysis.drift_at_least_m` | Proposed |
+| The added drift is at least 3 times the lap-to-lap spread in still air | `analysis.drift_large_times_spread` | Proposed |
+| In wind, laps differ by at most 25% of the average drift | `analysis.drift_max_spread_share` | Proposed |
+| No safety stop and no tilt limit | `[limits]` | Plan and proposed |
+| The path is a line, circle or ellipse, not the helix | `paths.main_test_paths` | Decided 29 Dec (TD90) |
+
+The best path is the one whose drift repeats best at that speed. The summary also says why each slower speed was left out. If the wind at the scout spot wasn't measured at a speed where a path passed, it picks nothing and asks for that measurement, because a guess could pick the wrong speed.
 
 ## What it can't do
 

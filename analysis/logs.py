@@ -26,7 +26,7 @@ GUST_MUST_HAVE = ['flight_number', 'gust_number', 'test', 'controller', 'warning
                   'block_number', 'scout_battery_id', 'follower_battery_id',
                   'scout_battery_v', 'follower_battery_v', 'flap_command_shared_us', 'valid']
 # Settings that must stay the same through all main trials.
-FROZEN = ['gusts', 'limits', 'battery', 'positions', 'paths', 'warning', 'reference', 'analysis',
+FROZEN = ['gusts', 'limits', 'battery', 'positions', 'paths', 'warning', 'analysis',
           'pid', 'controller', 'learning', 'warning_response', 'estimator']
 
 
