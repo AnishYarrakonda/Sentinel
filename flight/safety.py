@@ -18,6 +18,7 @@ from warning.packets import LANDING
 
 STEPS = {'waiting': 0, 'flying': 0, 'landing': 1, 'level': 2, 'down': 3, 'off': 3,
          'alone': 3}
+APP_SILENT_US = 1_000_000  # land if our app leaves us without an answer this long
 FLIPPED = 0b11100000       # the drone's own flags for tumbled, locked and crashed
 
 WHAT_HAPPENS = {'landing': 'Landing.', 'level': 'It comes down level and may slide.',
@@ -62,6 +63,15 @@ def distance(a, b):
     return math.dist(a, b) if all(map(math.isfinite, a)) else math.nan
 
 
+def app_silent(state, now_us):
+    """True if our landing app has left "I'm still here" without an answer for too long.
+
+    It counts from the first one without an answer. So if our own program got stuck and
+    asked nothing for a while, that isn't blamed on the app.
+    """
+    return state.asked_us is not None and now_us - state.asked_us > APP_SILENT_US
+
+
 def find_trouble(settings, state, now_us):
     """(what is wrong, what that drone should do), or None if it's fine.
 
@@ -97,4 +107,7 @@ def find_trouble(settings, state, now_us):
     if state.doing == 'flying' and state.low_since_us is not None and (
             now_us - state.low_since_us > get('flight.low_battery_for_s') * 1e6):
         return 'has a low battery (%.2f V)' % reading['battery_v'], 'landing'
+    # It still flies fine, but nothing would land it if it lost its radio now.
+    if app_silent(state, now_us):
+        return 'has a landing app that stopped answering', 'landing'
     return None

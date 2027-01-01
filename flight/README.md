@@ -111,6 +111,7 @@ The motors are locked after every flight. Turn each drone off and on before the 
 | No readings for 1 second | Lands gently, if it can still hear us | Lands gently |
 | Lighthouse gone for 0.5 s, or a broken sideways position | Comes down level, may slide | Lands gently |
 | Battery under 3.6 V for 1 second | Lands gently | Lands gently |
+| Our landing app stops answering for about 1 second | Lands gently | Lands gently |
 | Broken height or tilt reading | Motors cut. It can't land without them | Lands gently |
 | Flipped, 1 m off its spot, or nearly at the ceiling | Motors cut | Lands gently |
 | Radio gone completely | Lands by itself, with our app on it. See below | Lands gently |
@@ -126,7 +127,7 @@ The drone lands by itself. The maker's software can't do that, so it needs our a
 
 Once it starts landing it ignores flying commands, even if the radio comes back. The emergency stop (ENTER twice) still works, **but only if the drone can hear it. With the radio gone, nobody can stop it, so stay clear.**
 
-**It still drops if** our app isn't on it, the battery dies, or it doesn't know its own height. These programs check for the app before `go` and refuse to fly without it.
+**It still drops if** our app isn't on it, the battery dies, or it doesn't know its own height. These programs check for the app before `go` and refuse to fly without it. In the air, they land every drone if an app stops answering. The second is counted from the first "I'm still here" without an answer, so a delay in our own program isn't blamed on the app.
 
 If our own program keeps failing, it stops talking on purpose, so the drones land by themselves. It keeps the radio open until they must be down, because closing the radio sends "no thrust".
 
