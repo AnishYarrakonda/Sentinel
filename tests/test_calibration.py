@@ -244,6 +244,36 @@ class OneDroneTest(Case):
                 self.assertEqual(code, 1)
                 self.assertRegex(self.said.getvalue(), 'SAFETY HOLD|calibration run')
 
+    def real_main(self, what, hardware, **changes):
+        """The real command with both safety holds lifted in memory only. hardware stands in for
+        everything that opens a port or the radio, so it is called only if every check passed."""
+        ready = sim_settings(READY | {'fans.full_wall_allowed': True} | changes)
+        more = ['--early', '150'] if what == 'brace' else []
+        with mock.patch.object(phase0, 'load', return_value=ready), \
+                mock.patch.object(phase0, 'with_real_hardware', side_effect=hardware) as opened:
+            code = self.quiet(phase0.main, [what, '--path', 'line', '--percent', '60', '--gusts',
+                                            '1', '--battery', 'B1', '--out', self.folder,
+                                            '--real', *more])
+        return code, opened
+
+    def test_every_real_gust_flight_passes_its_checks(self):
+        for what in phase0.GUSTS:
+            with self.subTest(what):
+                code, opened = self.real_main(what, lambda *_: 0)
+                self.assertEqual(code, 0, self.said.getvalue())
+                opened.assert_called_once()
+                self.assertEqual(opened.call_args.args[1], phase0.roles_for(what))
+
+    def test_either_safety_hold_stops_every_real_gust_flight(self):
+        for what in phase0.GUSTS:
+            for hold, words in (('fans.full_wall_allowed', 'SAFETY HOLD'),
+                                ('flight.phase_0_page_approved', 'not approved')):
+                with self.subTest(what, hold=hold):
+                    code, opened = self.real_main(what, AssertionError, **{hold: False})
+                    self.assertEqual(code, 1)
+                    self.assertIn(words, self.said.getvalue())
+                    opened.assert_not_called()
+
     def test_too_many_laps_refuse(self):
         self.assertEqual(self.quiet(phase0.main, ['path', '--path', 'helix', '--laps', '20',
                                                   '--out', self.folder]), 1)
