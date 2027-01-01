@@ -63,6 +63,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `flight/two_marks.py`, `tests/test_two_marks.py`, `flight/README.md`, `warning/drone_app/README.md` | Changed by Claude: the practice flight between the X's works for either drone, refuses on a weak base station signal and lands if the position jumps. Simulation only | Prompt 23 below |
 | 31 Dec 2026 | `flight/README.md` | Corrected by Claude after a review: when the position jumps, the drone lands over the newest reading, which can be a false one. Words only, no code | Prompt 23 below |
 | 31 Dec 2026 | `docs/trust-model.md`, `sim/trust.py` | Changed by Claude: the trust model trained again with the rule that obeys the late second message, why that rule helps in one simulation and hurts in another, and a clearer picture | No new prompt from a person. Same work as Prompt 22 |
+| 31 Dec 2026 | `drones/fly_both.py`, `drones/landing_test.py`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `docs/lost-radio-test.md`, `README.md`, `warning/drone_app/README.md`, `.gitignore` and this log | Written and changed by Claude: a drone in `fly_both.py` that loses its radio is landed by our app on the drone, instead of dropping. It won't fly if the app doesn't answer. A new practice program and the steps for people to test that landing on a real drone. Simulation only | Prompt 24 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -227,3 +228,7 @@ The team captain asked for a different job to be done "before that". Claude took
 **Prompt 23 (31 Dec 2026), the part of the message about this program.**
 
 > [...] run the X1 to X2 test for drone 2
+
+**Prompt 24 (31 Dec 2026).** No separate message from a person. It was job 3 in the team's setup doc, written by another team member's Claude: "Make fly_both.py use our landing app when a drone loses its radio. A person has to put the app on both drones first." The row in the team's task list adds:
+
+> Include a way to test the landing on a lost radio, which hasn't been tried in flight.
