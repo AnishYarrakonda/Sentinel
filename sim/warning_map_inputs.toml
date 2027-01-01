@@ -1,0 +1,121 @@
+# What sim/warning_map.py needs to know about the wind, the drone and the warning.
+#
+# EVERY NUMBER HERE IS A GUESS TODAY. After Phase 0, put in the measured numbers and change
+# "where" from "GUESS: ..." to "measured: ..." with the date and the run it came from.
+#   middle      the value used for the map
+#   low, high   how wrong it could be. For a measured number, use its 95% range
+#   from_phase_0 = true means it has to be measured before a prediction can be frozen
+#
+# Don't change a number to make the warning look better. Change it only because something was measured.
+
+[wind_at_scout_m_s]
+middle = 2.5
+low = 2.0
+high = 3.5
+from_phase_0 = true
+where = "GUESS: October estimate. The low end is the least wind the plan allows at the scout spot"
+
+[front_speed_share]            # how fast the front of the gust travels, divided by the wind at the scout spot
+middle = 1.0
+low = 0.5
+high = 1.1
+from_phase_0 = true
+where = "GUESS: same as sim.front_speed_m_s. Fresh air pushing into still air can move at about half its own speed"
+
+[follower_wind_share]          # wind at the follower spot divided by wind at the scout spot, fans all on
+middle = 0.65
+low = 0.45
+high = 0.95
+from_phase_0 = true
+where = "GUESS: the shape in sim/wind.py, with the follower at 1.20 m, near the top edge of the wind"
+
+[rise_ms]                      # how gradually the wind builds
+middle = 60
+low = 40
+high = 250
+from_phase_0 = true
+where = "GUESS: same as sim.rise_ms"
+
+[flap_opening_ms]
+middle = 80
+low = 50
+high = 100
+from_phase_0 = true
+where = "GUESS: same as sim.flap_opening_ms. The plan allows at most 100"
+
+[swirl_share]                  # roughness in the calm middle, as a share of the wind
+middle = 0.05
+low = 0.03
+high = 0.15
+from_phase_0 = true
+where = "GUESS: same as sim.swirl_middle_share"
+
+[wind_push_per_s]              # how hard wind pushes the follower: m/s2 for each m/s of wind
+middle = 0.4
+low = 0.2
+high = 1.0
+from_phase_0 = true
+where = "GUESS: 0.2 comes from the published drag number of a Crazyflie 2 (9.1785e-7, in gym-pybullet-drones), without the push on its body. sim.wind_push_per_s says 0.8"
+
+[lean_lag_ms]                  # how long the follower takes to do about two thirds of a new lean
+middle = 60
+low = 40
+high = 120
+from_phase_0 = true
+where = "GUESS: same as sim.lean_lag_ms"
+
+[radio_hop_ms]                 # one radio hop. A scout warning makes two
+middle = 9
+low = 5
+high = 25
+from_phase_0 = true
+where = "GUESS: sim.radio_delay_ms plus a little. The plan allows at most 25"
+
+[wind_window_ms]               # the scout averages its wind readings over this long
+middle = 50
+low = 30
+high = 250
+from_phase_0 = true
+where = "GUESS: estimator.average_readings at 100 readings a second"
+
+[wind_reading_share]           # the scout's wind estimate divided by the true wind
+middle = 1.0
+low = 0.7
+high = 1.3
+from_phase_0 = true
+where = "GUESS: a perfect estimate, or up to 30 percent off"
+
+[wind_reading_noise_m_s]
+middle = 0.10
+low = 0.05
+high = 0.30
+from_phase_0 = true
+where = "GUESS: same as sim.wind_estimate_noise_m_s"
+
+[detect_above_m_s]             # the scout calls it a gust above this wind
+middle = 0.8
+low = 0.5
+high = 1.2
+from_phase_0 = true
+where = "GUESS: same as warning.detect_above_m_s in sim.stands_in_for"
+
+[watch_before_sending_ms]      # how long it watches the gust before it warns
+middle = 60
+low = 20
+high = 120
+from_phase_0 = true
+where = "GUESS: same as warning.watch_before_sending_ms in sim.stands_in_for"
+
+[loop_delay_ms]                # how old a reading is when the computer uses it
+middle = 20
+low = 10
+high = 40
+from_phase_0 = false
+where = "GUESS: same as sim.control_loop_delay_ms. Only the learning controller uses it"
+
+[gust_to_gust_spread]          # how much the error changes from gust to gust, as a share of its average
+middle = 0.25                  # Used only to say how small a benefit 80 gusts can still show
+low = 0.15
+high = 0.35
+from_phase_0 = true
+where = "GUESS: same as pretend.gust_spread"
