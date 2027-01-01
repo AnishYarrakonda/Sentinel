@@ -73,6 +73,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `drone_app/server.py`, `drone_app/browser_check.js`, `tests/test_drone_control_app.py` and this log | Changed by Claude: a page that connects before the first news now waits for it instead of losing its connection, with a new test. The browser check waits until the "go" box is ready before it types. Simulation only | The last quote of Prompt 28 below |
 | 31 Dec 2026 | `claude_control/Code.gs`, `claude_control/index.html`, `claude_control/appsscript.json`, `claude_control/README.md`, `claude_control/pictures/`, the tests in `tests/claude_control/`, `tests/test_claude_control.py`, `README.md` and this log | Changed by Claude: a menu in the sheet opens the same page in a window, because Google's guide says the web page may not be able to open its own sheet. New setup steps, one more small permission (showing a window in the sheet), and a test. Tested on pretend data, not in Google yet | Prompt 32 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `flight/two_marks.py`, `tests/test_fly_both.py`, `README.md` and this log | Changed by Claude: two drones don't fly if either one hardly hears a base station. The rule is the one `two_marks.py` already had, moved into a function both programs use. No limit was changed. If no station was heard at all, the message now says "the whole time" instead of "inf s". Six new tests. Simulation only | Prompt 33 below |
+| 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: if a drone loses both base stations in the air for 0.5 s, both drones land. That never cuts the motors, and the landing goes on if the stations come back. They also land if only the base station readings stop for 1 second. Six new tests. Also a props-off check of the extra radio messages, for people to do. Simulation only | Prompt 34 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -301,3 +302,11 @@ The review that asked for it added:
 **Prompt 33 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
 
 > Make fly_both.py check both base stations' signal before two drones fly, with the rule two_marks.py already has. Simulation only.
+
+**Prompt 34 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
+
+> Make fly_both.py land both drones gently if one loses both base stations in the air for 0.5 s, like the programs in flight/. Also write down a props-off check of the extra radio messages. Simulation only.
+
+With these details from a teammate's Claude:
+
+> It lands, it never cuts the motors. Please add a test where the stations come back during the landing: it should still finish landing.

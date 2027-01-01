@@ -47,7 +47,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
 | `battery_test.py` | Yes, 10 tests with a pretend drone | No | **Not flown yet** |
-| `fly_both.py` (this version, 31 Dec) | Yes, 68 tests with pretend drones | Not recorded | **Not flown yet** |
+| `fly_both.py` (this version, 31 Dec) | Yes, 74 tests with pretend drones | Not recorded | **Not flown yet** |
 | `landing_test.py` | Yes, 7 tests with a pretend drone | No | **Not flown yet** |
 | `rig_controller.ino` | Version 1.3: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 100 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
@@ -136,6 +136,10 @@ uv run --python 3.12 --with cflib python drones/fly_both.py quick    # short che
 - Each drone has to hear both base stations at least half of the time, and never lose both at once for more than 0.25 s. It checks the last 5 seconds, before `go` and again right after. Under 80% it only warns. This is the same rule as in `flight/two_marks.py`, and its limits are our guesses, not measured.
 - Each drone has to read within 0.2 m of its own spot, each way (forward or back, and left or right).
 - The spots, and the drones themselves, have to be a little over 0.74 m apart, center to center. That leaves 1 cm if both drift 0.30 m toward each other. It doesn't cover a drone that keeps sliding after that, while it lands.
+
+In the air, if either drone loses both base stations for 0.5 s, both land. That limit is the one `flight/` uses (`land_if_tracking_lost_ms`). The drone that lost them comes down level, because it may not know where it is, so **it can slide sideways**. The other one holds its spot. It never cuts the motors because of this, and it finishes the landing even if the stations come back. ENTER or Ctrl+C twice still cuts them.
+
+To see if the extra radio messages for this are a problem, do the [props-off radio check](docs/lost-radio-test.md#props-off-the-extra-radio-messages) before two drones fly.
 
 One drone alone (`battery_test.py`, `landing_test.py`) still starts on X 1 and needs none of this.
 
