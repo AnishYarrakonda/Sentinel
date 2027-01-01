@@ -68,6 +68,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `flight/flight.py`, `flight/safety.py`, `tests/test_flight.py`, `flight/README.md`, `README.md` and this log | Changed by Claude: the programs in `flight/` land every drone if a drone's landing app stops answering "I'm still here" in the air for about a second, the same rule as in `fly_both.py`. Seven new tests. Simulation only | Prompt 26 below |
 | 31 Dec 2026 | `claude_control/Code.gs`, `claude_control/index.html`, `claude_control/appsscript.json`, `claude_control/README.md`, `claude_control/pictures/`, `tests/claude_control/fake_google.js`, `tests/claude_control/code_test.js`, `tests/claude_control/page_check.js`, `tests/test_claude_control.py`, `README.md` and this log | All written by Claude: a web page on a Google Sheet to see what each of our three Claudes is doing, ask one to pause, set the order of jobs and answer questions, with its tests and setup steps. The pictures are of the page with pretend data. Tested on pretend data, not in Google yet. It controls no drone, fan or motor | Prompt 27 below |
 | 31 Dec 2026 | `drone_app/` (the programs, the page, its README and `browser_check.js`), `tests/test_drone_control_app.py`, the new `[drone_app]` group in `shared/settings.toml`, `README.md`, `.gitignore` and this log | All written by Claude: the drone control app, one screen to set up, check, fly, watch and stop a flight. It uses the flying and safety code in `flight/` as it was. Pretend drones only, and it can't open the radio. 43 new tests. Simulation only | Prompt 28 below |
+| 31 Dec 2026 | `drones/fly_both.py`, `shared/settings.toml`, `tests/test_fly_both.py`, `tests/test_landing_test.py`, `README.md` and this log | Changed by Claude: in `fly_both.py` each drone has its own start spot, read from the settings, and has to sit near it. Two drones are refused if the spots are missing, too close together or not confirmed by a person, or if a drone has no Lighthouse deck. The real spots are still unknown. Nine new tests. Simulation only | Prompt 29 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -270,3 +271,11 @@ The team captain asked for a different job to be done "before that". Claude took
 > If the page closes, freezes or stops talking to the program for about 1 second in the air, the drones land gently.
 
 > A person types go for every flight. No go button, no saved go, no automatic next flight.
+
+**Prompt 29 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
+
+> Give each drone its own start spot in fly_both.py, read from the settings, with a safe gap between them. Each drone must read within 0.2 m of its own spot. Simulation only.
+
+The review that asked for it added:
+
+> Make the program refuse two real drones until a person marks the spots as confirmed in the settings.

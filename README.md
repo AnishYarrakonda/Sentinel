@@ -47,7 +47,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | Program | Simulation | Bench | Flight |
 |---|---|---|---|
 | `battery_test.py` | Yes, 10 tests with a pretend drone | No | **Not flown yet** |
-| `fly_both.py` (this version, 31 Dec) | Yes, 46 tests with pretend drones | Not recorded | **Not flown yet** |
+| `fly_both.py` (this version, 31 Dec) | Yes, 62 tests with pretend drones | Not recorded | **Not flown yet** |
 | `landing_test.py` | Yes, 7 tests with a pretend drone | No | **Not flown yet** |
 | `rig_controller.ino` | Version 1.3: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
 | `shared/` and `sim/` | Yes, 100 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
@@ -126,9 +126,17 @@ It opens a page where you pick a flight, run the checks, type `go`, watch it and
 Mac or Linux, with one Crazyradio plugged in and both drones on:
 
 ```bash
-uv run --with cflib python drones/fly_both.py          # full check: 10 restarts, then asks before flying
-uv run --with cflib python drones/fly_both.py quick    # short check: 1 restart, then asks before flying
+uv run --python 3.12 --with cflib python drones/fly_both.py          # full check: 10 restarts, then asks before flying
+uv run --python 3.12 --with cflib python drones/fly_both.py quick    # short check: 1 restart, then asks before flying
 ```
+
+**It refuses to fly two drones for now.** Nobody has decided where each one stands. A person fills in both spots under `[start_spots]` in `shared/settings.toml`, checks them, and sets `confirmed` to true. Then, before each flight:
+
+- Both drones need a Lighthouse deck. Without one, a drone can't tell where it stands.
+- Each drone has to read within 0.2 m of its own spot, each way (forward or back, and left or right).
+- The spots, and the drones themselves, have to be a little over 0.74 m apart, center to center. That leaves 1 cm if both drift 0.30 m toward each other. It doesn't cover a drone that keeps sliding after that, while it lands.
+
+One drone alone (`battery_test.py`, `landing_test.py`) still starts on X 1 and needs none of this.
 
 Both commands restart the drones, so the props may twitch before anyone types `go`. The drones' radio addresses are at the top of the file. It saves `fly_both_log.txt` and `fly_both_flights.csv` next to itself.
 
