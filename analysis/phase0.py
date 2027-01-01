@@ -22,6 +22,7 @@ import numpy as np
 from analysis.discard import in_seconds
 from analysis.logs import number
 from analysis.measures import CM, measure
+from rig.wind_sensor import sensor_spot
 
 
 def kind(run):
@@ -100,7 +101,7 @@ def arrival(wind, flaps_told_s, settings):
 
 
 def travel_times(runs, settings):
-    """One row per sensor spot and gust type."""
+    """One row per sensor spot, gust type and fan speed. Faster wind arrives sooner."""
     spots, missed = defaultdict(list), defaultdict(int)
     for run in runs:
         for gust in run.gusts:
@@ -108,7 +109,7 @@ def travel_times(runs, settings):
             zero = number(gust['flap_switch_shared_us'])
             if wind is None or not np.isfinite(zero):
                 continue
-            spot = (gust['gust_type'],
+            spot = (gust['gust_type'], setup(run)[1],
                     round(flap_distance(settings, float(np.nanmedian(wind['x_m']))), 2),
                     round(float(np.nanmedian(wind['y_m'])), 2),
                     round(float(np.nanmedian(wind['z_m'])), 2))
@@ -119,22 +120,22 @@ def travel_times(runs, settings):
             else:
                 spots[spot].append(found)
     allowed, rows = settings.get('analysis.repeat_within_share'), []
-    for (gust, distance, y, z), found in sorted(spots.items()):
+    for (gust, percent, distance, y, z), found in sorted(spots.items()):
         times, peaks = np.array(found).T
         off = abs(peaks / peaks.mean() - 1)
-        rows.append({'gust_type': gust, 'from_flaps_m': distance, 'y_m': y, 'z_m': z,
+        rows.append({'gust_type': gust, 'fan_percent': percent, 'from_flaps_m': distance, 'y_m': y, 'z_m': z,
                      'gusts': len(times),
                      'travel_ms': 1000 * times.mean(),
                      'travel_spread_ms': 1000 * times.std(ddof=1) if len(times) > 1 else np.nan,
                      'peak_m_s': peaks.mean(), 'worst_peak_off_percent': 100 * off.max(),
                      'peaks_repeat': int(off.max() <= allowed),
-                     'gusts_never_felt': missed[gust, distance, y, z]})
+                     'gusts_never_felt': missed[gust, percent, distance, y, z]})
     # A spot where no gust was ever felt still has to show up, or nobody would notice.
-    for (gust, distance, y, z), times in sorted(missed.items()):
-        if (gust, distance, y, z) not in spots:
+    for (gust, percent, distance, y, z), times in sorted(missed.items()):
+        if (gust, percent, distance, y, z) not in spots:
             rows.append(dict.fromkeys(('travel_ms', 'travel_spread_ms', 'peak_m_s',
                                        'worst_peak_off_percent'), np.nan)
-                        | {'gust_type': gust, 'from_flaps_m': distance, 'y_m': y, 'z_m': z,
+                        | {'gust_type': gust, 'fan_percent': percent, 'from_flaps_m': distance, 'y_m': y, 'z_m': z,
                            'gusts': 0, 'peaks_repeat': 0, 'gusts_never_felt': times})
     return rows
 
@@ -385,9 +386,20 @@ def leans(runs, settings):
             for (kind, percent), lean in sorted(most.items())]
 
 
-def suggested_settings(travel, battery, calm_winds, settings):
-    """Numbers a person can copy into shared/settings.toml after checking them."""
+def at_main_test_spot(wind, settings):
+    """Was the wind sensor where it stands in the main tests? The plan's limit for the wind
+    before a gust (section 25) is for that one spot."""
+    here = [float(np.nanmedian(wind[a + '_m'])) for a in 'xyz']
+    return bool(np.allclose(here, sensor_spot(settings), atol=0.05))
+
+
+def suggested_settings(travel, battery, calm_winds, settings, fan_percent=None):
+    """Numbers a person can copy into shared/settings.toml after checking them.
+
+    fan_percent: the test wind. If gusts were recorded at several speeds, only that one counts."""
     rows = []
+    if len({r['fan_percent'] for r in travel}) > 1:
+        travel = [r for r in travel if r['fan_percent'] == fan_percent]
 
     def suggest(name, value, why):
         rows.append({'setting': name, 'value': value, 'where_it_comes_from': why})

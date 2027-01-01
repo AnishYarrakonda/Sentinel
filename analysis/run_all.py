@@ -20,8 +20,8 @@ from analysis import controller_recordings, phase0
 from analysis.charts import Charts
 from analysis.discard import blind, in_seconds, judge, off_spot_m, pre_gust_wind
 from analysis.logs import (changed_settings, changed_since, check_run, condition_of, find_runs,
-                           fingerprints, load_run, number, one_condition_flights,
-                           wanted_conditions)
+                           fingerprints, load_run, number, one_condition_flights, same_gusts,
+                           target_changed, wanted_conditions, worth_knowing)
 from analysis.measures import CM, measure
 from analysis.pretend_data import write_all
 from analysis.results import Analysis, battery_effect, headlines, in_words, second_looks
@@ -71,6 +71,10 @@ def load_all(raw, out):
     pretend = {run.simulated for run in runs}
     if len(pretend) > 1:
         raise Stop('Pretend and real logs are mixed in this folder. Separate them first.')
+    copies = same_gusts(runs)
+    if copies:
+        raise Stop('The same gusts are in two runs, so they would count double: '
+                   + ', '.join('%s and %s' % pair for pair in copies))
     simulated = pretend.pop()
     return runs, simulated, sim_settings() if simulated else load()
 
@@ -89,6 +93,7 @@ def decide(runs, settings):
             run.problem('run.purpose is %s, so none of its gusts count' % purpose)
             continue
         rules = settings if kind is None else without_unknown_rules(run, settings)
+        used = Counter(gust['gust_number'] for gust in run.gusts)
         for gust in run.gusts:
             decision = judge(blind(run, gust, rules, 'scout' in drones), rules)
             state, reasons = decision.state, list(decision.reasons)
@@ -102,6 +107,8 @@ def decide(runs, settings):
                 state = 'discarded'
             for what in decision.unclear:
                 run.problem(what, gust['gust_number'])
+            if used[gust['gust_number']] > 1 and gust['valid'] != '0':
+                state = 'undecided'          # their readings can't be told apart
             rows.append({
                 'run': run.name, 'gust_number': gust['gust_number'],
                 'flight': '%s flight %s' % (run.name, gust['flight_number']),
@@ -167,7 +174,8 @@ def check(runs, settings, out, stamp):
     problems = [p._asdict() for run in runs for p in run.problems]
     main_runs = [r for r in runs if phase0.kind(r) is None]
     problems += [p._asdict() for p in changed_settings(main_runs)
-                 + one_condition_flights(main_runs, settings)]
+                 + changed_since(main_runs, settings) + target_changed(main_runs, settings)
+                 + worth_knowing(main_runs) + one_condition_flights(main_runs, settings)]
     problems += [{'run': file.split('/')[0], 'gust_number': '', 'what': '%s %s since an earlier '
                   'check' % (file.split('/')[1], what)} for file, what in edited(runs, out)]
     save_table(out, 'problems', problems)
@@ -176,6 +184,8 @@ def check(runs, settings, out, stamp):
         {'run': r['run'], 'gust_number': r['gust_number'], 'state': r['state'],
          'reasons': ' '.join(r['reasons']), 'details': '; '.join(r['details'])}
         for r in rows if r['state'] != 'valid'])
+    again = fly_again(rows)
+    save_table(out, 'fly_again', again)
     if any(not r['phase0'] for r in rows):
         charts = Charts(out, stamp)
         charts.progress(counts)
@@ -190,7 +200,19 @@ def check(runs, settings, out, stamp):
     for c in flown:
         if c['refly_whole_condition']:
             print('  REFLY: %s lost %.0f%% of its gusts' % (c['condition'], c['discarded_percent']))
+    if again:
+        print('  FLY AGAIN: the gust plan thinks %d gusts are done, but they were thrown out here. '
+              'Put them back: python -m rig.plan redo_all PLAN_FILE %s' % (
+                  len(again), os.path.join(out, 'fly_again.csv')))
     return rows, counts
+
+
+def fly_again(rows):
+    """Main gusts the flight program accepted and the rules here threw out. The gust plan doesn't
+    know about these, so without this list nobody would replace them (Addendum 1, section 4)."""
+    return [{'run': r['run'], 'gust_number': r['gust_number'], 'reason': r['reasons'][0]}
+            for r in rows if not r['phase0'] and r['state'] == 'discarded'
+            and r['_gust']['valid'] == '1']
 
 
 def edited(runs, out):
@@ -235,12 +257,14 @@ def do_phase0(runs, rows, settings, out, stamp):
     for run in groups['travel'] + groups['spread']:
         for gust in run.gusts:
             zero, wind = number(gust['flap_switch_shared_us']), run.wind.get(gust['gust_number'])
-            if wind is not None and np.isfinite(zero):
+            if wind is not None and np.isfinite(zero) and phase0.at_main_test_spot(wind, settings):
                 told = (number(gust['flap_command_shared_us']) - zero) / 1e6
                 calm.append(pre_gust_wind(in_seconds(wind, zero), told,
                                           settings.get('analysis.before_gust_s')))
+    best, left_out = phase0.test_wind(drift, maps, settings) if drift else (None, [])
+    speed = best['fan_percent'] if best else None
     suggested = phase0.suggested_settings(travel, window, [c for c in calm if c is not None],
-                                          settings)
+                                          settings, speed)
     for name, table in (('wind_map', maps), ('travel_time', travel), ('drift', drift),
                         ('battery', battery), ('battery_range', [window] if window else []),
                         ('gust_spread', spread), ('lean', lean), ('steps', steps), ('brace', brace),
@@ -248,12 +272,12 @@ def do_phase0(runs, rows, settings, out, stamp):
                         ('suggested_settings', suggested)):
         save_table(out, 'phase0_' + name, table)
     charts.maps(maps)
-    charts.travel(travel, settings.get('positions.follower_height_m'),
+    speeds = {r['fan_percent'] for r in travel}
+    charts.travel([r for r in travel if len(speeds) == 1 or r['fan_percent'] == speed], settings.get('positions.follower_height_m'),
                   settings.get('positions.follower_y_m'))
     charts.drift(drift)
     charts.battery(battery, window)
     if drift:
-        best, left_out = phase0.test_wind(drift, maps, settings)
         lines.append('- Test wind: ' + (
             'fans at %g%%, best path is the %s. Wind at the scout spot: %.2f m/s' % (
                 best['fan_percent'], best['path'],
@@ -383,8 +407,11 @@ def results(rows, counts, settings, out, stamp):
 
     lines = ['## Main test: %d valid gusts in %d flights' % (len(valid), first.table.flights), '',
              'Benefit means error removed. Above zero is better.', '']
-    lines += ['- ' + in_words(e) for e in first.main() if e.name.endswith(('percent', 'pid',
-                                                                          'learning'))]
+    lines += ['In percent, and how much of the possible benefit the scout gets:', '']
+    lines += ['- ' + in_words(e) for e in first.main() if not e.name.endswith('_cm')]
+    lines += ['', 'In cm. The October plan (sections 3 and 18) decides "it helped" on this one. '
+              'The two can disagree, because percent counts a small gust as much as a big one:', '']
+    lines += ['- ' + in_words(e) for e in first.main() if e.name.endswith('_cm')]
     lines += ['', 'Gusts thrown out for the tilt limit, in each main test. If the numbers differ a '
               'lot, the comparison may not be fair. second_looks.csv has the answers with the '
               'gusts that had no other problem put back in.', '']
@@ -425,6 +452,8 @@ def results(rows, counts, settings, out, stamp):
     off = sum(c['learning_switched_off'] for c in counts)
     lines += ['', '## Watch out for', '',
               '- %d conditions are short of their target' % len(short),
+              '- %d conditions lost so many gusts that the plan says to fly them all again' % sum(
+                  c['refly_whole_condition'] for c in counts),
               '- %d gusts had a warning that was never sent. They count' % never,
               '- The learning part switched itself off in %d valid gusts. They count%s' % (
                   off, '' if not off else '. second_looks.csv has the answers without them'
@@ -451,6 +480,12 @@ def ready_for_results(counts, simulated, settings, early, changed=()):
                    % (changed[0].run, changed[0].what))
     # The delay sweep and the spacing test can be cut (Addendum 1). The main tests can't.
     short = [c for c in counts if c['still_needed'] and (c['tried'] or c.get('group') == 'main')]
+    refly = [c['condition'] for c in counts if c.get('refly_whole_condition')]
+    if refly and not early:
+        raise Stop('No results yet: the approved plan (section 26) says to fly a whole condition '
+                   'again if more than %.0f%% of its gusts were thrown out. Fly these again and '
+                   'move their old runs out: %s' % (
+                       100 * settings.get('analysis.max_discard_share'), '; '.join(refly)))
     if short and not early:
         raise Stop('No results yet: %d conditions are short of %d valid gusts (see '
                    'valid_gusts.csv). Looking early can change what we do next. If the team '

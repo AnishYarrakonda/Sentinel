@@ -314,15 +314,17 @@ class Analysis:
         starts_clear = self.interval(parts[0](redrawn))[0] > 0
         for method, (value, many) in ways.items():
             low, high = self.interval(many)
+            alone = value
             note = 'no crossing within the tested range' if np.isnan(value) else ''
             if not starts_clear:
                 value = low = high = np.nan
-                note = 'not worked out: no clear benefit at 0 ms, so nothing can stop helping'
+                note = 'not worked out: no clear benefit at 0 ms, so nothing can stop helping%s' % (
+                    '' if np.isnan(alone) else '. Without that check it would say %.0f ms' % alone)
             result.append({
                 'method': method, 'main_method': int(
                     method == self.settings.get('analysis.delay_method')),
                 'crossing_ms': value, 'low_ms': low, 'high_ms': high,
-                'predicted_ms': predicted, 'within_plan': int(abs(value - predicted) <= allowed),
+                'without_the_check_ms': alone, 'predicted_ms': predicted, 'within_plan': int(abs(value - predicted) <= allowed),
                 'redraws_without_crossing_percent': 100 * float(np.isnan(many).mean()),
                 'note': note})
         return result
@@ -359,9 +361,14 @@ class Analysis:
             [Condition('learning', 'none', 0, self.sweep, 'main'),
              Condition('learning', 'scout', last, self.sweep, 'main')])
         main = next((c for c in crossings if c['main_method']), None)
-        if late and main and not main['crossing_ms'] < last:
-            late = late._replace(note='not testable: no clear benefit that ran out before '
-                                      '%d ms' % last)
+        # The plan: not testable if the benefit is still there at the last delay. A warning that
+        # never helped at all, or that hurts from the start, IS a test, and the answer is shown.
+        early = self.estimate('', '', '', none_minus('learning', 'scout', self.sweep),
+                              [Condition('learning', w, 0, self.sweep, 'main')
+                               for w in ('none', 'scout')])
+        if late and main and early.value > 0 and not main['without_the_check_ms'] < last:
+            late = late._replace(note='not testable: the benefit did not run out before %d ms'
+                                      % last)
         result.append((late, 'less than zero'))
         rows = []
         for e, expected in result:
@@ -410,7 +417,10 @@ def second_looks(valid, tilted, stopped, settings):
 
 
 def battery_effect(gusts, settings):
-    """Does a lower battery mean more error? Section 24 of the plan, for one follower.
+    """Does a lower battery mean more error, and does it change how much the scout helps?
+
+    Section 24 of the plan asks the second question. It was written for two followers in the same
+    gust. With one follower we compare how the error changes with and without a warning.
 
     Voltage and error are both compared with the average of their own condition,
     so a condition that happened to fly on fuller batteries can't fake a trend.
@@ -433,16 +443,32 @@ def battery_effect(gusts, settings):
 
     if len(gusts) < 3 or np.ptp(volts) == 0:
         return []
-    many, step = [], 250          # a few at a time, so it fits in memory
+    many, step, benefit = [], 250, []          # a few at a time, so it fits in memory
+    main = np.array([g['condition'].delay_ms == 0 and g['condition'].spacing == 'main'
+                     for g in gusts])
+    sides = [(main & np.array([g['condition'].warning == w for g in gusts])).astype(float)
+             for w in ('none', 'scout')]
+    both = all(np.ptp(volts[side > 0]) > 0 for side in sides if side.any()) and all(
+        side.sum() > 2 for side in sides)
     for start in range(0, times, step):
         drawn = dice.multinomial(table.flights, np.full(table.flights, 1 / table.flights),
                                  min(step, times - start)).astype(float)
-        many.append(slope(drawn[:, table.in_flight]))
+        weight = drawn[:, table.in_flight]
+        many.append(slope(weight))
+        if both:
+            benefit.append(slope(weight * sides[0]) - slope(weight * sides[1]))
     side = 100 * (1 - settings.get('analysis.confidence')) / 2
     low, high = np.nanpercentile(np.concatenate(many), [side, 100 - side])
-    return [{'what': 'change in average error for 0.1 V less battery', 'unit': 'cm',
+    rows = [{'what': 'change in average error for 0.1 V less battery', 'unit': 'cm',
              'value': -0.1 * float(slope(np.ones((1, len(gusts))))[0]),
              'low': -0.1 * high, 'high': -0.1 * low, 'gusts': len(gusts)}]
+    if both:
+        low, high = np.nanpercentile(np.concatenate(benefit), [side, 100 - side])
+        value = slope(sides[0][None])[0] - slope(sides[1][None])[0]
+        rows.append({'what': "change in the scout's benefit for 0.1 V less battery", 'unit': 'cm',
+                     'value': -0.1 * float(value), 'low': -0.1 * high, 'high': -0.1 * low,
+                     'gusts': int(sides[0].sum() + sides[1].sum())})
+    return rows
 
 
 def in_words(e):

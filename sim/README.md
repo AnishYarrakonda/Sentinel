@@ -36,6 +36,7 @@ Waiting isn't real: 20 pretend seconds take less than one.
 | `fly_room.py` | A flight in that room, and a picture of it from above |
 | `trouble.py` | Where a drone ends up in that room when something goes wrong |
 | `dodge.py` | An idea, not in the approved plan: the follower climbs out of a gust's way instead of bracing |
+| `stress_analysis.py` | Thousands of pretend experiments that test our statistics, not the drones: [docs/stress-test.md](../docs/stress-test.md) |
 | `warning_map.py` | When a warning helps the follower, and when it comes too late |
 | `warning_map_inputs.toml` | The numbers that map starts from. All guesses today |
 

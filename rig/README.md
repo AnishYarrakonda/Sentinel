@@ -60,7 +60,7 @@ If a flight can hold only one controller, set `one_controller_at_a_time = true`.
 uv run --python 3.12 python -m rig.plan make gust_plans/main.json --kind main_with_delays
 ```
 
-The file keeps the random seed. A second file next to it notes what happened to each gust, so a session can stop and go on another day. If a discard rule throws out a gust later: `python -m rig.plan redo gust_plans/main.json 17 off_spot_before_gust`.
+The file keeps the random seed. A second file next to it notes what happened to each gust, so a session can stop and go on another day. If a discard rule throws out a gust later: `python -m rig.plan redo gust_plans/main.json 17 off_spot_before_gust`. For all gusts the analysis threw out at once: `python -m rig.plan redo_all gust_plans/main.json analysis_out/tables_and_charts/fly_again.csv`. Running it twice does no harm.
 
 ## One stop for everything
 

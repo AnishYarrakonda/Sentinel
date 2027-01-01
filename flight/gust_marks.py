@@ -17,9 +17,11 @@ def in_window(settings, row, switch_us):
 
 
 def broken_rules(settings, samples, events, switch_us, stopped, warning_lost,
-                 measured='follower'):
+                 measured='follower', batteries=()):
     """(reasons, rules that couldn't be checked). samples and events are log rows.
 
+    batteries: the voltages written in gusts.csv, from before the random wait. analysis/ judges
+    those, so a gust they rule out has to be flown again now, not weeks later.
     measured: the drone these rules are about. It's the scout only when the scout flies alone.
     """
     get, reasons, unchecked = settings.get, [], []
@@ -34,8 +36,11 @@ def broken_rules(settings, samples, events, switch_us, stopped, warning_lost,
 
     start = switch_us - get('analysis.before_gust_s') * US
     end = switch_us + get('analysis.window_s') * US
-    times = [start] + sorted(row['sender_time_shared_us'] for row in follower) + [end]
-    longest = max(b - a for a, b in zip(times, times[1:]))
+
+    def longest_gap(rows):
+        times = [start] + sorted(row['sender_time_shared_us'] for row in rows) + [end]
+        return max(b - a for a, b in zip(times, times[1:]))
+    longest = longest_gap(follower)
     if warning_lost or longest > get('flight.max_reading_gap_ms') * 1000:
         reasons.append('radio_packet_lost')
 
@@ -49,18 +54,20 @@ def broken_rules(settings, samples, events, switch_us, stopped, warning_lost,
     if any(not tilt < get('limits.max_tilt_deg') - 0.05 for tilt in tilts):
         reasons.append('tilt_limit')
 
-    if _tracking_gap(events, start, end):
+    # Without readings nobody knows if the other drone was tracked. analysis/ says the same.
+    others = [rows for name, rows in drones.items() if name != measured]
+    if _tracking_gap(events, start, end) or any(
+            longest_gap(rows) > get('limits.skip_if_tracking_lost_ms') * 1000 for rows in others):
         reasons.append('tracking_lost')
 
     if settings.is_unknown('battery.min_usable_v') or settings.is_unknown('battery.max_usable_v'):
         unchecked.append('battery_out_of_range')
     else:
-        for rows in drones.values():
-            first = min(rows, key=lambda row: row['sender_time_shared_us'])
-            if not get('battery.min_usable_v') <= first['battery_v'] <= get(
-                    'battery.max_usable_v'):
-                reasons.append('battery_out_of_range')
-                break
+        volts = [min(rows, key=lambda row: row['sender_time_shared_us'])['battery_v']
+                 for rows in drones.values()]
+        if not all(get('battery.min_usable_v') <= v <= get('battery.max_usable_v')
+                   for v in volts + list(batteries)):
+            reasons.append('battery_out_of_range')
     return reasons, unchecked
 
 

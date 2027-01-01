@@ -122,7 +122,7 @@ class GustRunner:
                 self.check_clock()
                 self.time.run_for(1_100_000)
             self.start_wind_sensor()
-            failed = 0
+            failed = bad_wind = 0
             while self.good < how_many:
                 gust = self.plan.next()
                 if gust is None:
@@ -135,6 +135,10 @@ class GustRunner:
                 failed = failed + 1 if reason_not == 'flap_switch_missing' else 0
                 if failed >= self.settings.get('gust_schedule.failed_gusts_in_a_row'):
                     raise StopNow('%d gusts in a row had no flap switch time' % failed)
+                bad_wind = bad_wind + 1 if self.wind_problem else 0
+                if bad_wind >= self.settings.get('gust_schedule.failed_gusts_in_a_row'):
+                    raise StopNow('%d gusts in a row had no wind reading right before them (%s), so '
+                                  'they would not count' % (bad_wind, self.wind_problem))
         except StopNow as why:
             reason = str(why)
         except KeyboardInterrupt:
@@ -152,6 +156,10 @@ class GustRunner:
         self.gust_number += 1
         controller, warning = controller_and_warning(own)
         row = self.empty_row(own, controller, warning)
+        # If the program gets killed in this gust, this line is the only sign of it.
+        self.event('gust_started', 'computer', 'computer', None, self.time.now_us, None,
+                   'planned number %s' % gust['planned_number'])
+        self.log.flush()
         self.rig.gust_line = None
         reference, reason = None, 'stopped_early'
         try:

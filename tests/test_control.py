@@ -458,7 +458,10 @@ class FreezeTest(unittest.TestCase):
                             ('gusts.G-fast.reference_strength_m_s', 2.5),
                             ('gusts.G-slow.open_ms', 700), ('run.fan_percent', 41),
                             ('run.path', 'circle'), ('paths.speed_m_s', 0.2),
-                            ('flight.aim_ahead_s', 0.4), ('run.warning_route', 'drone_to_drone')):
+                            ('flight.aim_ahead_s', 0.4), ('run.warning_route', 'drone_to_drone'),
+                            ('battery.min_usable_v', 3.5), ('analysis.window_s', 3.0),
+                            ('analysis.predicted_crossing_ms', 300), ('run.scout_moves', False),
+                            ('gust_schedule.flaps_open_at_lap_share', 0.5)):
             with self.assertRaisesRegex(NotFrozen, name):
                 check_ready_to_fly(ready.changed({name: value}))
         self.write(self.files['learning.fitted_file'], {'simulated': False, 'numbers': [1, 3]})
@@ -503,6 +506,10 @@ class FreezeTest(unittest.TestCase):
         with self.assertRaises(Exception) as caught:
             self.frozen(self.settings.changed({'learning.learn_rate': 'unknown: tune it'}))
         self.assertIn('not known yet', str(caught.exception))
+        # The plan wants the predicted crossing written down before the main tests.
+        with self.assertRaises(SettingUnknown):
+            self.frozen(self.settings.changed(
+                {'analysis.predicted_crossing_ms': 'unknown: work it out'}))
         with self.assertRaisesRegex(NotFrozen, 'nothing to freeze'):
             self.frozen(self.settings.changed({'estimator.fitted_file': 'none'}))
 
