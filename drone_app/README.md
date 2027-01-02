@@ -60,6 +60,7 @@ The room fills the screen. Drag empty space to look around, scroll to zoom, or p
 - On a slow computer it draws fewer dots first, then drops the glow. If that isn't enough, the flat view takes over.
 - The drone is drawn 2 times its real size so you can see it. It leans the way its own readings say.
 - A dashed line from a base station means our furniture guesses are in the way. The station numbers on the right are what the drone really hears.
+- **The 3D room only starts while the drone is on the ground.** Starting it can hold the page still for over a second, and a page that holds still makes the drone land.
 - **Stopping never uses the 3D part.** If it breaks, if the browser can't draw it, or if the computer is slow at it, the flat view takes over by itself. You can also pick the flat view in Settings.
 
 ### Build the room again

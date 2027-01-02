@@ -240,6 +240,13 @@ const CHECKS = {
     say(await a.stage() === 'flying' && await a.page.evaluate(() => stage === null && !document.body.hasAttribute('data-room')), 'if the 3D breaks, the flat view takes over and it keeps flying');
     await a.page.keyboard.press('Enter'); await wait(200); say(await a.presses() === 1, 'and ENTER still lands it'); await a.reach('over'); await a.end();
   },
+  async 'the 3D room never starts in the air'(browser) {
+    const a = await start(browser, {width: 900, height: 600}); await a.fly('hover'); await wait(1000);
+    const room = () => a.page.evaluate(() => document.body.hasAttribute('data-room'));
+    await a.page.evaluate(() => { window.keepRoom = true; likes.flat = false; keepLikes(); }); await wait(1500);
+    say(await a.stage() === 'flying' && !await room(), 'turned on in the air, the 3D room waits'); await a.page.click('#land'); await a.reach('over');
+    await a.page.waitForFunction(() => document.body.hasAttribute('data-room'), null, {timeout: 9000}); say(true, 'and it comes once the drone is on the ground'); await a.end();
+  },
   async 'a computer that is slow at 3D'(browser) {
     const a = await start(browser, {width: 760, height: 560}, undefined, null, false);
     await a.page.evaluate(() => { window.keepRoom = false; const draw = stage.draw; stage.draw = (...x) => { const end = performance.now() + 500; while (performance.now() < end); draw(...x); }; });
