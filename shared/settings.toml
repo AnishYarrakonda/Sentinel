@@ -251,6 +251,17 @@ x1_from_flaps_m = 0.742        # X 1 is planned 66 in from the blank wall. No ph
 station_1_aim = [-0.589, -0.678, -0.439]     # where each station looks, from the 30 Dec position setup
 station_2_aim = [-0.782, 0.418, -0.462]
 
+[drone_app.pretend]            # a pretend drone may be quicker. NEVER used for a real one. All chosen by what feels good
+steer_speed_m_s = 0.75         # Free flight and moving the target. Any faster and it trails too far behind
+steer_limit_m = 0.8
+speed_up_m_s2 = 2.0
+climb_speed_m_s = 0.8
+land_speed_m_s = 0.5
+free_height_m = [0.25, 1.00]   # two_marks.py stops the motors above 1.2 m
+free_around_m = 0.60
+speed_m_s = [0.10, 1.00]       # the paths' slider, and where it starts
+usual_speed_m_s = 0.6
+
 [flight_area]                  # the clear box. Measure it with a tape before the first path flight
 from_flaps_end_m = "unknown: measure from the closed flaps to the nearest thing downwind, such as the bed"
 desk_side_y_m = "unknown: measure from the middle of the fan wall to the nearest thing on the desk side, and write it as a minus number"

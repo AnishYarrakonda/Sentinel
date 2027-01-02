@@ -15,8 +15,8 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 const say = (ok, text) => { console.log((ok ? 'ok    ' : 'WRONG ') + text); if (!ok) process.exitCode = 1; };
 
 // Most checks use the flat view: this computer may draw 3D slowly, and they are about the flight.
-async function start(browser, size = {width: 1440, height: 860}, more = {}, real = null, flat = true) {
-  const app = spawn(PYTHON[0], [...PYTHON.slice(1), '-u', '-m', real ? 'tests.stand_in_radio' : 'drone_app', '--no-browser', '--port', '0', '--out', logs],
+async function start(browser, size = {width: 1440, height: 860}, more = {}, real = null, flat = true, slow = false) {
+  const app = spawn(PYTHON[0], [...PYTHON.slice(1), '-u', '-m', real ? 'tests.stand_in_radio' : 'drone_app', '--no-browser', '--port', '0', '--out', logs, ...(slow ? ['--like-real'] : [])],
     {cwd: ROOT, detached: true, env: {...process.env, ...real}});
   let words = '';
   app.stdout.on('data', d => words += d); app.stderr.on('data', d => words += d);
@@ -28,6 +28,7 @@ async function start(browser, size = {width: 1440, height: 860}, more = {}, real
   page.on('console', m => { if (m.type() === 'error' && !/WebGL/.test(m.text())) say(false, 'the page says: ' + m.text()); });
   await page.goto(words.match(/http\S+/)[0]);
   await page.waitForSelector('#flights button');
+  if (!flat) await page.waitForFunction(() => document.body.hasAttribute('data-room'), null, {timeout: 20000});        // the room comes a moment later
   const own = {app, page, context, words: () => words,
     stage: () => page.evaluate(() => document.body.dataset.stage),
     reach: (stage, timeout = 20000) => page.waitForFunction(s => document.body.dataset.stage === s, stage, {timeout}),
@@ -143,8 +144,8 @@ const CHECKS = {
     }
     say(Math.max(...taken) < 100, `with the page kept 70% busy, a press reached the flight in at most ${Math.max(...taken)} ms`); await a.end();
   },
-  async 'moving the target'(browser) {
-    const a = await start(browser); await a.fly('circle'); await wait(5500);
+  async 'moving the target'(browser) {        // with the real limits: a quick circle is over before this ends
+    const a = await start(browser, undefined, undefined, null, true, true); await a.fly('circle'); await wait(5500);
     const shift = () => a.page.evaluate(() => frames.at(-1).shift.map(v => +v.toFixed(3)));
     await a.page.keyboard.down('ArrowLeft'); await wait(1300); await a.picture('8-moving-the-target');
     await a.page.keyboard.up('ArrowLeft'); await wait(700);
@@ -267,7 +268,7 @@ const CHECKS = {
     await a.end();
   },
   async 'a wrong word, and a slider at its end'(browser) {
-    const a = await start(browser); await a.page.click('[data-id=helix]'); await wait(900);
+    const a = await start(browser, undefined, undefined, null, true, true); await a.page.click('[data-id=helix]'); await wait(900);
     await a.page.focus('#slider-size'); await a.page.keyboard.press('End'); await wait(900);
     const size = +await a.page.inputValue('#slider-size');
     say(size < 1.2 && !await a.page.isDisabled('#check'), `the helix slider stops at ${size} m, where the checks stop it`);

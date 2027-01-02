@@ -40,12 +40,13 @@ class Cancelled(Exception):
 
 class Pilot:
     def __init__(self, tell, keyboard, out='flight_logs', world=RealSpeed, clock=time.monotonic,
-                 radio=None):
+                 radio=None, quick=False):
         """tell(kind, data) sends 'info' or 'frame' to the page, and must never wait.
         keyboard() gives the lines typed in Terminal. None means it's gone.
         radio is real.Radio() for a real drone. Without it, every drone is pretend."""
         self.tell, self.keyboard, self.out = tell, keyboard, out
         self.world, self.clock, self.radio = world, clock, radio
+        self.quick = quick and radio is None  # a pretend drone may fly faster than the real one
         self.watcher = None                   # the connected real drone, while it's not flying
         self.looked_at = -math.inf
         settings = load()
@@ -68,7 +69,7 @@ class Pilot:
             'plan': None, 'can_steer': True, 'can_rise': False, 'live': [], 'listen_s': settings.get(
                 'flight.listen_s') + 1, 'drag_wait_s': self.drag_wait_s, 'drag_up_m': self.drag_up_m,
             'real': radio is not None, 'link': {'state': 'off', 'name': '', 'text': ''},
-            'options': setups.options(settings, radio is not None) | {
+            'options': setups.options(settings, radio is not None, self.quick) | {
                 'problems': [] if radio else [{'id': i, 'name': n} for i, n in PROBLEMS.items()]},
             'limits': {'off_m': settings.get('limits.land_if_off_spot_m'),
                        'battery_go': settings.get('battery.min_takeoff_v'),
@@ -207,7 +208,7 @@ class Pilot:
         self.free, self.armed_at, self.not_flying = False, None, 'Not flying. Nobody typed go'
         real = self.radio is not None
         try:
-            ready = setups.build(setup, real)
+            ready = setups.build(setup, real, self.quick)
             if real and not (self.watcher and self.watcher.link.name == setup['drone']):
                 raise SettingWrong('Connect %s first' % setup['drone'])
             wrong = setups.problems(ready)

@@ -671,7 +671,7 @@ function startRoom() {
   if (stage || gaveUp || likes.flat || !window.makeStage || !info) return;
   $('stage').hidden = false;
   try { stage = window.makeStage($('stage'), info.options.room); } catch (why) { console.warn(why); return noRoom("This browser can't draw the room in 3D, so this is the flat view."); }
-  drawnPath = ''; stage.onView = markView; stage.theme(document.documentElement.dataset.theme); stage.view('room', true); markView('room');
+  drawnPath = ''; stage.onView = markView; stage.theme(document.documentElement.dataset.theme, true); markView('room'); if (info.stage === 'ready' && !info.real) stage.intro(); else stage.view('room', true);
   document.body.toggleAttribute('data-room', true); $('views').hidden = false; $('sky-note').textContent = '';
 }
 function noRoom(why) {
