@@ -18,12 +18,22 @@ from drone_app import setups
 HERE = '127.0.0.1'
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 FILES = {'/': ('page.html', 'text/html'), '/page.css': ('page.css', 'text/css'),
-         '/page.js': ('page.js', 'text/javascript'), '/link.js': ('link.js', 'text/javascript')}
-TO_THE_FLIGHT = {'press', 'line', 'check', 'cancel', 'back', 'drawn', 'steer'}
+         '/fonts/gabarito.woff2': ('fonts/gabarito.woff2', 'font/woff2'),
+         '/fonts/onest.woff2': ('fonts/onest.woff2', 'font/woff2')}
+FILES |= {'/' + name: (name, 'text/javascript') for name in (
+    'page.js', 'link.js', 'stage.js', 'effects.js', 'room3d.js', 'room/room.js', 'lib/three.js',
+    'lib/OrbitControls.js', 'lib/RoundedBoxGeometry.js', 'lib/Reflector.js', 'lib/Pass.js',
+    'lib/UnrealBloomPass.js', 'lib/CopyShader.js', 'lib/LuminosityHighPassShader.js')}
+FILES |= {'/room/%s.webp' % name: ('room/%s.webp' % name, 'image/webp') for name in (
+    'carpet', 'ceiling', 'wall', 'sheet', 'fleece', 'cloth', 'board', 'oak', 'cherry',
+    'shell-day', 'shell-night', 'things-day', 'things-night')}
+TO_THE_FLIGHT = {'press', 'line', 'check', 'cancel', 'back', 'drawn', 'steer', 'connect',
+                 'disconnect', 'lift'}
 MOST_BYTES = 20_000
 FRAMES_KEPT = 10                   # a slow page skips pictures instead of falling behind
 RULES = {'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' "
-                                    "'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+                                    "'unsafe-inline'; connect-src 'self'; font-src 'self'; "
+                                    "img-src 'self'; frame-ancestors 'none'",
          'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
          'Cross-Origin-Resource-Policy': 'same-origin', 'Referrer-Policy': 'no-referrer'}
 
@@ -64,7 +74,7 @@ class News:
             return lines, self.info_number, self.frame_number
 
 
-def make_server(word, port, news, pass_on):
+def make_server(word, port, news, pass_on, real=False, quick=False):
     """pass_on(what, data) gives something to the flight."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -152,7 +162,7 @@ def make_server(word, port, news, pass_on):
             if news.stage in ('flying', 'landing') or not isinstance(data.get('setup'), dict):
                 return self.answer(409, b'{}')
             try:
-                found = setups.preview(data['setup'], data.get('ranges') is True)
+                found = setups.preview(data['setup'], data.get('ranges') is True, real, quick)
             except (TypeError, ValueError, ArithmeticError, KeyError):
                 return self.answer(400, b'{}')
             self.answer(200, json.dumps(found).encode())
@@ -166,7 +176,7 @@ def make_server(word, port, news, pass_on):
     return Server((HERE, port), Handler)
 
 
-def serve(pipe, word, port):
+def serve(pipe, word, port, real=False, quick=False):
     """The whole server process. Ends when the flight's process does."""
     for name in ('SIGINT', 'SIGHUP'):        # Ctrl+C and a closed Terminal are for the flight
         if hasattr(signal, name):
@@ -177,7 +187,7 @@ def serve(pipe, word, port):
         with sending:
             pipe.send((what, data))
     try:
-        server = make_server(word, port, news, pass_on)
+        server = make_server(word, port, news, pass_on, real, quick)
     except OSError as why:
         pipe.send(('problem', str(why)))
         return

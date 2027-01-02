@@ -225,7 +225,7 @@ cut_if_above_ceiling_gap_m = 0.3  # same, when a drone gets this close to the ce
 max_reading_gap_ms = 50        # a longer hole in the follower's readings counts as a lost radio packet
 
 [drone_app]                    # the drone control app, see drone_app/README.md
-real_flights_allowed = false   # SAFETY SWITCH. Only a person changes it. The app has no real flights yet, so true does nothing
+real_flights_allowed = false   # SAFETY SWITCH. Only a person changes it, after the review. Needs --real too
 port = 8017                    # proposed: the page is at this address on this computer only
 page_gone_s = 1.0              # proposed, our guess: it lands if the page hasn't shown anything new for this long
 # How far the sliders go: [smallest, biggest]. All proposed. The checks can stop them sooner.
@@ -234,10 +234,33 @@ speed_m_s = [0.10, 0.50]
 height_m = [0.50, 1.60]
 laps = [1, 20]
 hover_s = [5, 20]              # time over X 1
-# Moving the target in the air, pretend drones only. Proposed. It speeds up and slows down by paths.speed_up_m_s2
+# Moving the target in the air. On a real drone only in Free flight. Proposed. It speeds up and slows down by paths.speed_up_m_s2
 steer_speed_m_s = 0.2          # the fastest the target moves sideways, or up and down, on top of the path
 steer_limit_m = 0.5            # the farthest it can be moved each way. Less if the path wouldn't fit there
 steer_forget_s = 0.5           # a held key has to be heard again this often, or the target stops
+# Free flight: type go, drag the drone up to take off, move it, drag it down to land. All proposed.
+# It starts on X 1. Low, because tracking worked at waist height and never at chest height
+free_height_m = [0.25, 0.60]   # it can be moved between these heights
+free_around_m = 0.30           # how far past the two X's it can be moved, each way
+free_s = 60                    # then it lands by itself
+drag_up_m = 0.10               # dragged up this far after go, it takes off
+drag_wait_s = 10               # the typed go is thrown away if nobody drags it up in this time
+drag_down_m = 0.10             # dragged lower than this in the air, it lands
+# Only for the 3D picture of the room
+x1_from_flaps_m = 0.742        # X 1 is planned 66 in from the blank wall. No photo confirms that yet
+station_1_aim = [-0.589, -0.678, -0.439]     # where each station looks, from the 30 Dec position setup
+station_2_aim = [-0.782, 0.418, -0.462]
+
+[drone_app.pretend]            # a pretend drone may be quicker. NEVER used for a real one. All chosen by what feels good
+steer_speed_m_s = 0.75         # Free flight and moving the target. Any faster and it trails too far behind
+steer_limit_m = 0.8
+speed_up_m_s2 = 2.0
+climb_speed_m_s = 0.8
+land_speed_m_s = 0.5
+free_height_m = [0.25, 1.00]   # two_marks.py stops the motors above 1.2 m
+free_around_m = 0.60
+speed_m_s = [0.10, 1.00]       # the paths' slider, and where it starts
+usual_speed_m_s = 0.6
 
 [flight_area]                  # the clear box. Measure it with a tape before the first path flight
 from_flaps_end_m = "unknown: measure from the closed flaps to the nearest thing downwind, such as the bed"

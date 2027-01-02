@@ -23,7 +23,7 @@ import unittest
 from drone_app import checks, setups
 from drone_app.pilot import PAGE_GONE, Pilot
 from drone_app.pretend import RealSpeed
-from drone_app.server import HERE, News, make_server
+from drone_app.server import FILES, HERE, WEB, News, make_server
 from drone_app.steering import SteeredPlan
 from flight.paths import make_plans
 from flight.pretend import PretendTime
@@ -43,14 +43,14 @@ def setup_for(flight, **changes):
 class Page:
     """Plays the page and the person, in pretend time, so a whole flight takes a moment."""
 
-    def __init__(self, go='go'):
+    def __init__(self, go='go', quick=False):
         self.folder = tempfile.TemporaryDirectory()
         unittest.addModuleCleanup(self.folder.cleanup)
         self.go, self.later, self.typed = go, [], []
         self.alive = True
         self.stages, self.frames = [], []
         self.pilot = Pilot(self.hear, self.keyboard, self.folder.name, self.new_world,
-                           lambda: self.world.now_us() / 1e6)
+                           lambda: self.world.now_us() / 1e6, quick=quick)
         self.world = PretendTime()
 
     def new_world(self):
@@ -435,6 +435,35 @@ class SetupTests(unittest.TestCase):
                         if limits[0] - 1e-9 <= more <= limits[1] + 1e-9:
                             self.assertTrue(setups.problems(setups.build(setup | {name: more})))
 
+    def test_the_room_in_the_picture_comes_from_the_settings(self):
+        room = setups.room_to_draw(load())
+        self.assertAlmostEqual(room['side_y'] - room['desk_y'], 4.11, delta=0.01)      # the tape: 4.115 m
+        self.assertEqual(room['marks'], [[0.0, 0.0], [1.0, 0.0]])
+        self.assertAlmostEqual(room['stations'][0]['at'][0], 2.358)        # as the Crazyflie app said
+        self.assertAlmostEqual(room['stations'][1]['at'][0], 2.788)
+        wider = setups.room_to_draw(load().changed({'sim.furniture.desk.height_m': 0.9}))
+        self.assertEqual(wider['furniture']['desk'][2], 0.9)
+        json.dumps(room, allow_nan=False)
+
+    def test_the_drawn_room_is_not_older_than_the_settings(self):
+        """After a new measurement, run drone_app/room_build/build_room.py again."""
+        with open(os.path.join(WEB, 'room', 'room.js')) as f:
+            built = json.loads(f.read().split('export default ')[1].rstrip().rstrip(';'))
+        self.assertEqual(built['built_from'], json.loads(json.dumps(setups.room_to_draw(load()))))
+
+    def test_every_file_the_page_loads_is_served(self):
+        for name, _ in FILES.values():
+            self.assertTrue(os.path.exists(os.path.join(WEB, name)), name)
+        wanted = []
+        for name in ('page.html', 'page.css', 'stage.js', 'effects.js', 'room3d.js',
+                     'lib/UnrealBloomPass.js', 'lib/Pass.js', 'lib/Reflector.js'):
+            with open(os.path.join(WEB, name)) as f:
+                found = re.findall(r'''(?:src="|href="|url\(|from '\./)([\w./]+)''', f.read())
+            wanted += [os.path.join(os.path.dirname(name), other) for other in found]
+        self.assertGreater(len(wanted), 8)
+        for name in wanted:
+            self.assertIn('/' + name, FILES)
+
     def test_the_hands_off_switches(self):
         settings = load()
         for name in ('drone_app.real_flights_allowed', 'flight.phase_0_page_approved',
@@ -466,8 +495,8 @@ assert Page().fly()["result"]["title"] == "Flew it all"
 
 
 class SteeringTests(unittest.TestCase):
-    """Moving the target in the air. Pretend only."""
-    EVERY = tuple(setups.MARK_FLIGHTS | setups.PATHS)
+    """Moving the target in the air."""
+    EVERY = tuple(setups.MARK_FLIGHTS | setups.FREE | setups.PATHS)
 
     def plan(self, flight='circle', **changes):
         plan = SteeredPlan(setups.build(setup_for(flight, **changes)))

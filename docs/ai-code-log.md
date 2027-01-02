@@ -75,6 +75,12 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `drone_app/server.py`, `drone_app/browser_check.js`, `tests/test_drone_control_app.py` and this log | Changed by Claude: a page that connects before the first news now waits for it instead of losing its connection, with a new test. The browser check waits until the "go" box is ready before it types. Simulation only | The last quote of Prompt 28 below |
 | 31 Dec 2026 | `claude_control/Code.gs`, `claude_control/index.html`, `claude_control/appsscript.json`, `claude_control/README.md`, `claude_control/pictures/`, the tests in `tests/claude_control/`, `tests/test_claude_control.py`, `README.md` and this log | Changed by Claude: a menu in the sheet opens the same page in a window, because Google's guide says the web page may not be able to open its own sheet. New setup steps, one more small permission (showing a window in the sheet), and a test. Tested on pretend data, not in Google yet | Prompt 32 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `flight/two_marks.py`, `tests/test_fly_both.py`, `README.md` and this log | Changed by Claude: two drones don't fly if either one hardly hears a base station. The rule is the one `two_marks.py` already had, moved into a function both programs use. No limit was changed. If no station was heard at all, the message now says "the whole time" instead of "inf s". Six new tests. Simulation only | Prompt 33 below |
+| 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: if a drone loses both base stations in the air for 0.5 s, both drones land. That never cuts the motors, and the landing goes on if the stations come back. They also land if only the base station readings stop for 1 second. Six new tests. Also a props-off check of the extra radio messages, for people to do. Simulation only | Prompt 34 below |
+| 1 Jan 2027 | `drone_app/real.py` (new), `tests/test_drone_app_real.py` (new), `tests/stand_in_radio.py` (new), `drone_app/pilot.py`, `setups.py`, `server.py`, `checks.py`, `__main__.py`, `web/`, `browser_check.js`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: real mode in the drone control app. It connects to one real drone, shows its battery, base stations and position, and flies the hover and X 1 to X 2 with the code in `flight/` as it was. Real flights stay switched off. 21 new tests. Simulation only, never run on a real drone | Prompt 35 below |
+| 1 Jan 2027 | `tests/test_drone_app_free.py` (new), `drone_app/pilot.py`, `setups.py`, `steering.py`, `server.py`, `__main__.py`, `web/`, `browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: Free flight in the drone control app. Type go, drag the drone up to take off, move it, drag it down to land. It works for a pretend drone and in real mode, and real flights stay switched off. The code in `flight/` wasn't changed. 22 new tests. Simulation only, never run on a real drone | Prompt 36 below |
+| 1 Jan 2027 | `drone_app/web/stage.js` (new), `room3d.js` (new), `page.js`, `page.css`, `page.html`, `drone_app/setups.py`, `server.py`, `pilot.py`, `browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log. Added from others: `drone_app/web/lib/` (three.js 0.170.0, only its import lines changed) and `drone_app/web/fonts/` | All our own files written by Claude: the room in 3D, dragging the drone in it, a new look with three themes, and a flat view that takes over if 3D fails or is slow. No flight rule was changed. Simulation only, never run on a real drone | Prompt 37 below |
+| 1 Jan 2027 | `drone_app/room_build/` (new), `drone_app/web/room/` (new, made by that program), `drone_app/web/effects.js` (new), `stage.js`, `room3d.js`, `page.js`, `page.css`, `drone_app/setups.py`, `pilot.py`, `server.py`, `__main__.py`, `browser_check.js`, `tests/test_drone_control_app.py`, `tests/test_drone_app_free.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log. Added from others: five more three.js files in `drone_app/web/lib/` | All our own files written by Claude: a realistic 3D room with light simulated in Blender, effects, and quicker limits for pretend drones only. Claude shaped the furniture by looking at the team's photos. No photo is in the repo. The real drone's limits weren't changed. Simulation only, never run on a real drone | Prompt 38 below |
+| 1 Jan 2027 | `drone_app/web/page.js`, `browser_check.js`, `drone_app/README.md` and this log | Written by Claude: the 3D room never starts while a drone is in the air or about to fly, because that could make the drone land by itself. Claude found it while reviewing. Simulation only | No new prompt, a safety fix to the work of Prompt 38 |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -313,3 +319,37 @@ Another of the team's Claudes turned that into the job: "see whether a small lea
 **Prompt 33 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
 
 > Make fly_both.py check both base stations' signal before two drones fly, with the rule two_marks.py already has. Simulation only.
+
+**Prompt 34 (31 Dec 2026).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
+
+> Make fly_both.py land both drones gently if one loses both base stations in the air for 0.5 s, like the programs in flight/. Also write down a props-off check of the extra radio messages. Simulation only.
+
+With these details from a teammate's Claude:
+
+> It lands, it never cuts the motors. Please add a test where the stations come back during the landing: it should still finish landing.
+
+**Prompt 35 (1 Jan 2027).** From a team member. The end, about the science fair and the notebook, is left out:
+
+> I just want to be able to control the drones at the end of the day, man. By the end of today, we have to finish that. I don't even have to open the Crazyflie app. I have to have all that functionality in this web app. And if I literally drag the drone up, it should take off and stuff like that. I should be able to do anything with this.
+
+Claude split it into parts, and the team member picked "You build the first part now". This is only that first part: connecting, live readings, the hover and X 1 to X 2. Dragging to take off isn't in it.
+
+**Prompt 36 (1 Jan 2027).** The second part of Prompt 35 ("if I literally drag the drone up, it should take off"). Claude asked "Should I also build dragging the drone up to take off?" and the team member picked:
+
+> Yes, build it now
+
+Claude chose the limits and how `go` and the drag work together. A person still has to agree to them.
+
+**Prompt 37 (1 Jan 2027).** From a team member, over the day. Spelling as written:
+
+> first of all make it 3Dand as accurate to my room and the real conditions as possible and my goal with this is eventually i wannacontrol the drones viathis app
+
+> im not even gonna openthat i want nicer look and 3D now
+
+They also asked for better motion, themes, modular pieces, and a clean, flowing look.
+
+**Prompt 38 (1 Jan 2027).** From a team member, after trying the 3D room. Spelling as written:
+
+> bro the room is still weird like i want it to be HELLA realistic insane effects and motion graphics but i like the controls also the real drone is way too slow so fix all that then well get to fixing my actual drone
+
+Claude read "too slow" as the drone in the app, and kept the real drone's first-flight limits.

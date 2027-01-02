@@ -1,7 +1,8 @@
-"""The drone control app. PRETEND DRONES ONLY: nothing here can reach a real one.
+"""The drone control app. Pretend drones, unless you start it with --real.
 
-    python -m drone_app              starts it and opens the page
-    python -m drone_app --no-browser prints the address instead
+    python -m drone_app              pretend drones. It never loads the radio code
+    python -m drone_app --real       one real drone. People only, never an AI
+    python -m drone_app --no-browser prints the address instead of opening the page
 
 In the air, ENTER or Ctrl+C in this Terminal window works like the LAND button: once lands,
 a second time cuts the motors. On the ground, Ctrl+C closes the app.
@@ -63,32 +64,50 @@ def listen(pipe, pilot):
 
 def main(words=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('--real', action='store_true', help='one real drone, over the Crazyradio')
+    parser.add_argument('--like-real', action='store_true',
+                        help='a pretend drone as slow as the real one is allowed to be')
     parser.add_argument('--no-browser', action='store_true', help='only print the address')
     parser.add_argument('--port', type=int, help='instead of drone_app.port')
     parser.add_argument('--out', default='flight_logs', help='folder for the logs')
     args = parser.parse_args(words)
-    settings = load()
+    settings, quick = load(), not (args.real or args.like_real)
     port = settings.get('drone_app.port') if args.port is None else args.port
-    say('SENTINEL drone control. PRETEND DRONES: nothing real can move.')
-    if settings.get('drone_app.real_flights_allowed'):
-        say('Real flights are allowed in the settings, but this app has no real flights yet.')
+    radio = None
+    if args.real:
+        from drone_app.real import Radio
+        try:
+            radio = Radio()
+        except ImportError as why:
+            say('The radio code is missing (%s). Start it like this:' % why)
+            say('  uv run --python 3.12 --with-requirements requirements.txt python -m drone_app --real')
+            return 1
+        say('SENTINEL drone control. REAL DRONE. Practice only, never data. Fan wall unpowered, '
+            'supervisor here, safety glasses on.')
+        on = settings.get('drone_app.real_flights_allowed') is True
+        say('Real flights are switched %s in shared/settings.toml.%s' % (
+            'ON' if on else 'off', '' if on else ' You can still connect and run the checks.'))
+    else:
+        say('SENTINEL drone control. PRETEND DRONES: nothing real can move.%s' % (
+            ' They fly faster than a real one may. Add --like-real for its limits.' if quick else ''))
 
     if hasattr(signal, 'SIGHUP'):            # a closed window should land, not drop
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
     context = multiprocessing.get_context('spawn')
     ours, theirs = context.Pipe()
     word = secrets.token_urlsafe(24)
-    server = context.Process(target=serve, args=(theirs, word, port), daemon=True)
+    server = context.Process(target=serve, args=(theirs, word, port, args.real, quick), daemon=True)
     before = signal.signal(signal.SIGINT, signal.SIG_IGN)     # the server starts out ignoring it
     server.start()
     signal.signal(signal.SIGINT, before)
     theirs.close()
+    pilot = None
     try:
         kind, answer = ours.recv()
         if kind == 'problem':
             say("Can't open port %d (%s). Is the app already running?" % (port, answer))
             return 1
-        pilot = Pilot(Sender(ours), Keyboard(), args.out)
+        pilot = Pilot(Sender(ours), Keyboard(), args.out, radio=radio, quick=quick)
         threading.Thread(target=listen, args=(ours, pilot), daemon=True).start()
         address = 'http://%s:%d/#%s' % (HERE, answer, word)
         say('The page is at %s' % address)
@@ -103,6 +122,8 @@ def main(words=None):
     except KeyboardInterrupt:
         say('\nClosed.')
     finally:
+        if pilot:
+            pilot.disconnect()               # only ever on the floor: a flight ends first
         server.terminate()
     return 0
 
