@@ -78,6 +78,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 1 Jan 2027 | `drone_app/real.py` (new), `tests/test_drone_app_real.py` (new), `tests/stand_in_radio.py` (new), `drone_app/pilot.py`, `setups.py`, `server.py`, `checks.py`, `__main__.py`, `web/`, `browser_check.js`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: real mode in the drone control app. It connects to one real drone, shows its battery, base stations and position, and flies the hover and X 1 to X 2 with the code in `flight/` as it was. Real flights stay switched off. 21 new tests. Simulation only, never run on a real drone | Prompt 35 below |
 | 1 Jan 2027 | `tests/test_drone_app_free.py` (new), `drone_app/pilot.py`, `setups.py`, `steering.py`, `server.py`, `__main__.py`, `web/`, `browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: Free flight in the drone control app. Type go, drag the drone up to take off, move it, drag it down to land. It works for a pretend drone and in real mode, and real flights stay switched off. The code in `flight/` wasn't changed. 22 new tests. Simulation only, never run on a real drone | Prompt 36 below |
 | 1 Jan 2027 | `drone_app/web/stage.js` (new), `room3d.js` (new), `page.js`, `page.css`, `page.html`, `drone_app/setups.py`, `server.py`, `pilot.py`, `browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log. Added from others: `drone_app/web/lib/` (three.js 0.170.0, only its import lines changed) and `drone_app/web/fonts/` | All our own files written by Claude: the room in 3D, dragging the drone in it, a new look with three themes, and a flat view that takes over if 3D fails or is slow. No flight rule was changed. Simulation only, never run on a real drone | Prompt 37 below |
+| 1 Jan 2027 | `drone_app/room_build/` (new), `drone_app/web/room/` (new, made by that program), `drone_app/web/effects.js` (new), `stage.js`, `room3d.js`, `page.js`, `page.css`, `drone_app/setups.py`, `pilot.py`, `server.py`, `__main__.py`, `browser_check.js`, `tests/test_drone_control_app.py`, `tests/test_drone_app_free.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log. Added from others: five more three.js files in `drone_app/web/lib/` | All our own files written by Claude: a realistic 3D room with light simulated in Blender, effects, and quicker limits for pretend drones only. Claude shaped the furniture by looking at the team's photos. No photo is in the repo. The real drone's limits weren't changed. Simulation only, never run on a real drone | Prompt 38 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -338,3 +339,9 @@ Claude chose the limits and how `go` and the drag work together. A person still 
 > im not even gonna openthat i want nicer look and 3D now
 
 They also asked for better motion, themes, modular pieces, and a clean, flowing look.
+
+**Prompt 38 (1 Jan 2027).** From a team member, after trying the 3D room. Spelling as written:
+
+> bro the room is still weird like i want it to be HELLA realistic insane effects and motion graphics but i like the controls also the real drone is way too slow so fix all that then well get to fixing my actual drone
+
+Claude read "too slow" as the drone in the app, and kept the real drone's first-flight limits.

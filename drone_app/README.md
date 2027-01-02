@@ -14,6 +14,8 @@ uv run --python 3.12 python -m drone_app
 
 The page opens by itself. Keep the Terminal window open. Ctrl+C there closes the app when the drone is on the ground.
 
+The pretend drone is quick: it may fly about 4 times as fast as a real one (`[drone_app.pretend]` in the settings). To practice with the real drone's slow limits, add `--like-real`. Real mode can't be quick: the program refuses it.
+
 ## One real drone
 
 **People only, never an AI.** Our supervisor is there, safety glasses are on, and everyone is clear before you connect. One drone, low, indoors, with the fan wall unpowered and not connected.
@@ -52,10 +54,23 @@ Do these in order, and stop at the first one that goes wrong. All of them are PL
 
 The room fills the screen. Drag empty space to look around, scroll to zoom, or pick a view at the top. The three round buttons change the look: day, night and blueprint.
 
-- **The sizes come from `shared/settings.toml`**, so a new tape measurement changes the picture. Width, ceiling and the corner are measured. The station spots come from the Crazyflie app. The far wall and all furniture are guesses, and the furniture says so when you point at it. Chair, printer, lamp, doors and windows are only drawn. The white cabinet is left out until its new spot is measured, and the fan wall isn't drawn.
+- **The sizes come from `shared/settings.toml`.** After a new tape measurement, build the room again (below). A test fails if you forget. Width, ceiling and the corner are measured. The station spots come from the Crazyflie app. The far wall and all furniture are guesses, and the furniture says so when you point at it. The small things, the doors and the windows are only drawn. The white cabinet is left out until its new spot is measured, and the fan wall isn't drawn.
+- **The light is worked out beforehand.** Blender follows light around the room, once for daylight and once for the lamps, and saves how bright every spot is. The browser only looks that up, so it stays fast.
+- Some things are only effects: the lines from the base stations (real ones sweep 50 times a second and can't be seen), the light trail, the rings, the dust, and the glow. The closet mirrors reflect here, but cover the real ones when you fly.
+- On a slow computer it draws fewer dots first, then drops the glow. If that isn't enough, the flat view takes over.
 - The drone is drawn 2 times its real size so you can see it. It leans the way its own readings say.
 - A dashed line from a base station means our furniture guesses are in the way. The station numbers on the right are what the drone really hears.
 - **Stopping never uses the 3D part.** If it breaks, if the browser can't draw it, or if the computer is slow at it, the flat view takes over by itself. You can also pick the flat view in Settings.
+
+### Build the room again
+
+Needs Python 3.13 and Blender's own Python package. It takes about 15 minutes on a 4-core computer, or 1 minute with `--quick` for a rough look.
+
+```bash
+uv run --python 3.13 --with bpy==5.2.6 --with pillow python drone_app/room_build/build_room.py
+```
+
+It writes everything in `web/room/`. Every pattern (carpet, wood, cloth) is drawn by `paints.py`. There are no photos in it.
 
 ## Free flight: drag it up, move it, drag it down
 
@@ -117,7 +132,8 @@ Holding a key counts once. The ENTER that sends `go` doesn't count.
 | `pretend.py` | The real-speed clock, and the problems to practice |
 | `real.py` | Connects to one real drone, and reads it while it sits on the floor. The only file here that opens the radio, and only with `--real` |
 | `server.py` | The web server |
-| `web/` | The page. `page.js` starts with the part about stopping, and `stage.js` draws the room |
+| `web/` | The page. `page.js` starts with the part about stopping, `stage.js` draws the room, `effects.js` has the light, the glow and the trails, and `room/` is the finished room |
+| `room_build/` | Builds `web/room/` with Blender. Only needed after a measurement changes |
 | `web/lib/`, `web/fonts/` | Other people's work, with their licenses: three.js 0.170.0 (MIT) and the fonts Gabarito and Onest (Open Font License) |
 | `browser_check.js` | Checks the page in a real browser and measures it (needs Node and Playwright) |
 

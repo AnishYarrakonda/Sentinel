@@ -130,6 +130,8 @@ body[data-air][data-pressed] #land{background:var(--cut);color:var(--cut-ink);bo
 .tag{position:fixed;z-index:1;left:0;top:0;pointer-events:none;font-weight:600;font-size:14px;line-height:1;white-space:nowrap;padding:7px 10px;border-radius:9px;background:var(--panel);box-shadow:var(--edge),var(--shadow);opacity:0;transition:opacity .25s var(--ease)}.tag.on{opacity:1}
 .tag.soft{background:none;box-shadow:none;color:var(--soft);padding:0}.tag.big{font-size:16px;padding:11px 14px;background:var(--go);color:var(--on-go);border-radius:12px;box-shadow:var(--glow)}#tag-thing{z-index:3}
 
+/* Words that sit right on the room bring their own light. */
+[data-room] .tag.soft{color:#fff;text-shadow:0 1px 6px #000a,0 0 2px #0008}
 @media (max-width:1300px){.views button{padding:0 8px}.steps li{padding:9px 9px}h1 span{display:none}}
 @media (max-width:1060px),(max-height:700px){body{gap:14px;padding:14px 16px 16px}main{grid-template-columns:300px minmax(0,1fr) 190px;gap:14px}.panel{padding:20px;border-radius:22px}.gauges{padding:0 16px 16px;margin:0 -16px -16px;border-radius:0}.gauges>*{padding:10px 14px;border-radius:16px}.gauges{gap:8px}.big b{font-size:28px}.doing h2{font-size:20px}#land{height:84px}#land b{font-size:32px}h2{font-size:28px}.station{grid-template-columns:1fr 46px}.station .meter{display:none}.gauge .hint{display:none}[data-gauge=speed-check] .hint{display:block!important}}
 @media (max-width:1060px){.steps{display:none}.bar{gap:6px}.views{margin-left:auto}}

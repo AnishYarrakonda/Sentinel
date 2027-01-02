@@ -18,8 +18,8 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* day: sun through the blinds. night: lamps on. blueprint: lines only. day and night say how much of each light is on. */
 const LOOKS = {
-  day: {accent: '#2f55ff', trail: ['#5d8bff', '#ff9d6b'], path: '#1d2f9e', warn: '#d9480f', day: [1, 1, 1], night: [0, 0, 0], lines: 0, exposure: 1.5, beam: 0.15, lamp: 0, high: '#dfe6f0', low: '#a9b4c6', dust: 1, glow: 0.3, drone: 1.5},
-  night: {accent: '#ffb27f', trail: ['#ffc79c', '#5a6bff'], path: '#ffd9bd', warn: '#ff7a45', day: [0.006, 0.01, 0.028], night: [1, 1, 1], lines: 0, exposure: 1.25, beam: 0, lamp: 0.014, high: '#0c1030', low: '#05060f', dust: 0.05, glow: 0.6, drone: 1.3},
+  day: {accent: '#2f55ff', trail: ['#5d8bff', '#ff9d6b'], path: '#1d2f9e', warn: '#d9480f', day: [0.97, 0.985, 1.1], night: [0, 0, 0], lines: 0, exposure: 1.75, beam: 0.1, lamp: 0, high: '#dfe6f0', low: '#a9b4c6', dust: 1, glow: 0.3, drone: 1.5},
+  night: {accent: '#ffb27f', trail: ['#ffc79c', '#5a6bff'], path: '#ffd9bd', warn: '#ff7a45', day: [0.02, 0.034, 0.09], night: [1, 1, 1], lines: 0, exposure: 1.05, beam: 0, lamp: 0.006, high: '#0c1030', low: '#05060f', dust: 0.05, glow: 0.6, drone: 1.3},
   blueprint: {accent: '#ffffff', trail: ['#ffffff', '#ffc6a0'], path: '#ffffff', warn: '#ffc6a0', day: [0.2, 0.2, 0.2], night: [0, 0, 0], lines: 1, exposure: 1.2, beam: 0, lamp: 0, high: '#2340c8', low: '#14239a', dust: 0, glow: 0.2, drone: 1.2}};
 
 /* Fetches the room before anything is drawn, so nothing has to load while a drone is in the air. */
@@ -148,11 +148,11 @@ export function makeStage(canvas, room, {scale = 2, assets} = {}) {
   const pose = {from: null}; let follow = null, here = [0, 0, 0], viewName = 'room', wide = 50, wideNow = 50, kick = 0;
   const narrow = () => camera.aspect < 0.9;
   const VIEWS = {
-    room: () => narrow() ? [[-1.5, -0.75, 1.72], [0.9, 0.1, 0.1], 72] : [[-1.42, -1.02, 1.28], [1.15, 0.34, 0.03], 54],
+    room: () => narrow() ? [[-1.5, -0.75, 1.72], [0.9, 0.1, 0.1], 72] : [[-1.5, -0.98, 1.0], [1.5, 0.36, 0.2], 60],
     house: () => narrow() ? [[-6.5, -7, 8.5], [2.2, 0.5, 0], 46] : [[-3.4, -6.3, 5.9], [2.2, 0.4, 0.2], 36],
     behind: p => [[p[0] - 0.95, p[1] - 0.1, p[2] + 0.34], [p[0] + 0.9, p[1] + 0.04, p[2] + 0.0], 52],
     above: () => narrow() ? [[0.5, -0.01, 8], [0.52, 0, 0], 46] : [[0.95, 0.0, 5.3], [0.97, 0, 0], 36],
-    side: p => [[p[0], -1.25, Math.max(p[2], 0.4) + 0.1], [p[0], 0, Math.max(p[2], 0.4)], 48]};
+    side: p => [[p[0], -1.3, Math.max(p[2], 0.1) + 0.22], [p[0], 0, Math.max(p[2] - 0.06, 0.0)], 48]};
   function view(name, quick = false, seconds = 1.25) {
     viewName = name; follow = name === 'behind' || name === 'side' ? name : null;
     const [eye, to, w] = VIEWS[name](here); wide = w;

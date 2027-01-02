@@ -2,7 +2,7 @@
 
     uv run --python 3.13 --with bpy==5.2.6 --with pillow python drone_app/room_build/build_room.py
 
-A person only runs this after a measurement in shared/settings.toml changed. It takes some minutes and
+A person only runs this after a measurement in shared/settings.toml changed. It takes about 15 minutes and
 writes drone_app/web/room/. The app itself never needs Blender.
 
 The room's size, the base stations and the furniture's places come from shared/settings.toml. The shapes

@@ -106,7 +106,7 @@ export function makePicture(renderer, beam, globes) {
   return {target, bloom, fixed, glow: true,
     size(w, h) { target.setSize(w, h); bloom.setSize(w, h); fixed.one.value.set(1 / w, 1 / h); },
     draw(scene, camera) {
-      renderer.setRenderTarget(target); renderer.render(scene, camera);
+      renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, camera);
       if (this.glow && fixed.plain.value < 0.5) bloom.render(renderer, null, target, 0, false);
       fixed.unproject.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); fixed.eye.value.copy(camera.position);
       renderer.setRenderTarget(null); last.render(renderer); },
@@ -147,7 +147,7 @@ export function makeRibbon(most = 220) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('along', new THREE.BufferAttribute(along, 2)); g.setIndex(index); g.setDrawRange(0, 0);
   const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: {head: {value: new THREE.Color()}, tail: {value: new THREE.Color()}, bright: num(1)},
     vertexShader: 'attribute vec2 along; varying vec2 a; void main() { a = along; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 head, tail; uniform float bright; varying vec2 a; void main() { float across = 1.0 - abs(a.y * 2.0 - 1.0), k = a.x * a.x; gl_FragColor = vec4(mix(tail, head, a.x) * bright * (1.0 + 2.2 * pow(across, 5.0)), k * pow(across, 1.3) * 0.9); }'});
+    fragmentShader: 'uniform vec3 head, tail; uniform float bright; varying vec2 a; void main() { float across = clamp(1.0 - abs(a.y * 2.0 - 1.0), 0.0, 1.0), k = a.x * a.x; gl_FragColor = vec4(mix(tail, head, a.x) * bright * (1.0 + 2.2 * pow(across, 5.0)), k * pow(across, 1.3) * 0.9); }'});
   const mesh = new THREE.Mesh(g, m), dir = new THREE.Vector3(), side = new THREE.Vector3(), eye = new THREE.Vector3(); mesh.frustumCulled = false;
   mesh.follow = (points, camera) => { const count = Math.min(points.length, most); for (let n = 0; n < count; n++) { const p = points[n]; dir.subVectors(points[Math.min(n + 1, count - 1)], points[Math.max(n - 1, 0)]); side.crossVectors(dir, eye.subVectors(camera.position, p)); const l = side.length(); side.multiplyScalar(l > 1e-9 ? 0.02 * (0.2 + 0.8 * n / count) / l : 0);
       at.set([p.x + side.x, p.y + side.y, p.z + side.z, p.x - side.x, p.y - side.y, p.z - side.z], n * 6); along.set([n / (count - 1 || 1), 0, n / (count - 1 || 1), 1], n * 4); }
