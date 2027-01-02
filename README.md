@@ -29,6 +29,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `analysis/` | Checks the logs, applies the discard rules, and works out the answers and charts. Its README lists the choices a person has to approve. |
 | `control/` | The follower's controllers: PID, the learning controller, the response to a warning, and the freeze step. |
 | `estimator/` | How the scout works out the wind from its own motion, in Python and in C for the drone. |
+| `benchmarks/public_flights/` | A side check of our wind estimates on **other people's** real flights. Not our experiment and not our data. |
 | `rig/` | Runs the fans, the flaps and the order of the gusts. Pretend unless you ask for real boards. Has a bench checklist. |
 | `firmware/rig_controller/` | Arduino Mega program for the flaps and the fan hubs, with its own README. |
 | `firmware/fan_pico/` | Raspberry Pi Pico program that sets each fan's own speed, with the wiring. |
@@ -53,6 +54,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `shared/` and `sim/` | Yes, 100 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
 | `sim/trust.py`, the learned trust model | Yes, 13 tests. Trained on guessed values, so no result yet | Never. Simulation only | Never |
 | `control/` and `estimator/` | Yes, 77 tests, and whole pretend gusts | No. The wind estimate is part of the drones' app now, which builds and fits, but isn't on a drone | No |
+| `benchmarks/public_flights/` | 16 tests with made-up flights. Also run on 237 public flights by other people: indoors the network didn't clearly beat the physics formula, outdoors it did, though we changed the outdoor question after one look at the data | No | Never flies |
 | `analysis/` | Yes, 75 tests, 2,320 pretend gusts with a known answer, and a [stress test](docs/stress-test.md) | No | No real data yet |
 | `rig/` and `fan_pico` | Yes, 111 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
 | `flight/` | Yes, 71 tests: every path and every rule that ends a flight | No | **Not flown yet** |
