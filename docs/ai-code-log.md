@@ -81,6 +81,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 1 Jan 2027 | `drone_app/web/stage.js` (new), `room3d.js` (new), `page.js`, `page.css`, `page.html`, `drone_app/setups.py`, `server.py`, `pilot.py`, `browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log. Added from others: `drone_app/web/lib/` (three.js 0.170.0, only its import lines changed) and `drone_app/web/fonts/` | All our own files written by Claude: the room in 3D, dragging the drone in it, a new look with three themes, and a flat view that takes over if 3D fails or is slow. No flight rule was changed. Simulation only, never run on a real drone | Prompt 37 below |
 | 1 Jan 2027 | `drone_app/room_build/` (new), `drone_app/web/room/` (new, made by that program), `drone_app/web/effects.js` (new), `stage.js`, `room3d.js`, `page.js`, `page.css`, `drone_app/setups.py`, `pilot.py`, `server.py`, `__main__.py`, `browser_check.js`, `tests/test_drone_control_app.py`, `tests/test_drone_app_free.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log. Added from others: five more three.js files in `drone_app/web/lib/` | All our own files written by Claude: a realistic 3D room with light simulated in Blender, effects, and quicker limits for pretend drones only. Claude shaped the furniture by looking at the team's photos. No photo is in the repo. The real drone's limits weren't changed. Simulation only, never run on a real drone | Prompt 38 below |
 | 1 Jan 2027 | `drone_app/web/page.js`, `browser_check.js`, `drone_app/README.md` and this log | Written by Claude: the 3D room never starts while a drone is in the air or about to fly, because that could make the drone land by itself. Claude found it while reviewing. Simulation only | No new prompt, a safety fix to the work of Prompt 38 |
+| 1 Jan 2027 | `estimator/train.py`, `tests/test_estimator.py`, `estimator/README.md`, `rig/BENCH-CHECKLIST.md`, `README.md` and this log | Changed by Claude: the training program also shows a straight-line fit, only to compare with the formula and the network. New steps for people to measure how late the wind sensor is. One new test. Pretend data only, and nobody has done the steps | Prompt 40 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -353,3 +354,7 @@ They also asked for better motion, themes, modular pieces, and a clean, flowing 
 > bro the room is still weird like i want it to be HELLA realistic insane effects and motion graphics but i like the controls also the real drone is way too slow so fix all that then well get to fixing my actual drone
 
 Claude read "too slow" as the drone in the app, and kept the real drone's first-flight limits.
+
+**Prompt 40 (1 Jan 2027).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
+
+> Show a straight-line fit next to the formula and the network in estimator/train.py, as an extra comparison. Add a step to rig/BENCH-CHECKLIST.md to measure how late our wind sensor is.

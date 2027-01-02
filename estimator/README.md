@@ -9,7 +9,7 @@ The scout has no wind sensor. It works out the wind from its own motion.
 | `wind.py` | Turns readings into a wind speed. Both ways are here. |
 | `small_net.py` | A small neural network, written out line by line. |
 | `recordings.py` | Reads our logs. Refuses every gust type except G-med. |
-| `train.py` | Fits both ways to recorded flights. |
+| `train.py` | Fits both ways to recorded flights, and a straight line to compare them with. |
 | `export_c.py` | Writes the fitted numbers for the drone. |
 
 The same math in C, for the scout, is in `warning/drone_app/src/` (`wind_math.c` and `wind_app.c`), because a drone can hold only one app.
@@ -31,6 +31,7 @@ If the network's answer isn't a wind we trained on, the scout uses the physics f
 - Only G-med flights. The code refuses the others.
 - Whole flights are kept together. Two readings 10 ms apart are nearly the same, so splitting them would be like testing with the answer key.
 - 20 flights to train, 5 to check, 5 set aside. The program names those last 5 but doesn't score them until you ask with `--final-test`, after the freeze.
+- It also shows the error of a plain straight-line fit: one number per input, added up. It sees the same 150 inputs as the network and is checked on the same flights. **If the network can't beat it, we say so.** On other people's indoor flights it did about as well as the network ([benchmarks/public_flights](../benchmarks/public_flights/README.md)). It is only a comparison and never goes on a drone.
 - **The scout has to hover beside the wind sensor for these flights.** The sensor stands still. On a path, the scout meets the gust earlier or later than the sensor and learns the wrong answer. In the simulator that made the physics formula almost useless.
 
 ## Putting it on the scout (a person does this, not done yet)

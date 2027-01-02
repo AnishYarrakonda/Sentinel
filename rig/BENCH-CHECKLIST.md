@@ -87,3 +87,15 @@ Only once we have one. This part doesn't need parts 2 to 5. The wiring is in [th
 40. - [ ] Make a rehearsal plan: `rig.plan make gust_plans/rehearsal.json --used-for rehearsal --blocks 1`.
 41. - [ ] No drones. Run `rig.run --real --plan gust_plans/rehearsal.json --gusts 3`. Press ENTER during the third gust. Everything stops. **SAFETY GLASSES ON, THEN VIDEO: THE WHOLE RUN.**
 42. - [ ] Run all 18. Look at `gusts.csv`: 18 good gusts, and every opening time at most 100 ms.
+
+## Part 8: how late is the wind sensor? (not allowed yet)
+
+Do this before any flight that trains the wind estimate. A sensor that answers late gives the training the wrong wind at every moment, and our fastest gust rises in only 0.3 seconds. On someone else's drone we found a wind sensor about half a second late. This needs Parts 6 and 7 done, and the settings `rig.wind_map --real` asks for (see [the rig README](README.md#phase-0-wind-maps)). No drones.
+
+43. - [ ] Fan power OFF. Put the sensor at the scout's spot. Hang a stiff card, about 20 x 20 cm, 5 cm in front of its tip, so it blocks the wind. Tie a long string to it, so one person **outside the lane** can pull it away sideways in one quick move. Nothing may be able to reach the fans. Try it with the fans off: the card never touches the sensor.
+44. - [ ] Run `rig.wind_map --real --points check --speed low --out sensor_delay_check`. The separate folder keeps this out of the wind maps. When it says it is recording, wait 5 seconds, then pull the card away. **SAFETY GLASSES ON, THEN SLOW-MOTION VIDEO: THE CARD AND THE SENSOR TIP.** The video shows how long the card itself took.
+45. - [ ] At the next question type `stop`. That ends the run. Fan power off, then put the card back. Do steps 44 and 45 five times.
+46. - [ ] Give your Claude the five folders. In `wind_raw.csv`, find how long OUT takes from its first rise to two thirds of the way up to its new steady value. Write down all five times and the middle one.
+47. - [ ] If the middle time is over 50 ms (proposed, a person decides), **don't train yet**. The times need a correction first.
+
+This shows how slowly the sensor rises. It can't show a fixed wait before the rise starts, because nothing records the moment the card left on the Arduino's clock. The Arduino stamps each reading itself, so we expect that wait to be tiny, but we haven't measured it.
