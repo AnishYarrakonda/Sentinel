@@ -18,7 +18,6 @@ import json
 import math
 import random
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -504,7 +503,7 @@ def bed():
     surface(60, 60, quilted, 'sheet')
     box((a + 0.055, b - 0.055), (c + 0.085, d2 - 0.16), (0.3, h - 0.02), 'sheet', 0.05)
     for n, (x, tone) in enumerate(((a + 0.52, 'sheet'), (b - 0.5, 'pillow'))):
-        pillow(x, d2 - 0.42, h, tone, 0.05 - 0.14 * n)
+        pillow(x, d2 - 0.42, h, tone, 0)
     blanket(a, b, c, d, h)
 
 
@@ -523,68 +522,27 @@ def pillow(x, y, z, material, turn):
 
 
 def blanket(a, b, c, d, h):
-    """A thrown blanket. Blender's cloth simulation drops it on the bed, so the folds are real ones."""
-    n, wide, long = 92, 2.1, 1.8
-    keep = Path(tempfile.gettempdir()) / 'sentinel-blanket.npy'        # it takes minutes, so once is enough
-    if keep.exists():
-        return lay(np.load(keep), n)
-    r = random.Random(12)
-    waves = [(r.uniform(-9, 9), r.uniform(-9, 9), r.uniform(0, 6.3), r.uniform(0.02, 0.06)) for _ in range(9)]
-    x0, y0 = (a + b) / 2 - 0.25, c + 0.62
+    """Folded back and forth and laid across the foot of the bed."""
+    layers, pitch, thick = 5, 0.027, 0.023
+    half, x0, y0, deep = 0.43, (a + b) / 2, c + 0.2, 0.46
+    way = []                                         # the cloth from the side: (y, z, layer), one long line that turns at each fold
+    for k in range(layers):
+        z, near, far = h + 0.014 + k * pitch, y0 + 0.004 * math.sin(7 * k), y0 + deep + 0.005 * math.sin(5 * k + 1)
+        run = [(near + (far - near) * t, z, k) for t in np.linspace(0, 1, 26)]
+        way += run if k % 2 == 0 else run[::-1]
+        if k < layers - 1:
+            y, out = (far, 1) if k % 2 == 0 else (near, -1)
+            way += [(y + out * 0.8 * pitch * math.sin(t), z + pitch / 2 - pitch / 2 * math.cos(t), k + t / math.pi) for t in np.linspace(0, math.pi, 11)[1:-1]]
 
-    def start(u, v):
-        p, q = u - 0.5, v - 0.5
-        z = h + 0.3 + sum(k * math.sin(i * u * 2 + j * v * 2 + t) for i, j, t, k in waves)
-        squeeze = 0.72 + 0.08 * math.sin(5 * v)       # bunched up, so there's spare cloth to fold
-        t = 0.3
-        px, py = p * wide * squeeze, q * long * 0.66
-        return x0 + px * math.cos(t) - py * math.sin(t), y0 + px * math.sin(t) + py * math.cos(t), z + 0.10 * math.sin(26 * u + 5 * v) + 0.05 * math.sin(31 * v)
-    ob = surface(n, n, start, 'fleece')
-    rest = np.array([(u * wide, v * long, 0) for v in np.linspace(0, 1, n) for u in np.linspace(0, 1, n)])
-    ob.shape_key_add(name='Basis')
-    flat = ob.shape_key_add(name='flat')
-    for k, p in enumerate(rest):
-        flat.data[k].co = p
-    flat.value = 0
-    hard = []
-    for x, y, z in (((a + 0.06, b - 0.06), (c + 0.09, d), (0.1, h)), ((a - 0.02, b + 0.02), (c - 0.015, c + 0.085), (0.0, 0.505)),
-                    ((a - 0.012, a + 0.06), (c, d), (0.0, 0.42)), ((-9, 9), (-9, 9), (-0.5, 0.0))):
-        m = box(x, y, z, 'black', 0)
-        made.remove(m)
-        m.modifiers.new('c', 'COLLISION')
-        m.collision.thickness_outer, m.collision.cloth_friction = 0.012, 25
-        hard.append(m)
-    cloth = ob.modifiers.new('cloth', 'CLOTH')
-    s = cloth.settings
-    s.quality, s.mass, s.air_damping = 5, 0.35, 2.5
-    s.tension_stiffness = s.compression_stiffness = 9
-    s.shear_stiffness, s.bending_stiffness = 2.5, 0.12
-    s.rest_shape_key = flat
-    k = cloth.collision_settings
-    k.use_self_collision, k.self_distance_min, k.distance_min, k.collision_quality = True, 0.012, 0.012, 2
-    scene = bpy.context.scene
-    cloth.point_cache.frame_start, cloth.point_cache.frame_end = 1, 64
-    for frame in range(1, 65):
-        scene.frame_set(frame)
-    done = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    v = [tuple(p.co) for p in done.vertices]
-    for m in hard:
-        bpy.data.objects.remove(m)
-    made.remove(ob)
-    bpy.data.objects.remove(ob)
-    scene.frame_set(1)
-    if not np.isfinite(v).all() or max(p[2] for p in v) > h + 0.6:
-        raise SystemExit('the blanket went wild, change its numbers')
-    np.save(keep, v)
-    lay(v, n)
-
-
-def lay(v, n):
-    f = [(j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i) for j in range(n - 1) for i in range(n - 1)]
-    ob = add(v, f, 'fleece', True, weld=False)
-    ob['cloth'] = n
+    def cloth(u, v):
+        y, z, k = way[round(v * (len(way) - 1))]
+        p = 2 * u - 1
+        soft = 0.0022 * (k + 1) / layers * (math.sin(8 * p + 9 * y + k) + math.sin(13 * y - 5 * p)) - 0.007 * k / layers * p ** 8
+        return x0 + p * (half + 0.004 * math.sin(3 * k + 6 * y)), y + 0.003 * math.sin(6 * p + 2 * k), z + soft
+    ob = surface(48, len(way), cloth, 'fleece')
     m = ob.modifiers.new('t', 'SOLIDIFY')
-    m.thickness, m.offset = 0.014, 0
+    m.thickness, m.offset = thick, 0
+    finish(ob, 0.007, 2)
 
 
 def dresser():
@@ -837,8 +795,6 @@ def add_pattern_uv(mesh, ob):
         uv[i] = spots[corner[i]][:, across]
     if ob['material'] not in ('carpet', 'ceiling', 'wall'):
         uv += offset
-    if 'cloth' in ob:                                # a blanket's pattern follows the cloth, not the room
-        uv = spots[corner][:, :2] * 1.0
     if ob['material'].startswith('screen'):
         low, high = spots.min(0), spots.max(0)
         uv = np.stack([1 - (spots[corner][:, 0] - low[0]) / (high[0] - low[0]), (spots[corner][:, 2] - low[2]) / (high[2] - low[2])], -1)
