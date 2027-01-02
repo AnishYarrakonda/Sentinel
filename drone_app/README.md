@@ -24,7 +24,7 @@ uv run --python 3.12 --with-requirements requirements.txt python -m drone_app --
 
 1. Close the Crazyflie app. Only one program can use the radio.
 2. Pick the drone and press **Connect**. It can take 40 seconds. Nothing spins. You see both base stations, the battery, how far it is from X 1, which way it's turned and if our landing app answers.
-3. Pick **Hover** or **X 1 to X 2**. They are the same flights as `python -m flight.two_marks`, with the same numbers and checks. There are no sliders, no paths and no steering on a real drone yet.
+3. Pick **Hover** or **X 1 to X 2**. They are the same flights as `python -m flight.two_marks`, with the same numbers and checks. There are no sliders and no paths on a real drone, and only **Free flight** (below) can be steered.
 4. Run the checks, type `go` and press ENTER.
 5. After a flight the motors are locked. Turn the drone off and on, then connect again.
 
@@ -37,6 +37,7 @@ Do these in order, and stop at the first one that goes wrong. All of them are PL
 3. The hover from Terminal, `python -m flight.two_marks hover`.
 4. Part 1 of [docs/lost-radio-test.md](../docs/lost-radio-test.md).
 5. The hover from here, then X 1 to X 2 from here.
+6. Free flight on a pretend drone, until it feels easy. Then Free flight on the real one.
 
 ## Fly
 
@@ -47,9 +48,25 @@ Do these in order, and stop at the first one that goes wrong. All of them are PL
 
 "Practice a problem" gives the pretend drone a problem, such as a low battery or a push in the air.
 
-## Move it in the air (pretend only)
+## Free flight: drag it up, move it, drag it down
 
-Hold an arrow key or a button, or drag the target in the view. The whole path moves with it, so a circle keeps going around in its new place, and the drone lands under where you moved it. On a path you can also change the height and the speed. Hover and X 1 to X 2 keep their height and speed.
+It starts on X 1, for a pretend drone or the real one. **Simulation only so far.**
+
+1. Run the checks, type `go` and press ENTER, as for every flight. It stays on the floor.
+2. Within 10 seconds, grab the drone in the side view and pull it up past the line. It checks everything again, then takes off and climbs to 0.4 m. How far you pull doesn't change that.
+3. Let go, then grab it again to move it: up and down in the side view, sideways in the view from above. The keys and the height slider work too.
+4. Drag it down into the yellow strip and it lands gently. It also lands by itself after 60 seconds.
+
+- Pulling it up without a typed `go` does nothing. Anything else typed or pressed before the pull, or no pull in time, throws the `go` away.
+- It stays between 0.25 and 0.60 m high and within 0.30 m of the two X's, however far you drag.
+- **Dragging it down is not the emergency stop.** It doesn't count as a press. ENTER or LAND still works the same: once lands, twice cuts the motors.
+- All these numbers are proposed. They are in `[drone_app]`, from `free_height_m` to `drag_down_m`.
+
+## Move it in the air
+
+Every flight on a pretend drone. On the real one, only Free flight.
+
+Hold an arrow key or a button, or drag the target in the view. The whole path moves with it, so a circle keeps going around in its new place, and the drone lands under where you moved it. On a path you can also change the height and the speed, and in Free flight the height. Hover and X 1 to X 2 keep their height and speed.
 
 - The target speeds up and slows down gently (`paths.speed_up_m_s2`), and stops when you let go.
 - It moves at most 0.2 m/s and 0.5 m each way, and less if the path wouldn't fit there. Both numbers are proposed.
@@ -57,7 +74,7 @@ Hold an arrow key or a button, or drag the target in the view. The whole path mo
 - A key only counts while the page keeps saying that it's held. If that stops for half a second, so does the target.
 - The log gets an event called `steered` the first time.
 
-**This is new flying behaviour. Nobody has approved it for a real drone, so real mode ignores it.**
+**This is new flying behaviour, and it has never run on a real drone.** In real mode the hover and X 1 to X 2 ignore it.
 
 ## Stop
 

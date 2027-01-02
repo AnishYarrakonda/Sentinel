@@ -173,7 +173,7 @@ const CHECKS = {
   async 'real mode, with a stand-in for the radio'(browser) {
     const a = await start(browser, undefined, undefined, {SWITCH: 'on'});
     say(await a.page.textContent('#which') === 'REAL DRONE', 'the page says REAL DRONE');
-    say(await a.page.isDisabled('#check') && await a.page.locator('#flights button').count() === 2, 'no checks before it connects, and only hover and trip');
+    say(await a.page.isDisabled('#check') && await a.page.locator('#flights button').count() === 3, 'no checks before it connects, and only hover, trip and Free flight');
     await a.page.click('[data-id="Drone 2"]'); await a.picture('9-real-not-connected');
     await a.page.click('#connect'); await a.page.waitForSelector('#drone-now:not([hidden]) #signals b'); await wait(5500);
     await a.picture('10-real-connected');
@@ -187,6 +187,39 @@ const CHECKS = {
     await a.page.click('#new'); await wait(300);
     say(await a.page.isDisabled('#check') && /off and on/.test(await a.page.textContent('#link-text')), 'after a flight it asks to turn the drone off and on');
     say(await a.page.textContent('#battery') === '–', 'and shows no old numbers'); await a.end();
+  },
+  async 'free flight: go, drag up, move, drag down'(browser) {
+    const a = await start(browser, undefined, undefined, {SWITCH: 'on'}), m = a.page.mouse;
+    // Where to grab in the side view, and the spot this many metres higher.
+    const hand = up => a.page.evaluate(up => { const b = document.getElementById('view').getBoundingClientRect(); return [b.left + side.grab[0], b.top + side.grab[1] - up * side.kz]; }, up);
+    const pull = async up => { const from = await hand(0), to = await hand(up); await m.move(...from); await m.down(); await m.move(...to, {steps: 10}); };
+    await a.page.click('[data-id="Drone 2"]'); await a.page.click('#connect'); await a.page.waitForSelector('#drone-now:not([hidden]) #signals b'); await wait(4000);
+    await a.ready('free'); await a.asking(); await pull(0.3); await m.up();
+    say(await a.stage() === 'asking', 'dragging without go does nothing');
+    await a.page.focus('#go'); await a.page.keyboard.type('go');
+    for (let n = 0; n < 15; n++) { await a.page.keyboard.down('Enter'); await wait(30); } await a.page.keyboard.up('Enter');
+    await a.reach('armed'); await wait(1500); await a.picture('15-free-drag-up');
+    say(await a.stage() === 'armed', 'after go it waits for the drag, also when ENTER was held');
+    await pull(0.05); await wait(300); say(await a.stage() === 'armed', 'a small pull is not enough'); await m.up();
+    await pull(0.2); await a.reach('flying', 3000); await m.up(); say(true, 'pulled past the line it takes off');
+    await wait(3500); const z = () => a.page.evaluate(() => frames.at(-1).p[2]);
+    say(Math.abs(await z() - 0.4) < 0.04, 'it climbs to 0.4 m first, whatever the drag was');
+    await pull(0.15); await wait(1800); await a.picture('16-free-flying'); await m.up();
+    const high = await z(); say(Math.abs(high - 0.55) < 0.04, `pulled up, it goes to ${high.toFixed(2)} m`);
+    const to = await a.page.evaluate(() => { const g = frames.at(-1).g, b = document.getElementById('view').getBoundingClientRect(), o = top_.back(0, 0); return {g, q: [b.x + (o[1] - g[1]) * top_.k, b.y + (o[0] - g[0]) * top_.k]}; });
+    await m.move(...to.q); await m.down(); await m.move(to.q[0], to.q[1] - 40, {steps: 5}); await wait(1000); await m.up(); await wait(600);
+    const g = await a.page.evaluate(() => frames.at(-1).g);
+    say(Math.hypot(g[0] - to.g[0], g[1] - to.g[1]) > 0.05 && Math.abs(g[2] - to.g[2]) < 0.02, 'dragged in the view from above it moves sideways and keeps its height');
+    await pull(-0.53); await wait(200); await a.picture('17-free-drag-down'); await m.up();
+    await a.reach('over'); say((await a.result()).title === 'You landed it' && await a.presses() === 0, 'dragged down to the floor it lands');
+    await a.picture('18-free-over'); await a.end();
+  },
+  async 'free flight: ENTER and waiting cancel it, on a small screen'(browser) {
+    const a = await start(browser, {width: 820, height: 700}, {colorScheme: 'dark'});
+    await a.ready('free'); await a.asking(); await a.page.keyboard.type('go'); await a.page.keyboard.press('Enter'); await a.reach('armed');
+    await wait(300); await a.picture('19-free-small-dark'); await a.page.keyboard.press('Enter'); await a.reach('blocked'); say(/typed or pressed/.test(await a.page.textContent('body')), 'ENTER while it waits cancels');
+    await a.page.click('#again'); await a.asking(); await a.page.keyboard.type('go'); await a.page.keyboard.press('Enter'); await a.reach('armed');
+    await a.reach('blocked', 13000); say(/within 10 seconds/.test(await a.page.textContent('body')), 'after 10 seconds the go is gone'); await a.end();
   },
   async 'real mode, a weak station and the switch off'(browser) {
     const a = await start(browser, {width: 1280, height: 720}, {colorScheme: 'dark'}, {STATION_2: '0.2'});

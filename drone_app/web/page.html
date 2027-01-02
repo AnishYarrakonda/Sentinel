@@ -62,12 +62,20 @@
       <h2>Ready when you are</h2>
       <p>Safety glasses on, supervisor here, everyone clear?</p>
       <form id="go-form" autocomplete="off">
-        <label for="go">Type <b>go</b> and press ENTER to take off</label>
+        <label for="go">Type <b>go</b> and press ENTER <span id="go-then">to take off</span></label>
         <input id="go" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="20">
       </form>
       <p class="hint">Anything else cancels. Keep this page in view while it flies. If it's hidden or closed for 1 second, the drone lands.</p>
       <button class="quiet" data-do="cancel">Cancel</button>
       <h3>Checks passed</h3><ul class="checks" id="checks-ok"></ul>
+    </div>
+
+    <div class="view" data-view="armed">
+      <h2>Drag the drone up</h2>
+      <p>Grab it in the side view and pull it up past the line. It takes off there.</p>
+      <div class="wait"><i id="arm-wait"></i></div>
+      <p class="hint">It stays on the floor until you do. ENTER or LAND cancels, and so does waiting too long.</p>
+      <button class="quiet" data-do="cancel">Cancel</button>
     </div>
 
     <div class="view" data-view="blocked">
@@ -83,7 +91,7 @@
       <div class="progress"><i id="progress"></i></div>
       <div id="steer">
         <h3>Move the target</h3>
-        <p class="hint">Hold a key or a button, or drag the target in the view. It slows down and stops when you let go.</p>
+        <p class="hint" id="steer-hint">Hold a key or a button, or drag the target in the view. It slows down and stops when you let go.</p>
         <div class="pad" id="pad"></div>
         <div id="live-sliders"></div>
       </div>

@@ -18,6 +18,7 @@ from shared.settings import SettingWrong, load
 
 DRONES = ('Drone 1', 'Drone 2')
 MARK_FLIGHTS = {'hover': 'Hover', 'trip': 'X 1 to X 2'}
+FREE = {'free': 'Free flight'}         # go, drag it up, move it, drag it down
 PATHS = {'line': 'Line', 'circle': 'Circle', 'ellipse': 'Ellipse', 'helix': 'Helix'}
 SIZE = {'line': ('Length', 'paths.line_length_m'), 'circle': ('Width', 'paths.circle_width_m'),
         'ellipse': ('Length', 'paths.ellipse_length_m'), 'helix': ('Width', 'paths.helix_width_m')}
@@ -35,6 +36,7 @@ class Ready:
     plans: dict
     kind: type                     # Flight, or MarksFlight for the X's
     label: str                     # how the log's name starts
+    free: bool = False             # a person takes it up, moves it and brings it down
 
     @property
     def plan(self):
@@ -55,11 +57,11 @@ def check_setup(setup, real=False):
     flight = setup.get('flight')
     if setup.get('drone') not in DRONES:
         raise SettingWrong('Pick Drone 1 or Drone 2. Two at once is not available yet')
-    if flight not in PATHS and flight not in MARK_FLIGHTS:
+    if flight not in MARK_FLIGHTS | FREE | PATHS:
         raise SettingWrong('There is no flight called %r' % flight)
-    if real:                       # exactly the two flights from Terminal, with no numbers to pick
-        if flight not in MARK_FLIGHTS:
-            raise SettingWrong('A real drone only flies the hover and X 1 to X 2 here')
+    if real:                       # no numbers to pick
+        if flight in PATHS:
+            raise SettingWrong('A real drone only flies the hover, X 1 to X 2 and Free flight here')
         return {}
     settings, values = load(), {}
     for slider in sliders_for(flight):
@@ -75,14 +77,16 @@ def check_setup(setup, real=False):
 def build(setup, real=False):
     """The same settings and plans the Terminal commands use, with this person's numbers."""
     values, flight, drone = check_setup(setup, real), setup['flight'], setup['drone']
-    if flight in MARK_FLIGHTS:
+    if flight in MARK_FLIGHTS | FREE:
         settings = two_marks.choose_settings(not real, drone)
+        label = ('Practice-' if real else 'SIM-') + flight
+        if flight in FREE:
+            return build_free(settings, drone, label)
         plan = two_marks.make_plan(settings, flight)
         if flight == 'hover' and not real:
             x1, _ = two_marks.MARKS[drone]
             plan = two_marks.MarksPlan(settings, x1, x1, values['up'])
-        return Ready(settings, {'follower': plan}, two_marks.MarksFlight,
-                     ('Practice-' if real else 'SIM-') + flight)
+        return Ready(settings, {'follower': plan}, two_marks.MarksFlight, label)
     words = argparse.Namespace(pretend=True, phase0=None, path=flight, spacing=None,
                                scout_battery=None, follower_battery=None)
     changes = {SIZE[flight][1]: values['size'], 'paths.speed_m_s': values['speed'],
@@ -93,6 +97,26 @@ def build(setup, real=False):
     settings = fly_path.choose_settings(words).changed(changes)
     plans = make_plans(settings, {'follower': follower_spot(settings)}, values['laps'])
     return Ready(settings, plans, Flight, fly_path.label_for(words))
+
+
+def build_free(settings, drone, label):
+    """The hover over X 1, but longer, and a person moves it. Same checks and limits."""
+    longest = settings.get('drone_app.free_s')
+    settings = settings.changed({'flight.max_flight_s': longest + 10})      # and the landing
+    x1, _ = two_marks.MARKS[drone]
+    climb_s = two_marks.MarksPlan(settings, x1, x1, 0.0).climb.seconds
+    plan = two_marks.MarksPlan(settings, x1, x1, longest - climb_s)
+    return Ready(settings, {'follower': plan}, two_marks.MarksFlight, label, True)
+
+
+def free_box(ready):
+    """Where the target can go in Free flight: ((lowest, highest) for x, y and z), in X 1's
+    own numbers."""
+    get = ready.settings.get
+    (x1, y1), (x2, _) = two_marks.MARKS[get('run.follower_drone')]
+    around = get('drone_app.free_around_m')
+    return ((x1 - around, x2 + around), (y1 - around, y1 + around),
+            tuple(get('drone_app.free_height_m')))
 
 
 def problems(ready, room=True):
@@ -144,6 +168,9 @@ def picture(ready):
                  for n, (x, y) in enumerate(two_marks.MARKS[drone], 1)]
     shown = {'path': [[round(v, 4) for v in spot] for spot in spots], 'marks': marks,
              'start': list(plan.floor_spot[:2]), 'seconds': round(plan.end_s, 1)}
+    if ready.free:
+        shown['box'] = free_box(ready)
+        shown['land_below'] = ready.settings.get('drone_app.drag_down_m')
     if ready.kind is Flight:
         shown['flaps_x'] = flaps_x(ready.settings)
     return shown
@@ -169,7 +196,7 @@ def options(settings, real=False):
     usual = {'speed': settings.get('paths.speed_m_s'), 'laps': settings.get('flight.laps'),
              'height': settings.get('positions.follower_height_m'), 'up': two_marks.HOVER_S}
     flights, first = [], {'drone': DRONES[0], 'flight': 'hover'}
-    for flight, name in (MARK_FLIGHTS if real else MARK_FLIGHTS | PATHS).items():
+    for flight, name in (MARK_FLIGHTS | FREE | ({} if real else PATHS)).items():
         sliders = []
         for slider in () if real else sliders_for(flight):
             title, unit, step, _ = SLIDERS[slider]
@@ -184,6 +211,9 @@ def options(settings, real=False):
         if flight in MARK_FLIGHTS:
             note = 'Always %g m high and %g m/s, the numbers we practice with.' % (
                 two_marks.HEIGHT_M, two_marks.SPEED_M_S)
+        elif flight in FREE:
+            note = 'Type go, drag the drone up, move it, drag it down. From %g to %g m high.' % tuple(
+                settings.get('drone_app.free_height_m'))
         flights.append({'id': flight, 'name': name, 'sliders': sliders, 'note': note})
     drones = [{'name': name, 'ok': True} for name in DRONES] + [{'name': 'Both', 'ok': False}]
     return {'first': first, 'drones': drones, 'flights': flights}

@@ -82,9 +82,9 @@ def main(words=None):
             return 1
         say('SENTINEL drone control. REAL DRONE. Practice only, never data. Fan wall unpowered, '
             'supervisor here, safety glasses on.')
-        say('Real flights are switched %s in shared/settings.toml.' % (
-            'ON' if settings.get('drone_app.real_flights_allowed') is True
-            else 'off. You can connect and run the checks'))
+        on = settings.get('drone_app.real_flights_allowed') is True
+        say('Real flights are switched %s in shared/settings.toml.%s' % (
+            'ON' if on else 'off', '' if on else ' You can still connect and run the checks.'))
     else:
         say('SENTINEL drone control. PRETEND DRONES: nothing real can move.')
 

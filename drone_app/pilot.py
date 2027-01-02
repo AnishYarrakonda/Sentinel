@@ -19,7 +19,7 @@ import time
 from drone_app import checks, setups
 from drone_app.pretend import PROBLEMS, PracticeDrone, RealSpeed
 from drone_app.real import NoDrone, Watcher, rows as drone_rows
-from drone_app.steering import SteeredPlan
+from drone_app.steering import SteeredPlan, is_number
 from flight import two_marks
 from flight.fly_path import fly, say
 from flight.safety import distance
@@ -31,6 +31,7 @@ DOING = {'waiting': 'On the ground', 'flying': 'Flying', 'landing': 'Landing gen
          'off': 'Motors off', 'alone': 'No radio. It should land by itself'}
 LATEST_S = 1.0                     # the base station bars show this much time
 PAGE_GONE = 'the page was closed, hidden or frozen'
+DRAGGED_DOWN = 'someone dragged it down to the floor'
 
 
 class Cancelled(Exception):
@@ -56,12 +57,16 @@ class Pilot:
         self.cancelled = self.terminal_gone = self.link_gone = False
         self.flight = self.drone = None
         self.asking = False
+        self.armed_at = None                  # Free flight: go was typed, now someone may drag it up
+        self.drag_up_m = settings.get('drone_app.drag_up_m')
+        self.drag_down_m = settings.get('drone_app.drag_down_m')
+        self.drag_wait_s = settings.get('drone_app.drag_wait_s')
         self.problems = []
         self.press_ms = []                    # from each press on the page until the flight had it
         self.info = {
             'stage': 'ready', 'words': [], 'checks': [], 'presses': 0, 'why': '', 'result': None,
             'plan': None, 'can_steer': True, 'can_rise': False, 'live': [], 'listen_s': settings.get(
-                'flight.listen_s') + 1,
+                'flight.listen_s') + 1, 'drag_wait_s': self.drag_wait_s, 'drag_up_m': self.drag_up_m,
             'real': radio is not None, 'link': {'state': 'off', 'name': '', 'text': ''},
             'options': setups.options(settings, radio is not None) | {
                 'problems': [] if radio else [{'id': i, 'name': n} for i, n in PROBLEMS.items()]},
@@ -195,6 +200,7 @@ class Pilot:
         self.cancelled, self.asking, self.flight, self.problems = False, False, None, []
         self.noted, self.press_ms, self.steps = False, [], collections.deque(maxlen=51)
         self.longest_gap_ms = 0.0
+        self.free, self.armed_at, self.not_flying = False, None, 'Not flying. Nobody typed go'
         real = self.radio is not None
         try:
             ready = setups.build(setup, real)
@@ -213,8 +219,9 @@ class Pilot:
             else:
                 self.drone = PracticeDrone(world, 'Pretend ' + setup['drone'],
                                            ready.plan.floor_spot, ready.settings, problem)
+            self.free, self.can_steer = ready.free, ready.free or not real
             self.show(stage='listening', words=[], checks=[], presses=0, why='', result=None,
-                      plan=setups.picture(ready), can_steer=not real, can_rise=plan.can_rise,
+                      plan=setups.picture(ready), can_steer=self.can_steer, can_rise=plan.can_rise,
                       live=plan.sliders())
             say('PRACTICE. This flight does not count as data.' if real else
                 'PRETEND DRONE. This only tests code. It is not a result.')
@@ -239,7 +246,7 @@ class Pilot:
             return self.show(stage='blocked', checks=[], why=str(why))
         if not flight:
             return self.show(stage='blocked', checks=checks.explain(self.problems, real)
-                             if self.problems else [], why="Not flying. Nobody typed go")
+                             if self.problems else [], why=self.not_flying)
         self.show(stage='over', result=self.result(ready, flight, rows, log.folder))
         if real:                              # it's down and its motors are locked
             self.disconnect('Turn %s off and on, then connect again.' % setup['drone'])
@@ -286,6 +293,8 @@ class Pilot:
         """Every line since last time. A press anywhere is an empty line, like ENTER in
         Terminal, so they all count together: the first one lands, the second one cuts."""
         lines = self.terminal()
+        if self.free and self.asking and not self.flight.flying:
+            return self.go_then_lift(lines)
         while self.inbox:
             what, data = self.inbox.popleft()
             if what == 'press':
@@ -294,12 +303,52 @@ class Pilot:
                     self.press_ms.append(time.time() * 1000 - data['at'])
             elif what == 'line':
                 lines.append(str(data.get('text', ''))[:20].replace('\n', ' ') + '\n')
-            elif what == 'steer' and self.flight.flying and not self.radio:
-                self.plan.steer(data, self.flight.seconds())
+            elif what == 'steer' and self.flight.flying and self.can_steer:
+                height = data.get('height')
+                if self.free and data.get('dragged') is True and is_number(height) \
+                        and height < self.drag_down_m:
+                    self.flight.land(DRAGGED_DOWN)
+                else:
+                    self.plan.steer(data, self.flight.seconds())
         if self.flight.flying and self.page_age_s() > self.page_gone_s:
             self.flight.land(PAGE_GONE)       # the same as the next line, but says why
             lines.append(None)
         return lines
+
+    def go_then_lift(self, lines):
+        """Free flight, before takeoff. fly() is waiting for one line, and only 'go' flies. This
+        keeps a typed go back until someone drags the drone up, and then hands it over. fly()
+        checks everything again before the motors start.
+
+        Anything else that is typed or pressed, or no drag in time, throws the go away."""
+        said = [('line', line) for line in lines]
+        while self.inbox:
+            what, data = self.inbox.popleft()
+            if what == 'press':
+                said.append(('line', '\n'))
+            elif what == 'line':
+                said.append(('line', str(data.get('text', ''))[:20].replace('\n', ' ')))
+            elif what == 'lift':
+                said.append((what, data.get('height')))
+        lifted = False
+        for what, value in said:
+            if what == 'line':
+                if value is None:
+                    return [None]
+                if self.armed_at is None and value.strip().lower() == 'go':
+                    self.armed_at = self.clock()
+                    self.show(stage='armed')
+                    continue
+                if self.armed_at is not None:
+                    self.not_flying = 'Not flying. Something was typed or pressed before it was dragged up'
+                return ['no\n']
+            lifted |= self.armed_at is not None and is_number(value) and value >= self.drag_up_m
+        if self.armed_at is None:
+            return []
+        if self.clock() - self.armed_at > self.drag_wait_s:
+            self.not_flying = 'Not flying. Nobody dragged it up within %g seconds' % self.drag_wait_s
+            return ['no\n']
+        return ['go\n'] if lifted else []
 
     # ---------- 50 times a second ----------
 
@@ -352,17 +401,19 @@ class Pilot:
                    ['Battery at the end', '%.2f V' % d.reading['battery_v']]]
         if self.press_ms:
             numbers.append(['Your press took', '%.0f ms' % max(self.press_ms)])
-        lines = ['Ended early: %s' % early.split('. Press it')[0]] if early else []
+        dragged = early == DRAGGED_DOWN
+        lines = ['Ended early: %s' % early.split('. Press it')[0]] if early and not dragged else []
         if ready.kind is two_marks.MarksFlight:
             lines += two_marks.signal_report(flight)
-            if not early:
+            if not early and not self.free:
                 lines += two_marks.landing_report(rows, d.plan)
         if self.radio:
             lines += two_marks.motor_report(rows, d.plan)
         lines.append('Saved in %s' % folder)
         for line in lines:
             say(line)
-        title = 'Flew it all' if not early else \
+        title = 'You landed it' if dragged else \
+            ('Time was up. It landed' if self.free else 'Flew it all') if not early else \
             'Motors cut. It dropped' if 'MOTORS CUT' in early else 'Landed early'
         return {'title': title, 'numbers': numbers, 'lines': lines}
 

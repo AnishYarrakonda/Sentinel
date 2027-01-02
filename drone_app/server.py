@@ -20,7 +20,7 @@ WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 FILES = {'/': ('page.html', 'text/html'), '/page.css': ('page.css', 'text/css'),
          '/page.js': ('page.js', 'text/javascript'), '/link.js': ('link.js', 'text/javascript')}
 TO_THE_FLIGHT = {'press', 'line', 'check', 'cancel', 'back', 'drawn', 'steer', 'connect',
-                 'disconnect'}
+                 'disconnect', 'lift'}
 MOST_BYTES = 20_000
 FRAMES_KEPT = 10                   # a slow page skips pictures instead of falling behind
 RULES = {'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' "

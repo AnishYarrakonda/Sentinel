@@ -466,8 +466,8 @@ assert Page().fly()["result"]["title"] == "Flew it all"
 
 
 class SteeringTests(unittest.TestCase):
-    """Moving the target in the air. Pretend only."""
-    EVERY = tuple(setups.MARK_FLIGHTS | setups.PATHS)
+    """Moving the target in the air."""
+    EVERY = tuple(setups.MARK_FLIGHTS | setups.FREE | setups.PATHS)
 
     def plan(self, flight='circle', **changes):
         plan = SteeredPlan(setups.build(setup_for(flight, **changes)))

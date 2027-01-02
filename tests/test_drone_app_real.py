@@ -188,7 +188,7 @@ class RealFlightTests(unittest.TestCase):
                     self.assertEqual(ready.settings.get(limit), settings.get(limit))
 
     def test_no_paths_for_a_real_drone(self):
-        self.assertEqual([f['id'] for f in setups.options(load(), True)['flights']], ['hover', 'trip'])
+        self.assertEqual([f['id'] for f in setups.options(load(), True)['flights']], ['hover', 'trip', 'free'])
         for flight in setups.PATHS:
             with self.assertRaises(SettingWrong):
                 setups.build(setup_for(flight), real=True)
