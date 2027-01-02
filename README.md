@@ -59,11 +59,11 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `analysis/` | Yes, 78 tests, 2,320 pretend gusts with a known answer, and a [stress test](docs/stress-test.md) | No | No real data yet |
 | `rig/` and `fan_pico` | Yes, 111 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
 | `flight/` | Yes, 73 tests: every path and every rule that ends a flight | No | **Not flown yet** |
-| `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
+| `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | On both drones since 31 Dec, and it answers. It has never landed a real drone | **Not flown yet** |
 | `flight/gust_session.py` | Yes, 37 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
 | `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 40 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
 | `drone_app/` | Yes, 110 tests with pretend drones and a stand-in for the radio, and checks in a real browser | No | No. Real mode has never run on a real drone |
-| `warning/` | Yes, 26 tests: both routes with every delay | No. The drones' app builds, but isn't on a drone | No |
+| `warning/` | Yes, 26 tests: both routes with every delay | The drones' app is on both drones since 31 Dec, and it answers. No warning has been sent to a real drone | No |
 | `claude_control/` | Yes, 22 tests on a pretend Google Sheet, and the page in a real browser with pretend data | Not in Google yet | Never. It has nothing to do with flying |
 
 An earlier version of `fly_both.py` made our first two-drone flight on 27 Dec. Both drones hovered. The program cut the motors about 1 second into landing because Drone 2 drifted too far.

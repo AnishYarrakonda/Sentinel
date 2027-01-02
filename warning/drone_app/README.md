@@ -6,7 +6,7 @@ A small program that runs next to the drone's normal software. It does three job
 - `landing.c` lands the drone gently if it stops hearing the computer. It only sends a flying command when the drone is already in the air, so it can't start a motor on the floor. What it does, step by step, is in [flight/README.md](../../flight/README.md).
 - `wind_app.c` works out the wind from the drone's own motion, with the math in `wind_math.c`. It only reads sensors. It's left out until there are fitted numbers for it (see below).
 
-**On Drone 1 since 30 Dec 2026, not on Drone 2.** On Drone 1 it answers with the right settings, but it has never landed a real drone. Our tests run this same C code on a computer, with stand-ins for the maker's parts.
+**On Drone 1 since 30 Dec 2026 and on Drone 2 since 31 Dec.** It answers on both, but it has never landed a real drone. The wind estimate isn't in it yet. Our tests run this same C code on a computer, with stand-ins for the maker's parts.
 
 Both drones run the same app. The computer tells the scout's app which route to use.
 
