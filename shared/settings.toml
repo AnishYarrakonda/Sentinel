@@ -22,7 +22,7 @@
 [run]
 test = "T1"                    # T1 to T6, see [tests] below
 gust_type = "G-med"            # a name from [gusts]
-path = "line"                  # line, circle, ellipse, helix. Phase 0 flies all four, then the most repeatable one in paths.main_test_paths is used (F4, TD90)
+path = "line"                  # line, circle, ellipse, helix, or across (a line across the wind, which waits for the SRC). Phase 0 flies all four, then the most repeatable one in paths.main_test_paths is used (F4, TD90)
 spacing = "main"               # main (1.50 m) or near (0.75 m)
 added_delay_ms = 0             # must be in warning.allowed_added_delays_ms
 warning_route = "computer"     # computer or drone_to_drone. Proposed: start here, measure both, then choose
@@ -37,6 +37,9 @@ scout_battery_id = "unknown: read the label on the scout's battery"
 follower_battery_id = "unknown: read the label on the follower's battery"
 purpose = "practice"           # practice, calibration or main. main covers every gust that counts, and needs frozen settings
 frozen_file = "none"           # for purpose = "main": the file control/freeze.py made, such as "frozen/v1.json"
+
+[src]                          # the fair's safety committee (SRC)
+allowed_changes = []           # changes to Addendum 1 it has said yes to: "across", "push", "front_speed". Only a person adds one. Until then real flights and real results refuse them. See docs/final-plan-settings.md
 
 [tests]                        # plan, Addendum 1 section 2. T1 to T6 are only our labels
 T1 = { controller = "pid",      warning = "none" }
@@ -79,7 +82,7 @@ travel_time_near_ms = "unknown: Phase 0 step 7, flap switch to the follower spot
 [gust_schedule]
 wait_min_s = 8.0               # plan
 wait_max_s = 14.0              # plan
-flaps_open_at_lap_share = 0.0  # chosen 28 Dec (TD56): the flaps open at one spot of the path. Which spot is proposed: 0 is the downwind end, 0.5 is half a lap later
+flaps_open_at_lap_share = 0.0  # chosen 28 Dec (TD56): the flaps open at one spot of the path. Which spot is proposed: 0 is the downwind end (on across: the cooler's end), 0.5 is half a lap later
 # A block holds every condition of its kind once, shuffled. 80 blocks give each condition 80 gusts.
 # Addendum 1 asks for balanced random blocks but sets no size. The plan's blocks of 10 were for
 # swapping two followers. rig/plan.py counts the conditions and stops if a size here is wrong.
@@ -146,7 +149,7 @@ battery_same_within_share = 0.10   # proposed: "behaves the same" means within t
 # A person has to agree to the proposed choices before any real result is worked out.
 # analysis/README.md explains each one.
 approved_by = "unknown: Anish or Vedhanth approves the choices in analysis/README.md before the first data flight. Then put the name and date here"
-deviation = "horizontal"       # proposed: horizontal, or 3d to count height errors too
+deviation = "horizontal"       # proposed: horizontal, 3d to count height errors too, or push (only the part in the wind direction, which waits for the SRC)
 resample_by = "gust"           # plan: gust. flight is the proposed replacement, always shown next to it
 delay_method = "october"       # plan: october. line is the proposed replacement, always shown next to it
 main_comparisons = ["scout_pid_percent", "scout_learning_percent", "learning_vs_pid_percent"]   # proposed: tested together, so each needs a stricter bar
@@ -180,6 +183,7 @@ follower_y_m = 0.0             # assumed: the addendum doesn't say
 main_test_paths = ["line", "circle", "ellipse"]   # decided 29 Dec (TD90): no helix. One lap takes about 16 s, longer than the 8 to 14 s wait
 speed_m_s = 0.3
 line_length_m = 0.60
+across_length_m = 0.60          # the line across the wind. The wind map decides: all of it has to be in even wind, and 0.60 may be too long
 circle_width_m = 0.25
 ellipse_length_m = 0.40        # that the long side points downwind is assumed
 ellipse_width_m = 0.20
@@ -277,6 +281,7 @@ min_height_m = 0.20            # lowest a path may go once a drone is up
 allowed_added_delays_ms = [0, 100, 200, 300, 400, 500, 600]   # plan
 max_message_bytes = 30         # maker: the most the computer can send a drone in one message. Drone to drone allows 60
 min_travel_speed_m_s = 0.3     # proposed: any slower and the arrival time can't be trusted
+front_speed_share = 1.0        # how fast the front of a gust moves, as a share of the wind the scout feels. 1.0 is Addendum 1. Phase 0 suggests the measured share, which waits for the SRC
 detect_above_m_s = "unknown: the scout warns above this wind speed. Set it from Phase 0 G-med gusts"
 watch_before_sending_ms = "unknown: how long the scout watches a gust grow before it warns. Tune on G-med"
 radio_hop_ms = "unknown: the middle time of one radio hop. Measure it with the route test in warning/"

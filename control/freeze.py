@@ -25,7 +25,8 @@ from shared.settings import SettingUnknown, SettingWrong, controller_and_warning
 # Every gust type is frozen with its own size, its own measured strength and its own travel times.
 FROZEN_GROUPS = ['pid', 'controller', 'learning', 'warning_response', 'estimator', 'limits',
                  'paths', 'positions', 'battery', 'analysis']
-FROZEN_SETTINGS = ['warning.min_travel_speed_m_s', 'warning.detect_above_m_s',
+FROZEN_SETTINGS = ['warning.min_travel_speed_m_s', 'warning.front_speed_share',
+                   'warning.detect_above_m_s',
                    'warning.watch_before_sending_ms', 'warning.radio_hop_ms',
                    'flight.aim_ahead_s', 'flight.max_command_shift_m',
                    'run.path', 'run.fan_pattern', 'run.fan_percent', 'run.warning_route',

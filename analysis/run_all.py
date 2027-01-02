@@ -26,12 +26,17 @@ from analysis.measures import CM, measure
 from analysis.pretend_data import write_all
 from analysis.results import Analysis, battery_effect, headlines, in_words, second_looks
 from shared.gust_log import DISCARD_REASONS
-from shared.settings import SettingUnknown, load
+from shared.settings import SettingUnknown, SettingWrong, check_src_allows, load
 from sim.run_gust import sim_settings
 
 OUTCOMES = {'average_cm': 'average error', 'peak_cm': 'peak error',
             'along_cm': 'error along the path', 'across_cm': 'error across the path',
             'height_cm': 'height error'}
+# The two ways to measure path deviation. The one that isn't the main one is shown next to it.
+OTHER_MEASURE = {'spot_cm': 'distance from the moving spot', 'push_cm': 'push in the wind direction'}
+MAIN_MEASURE = {'horizontal': 'the level distance from the moving spot',
+                '3d': 'the distance from the moving spot, with height',
+                'push': 'only the push in the wind direction'}
 
 
 class Stop(Exception):
@@ -367,7 +372,9 @@ def results(rows, counts, settings, out, stamp):
         for r in valid])
 
     charts, averages, everything, answers = Charts(out, stamp), [], [], {}
-    for outcome, called in OUTCOMES.items():
+    measure_used = settings.get('analysis.deviation')
+    other = 'push_cm' if measure_used == 'horizontal' else 'spot_cm'
+    for outcome, called in (OUTCOMES | {other: OTHER_MEASURE[other]}).items():
         a = answers[outcome] = Analysis(valid, settings, outcome)
         for c, i in a.table.place.items():
             low, high = a.interval(a.redrawn[:, i])
@@ -406,7 +413,8 @@ def results(rows, counts, settings, out, stamp):
     charts.spacing(mine)
 
     lines = ['## Main test: %d valid gusts in %d flights' % (len(valid), first.table.flights), '',
-             'Benefit means error removed. Above zero is better.', '']
+             'Benefit means error removed. Above zero is better. Error is %s (analysis.deviation).'
+             % MAIN_MEASURE[measure_used], '']
     lines += ['In percent, and how much of the possible benefit the scout gets:', '']
     lines += ['- ' + in_words(e) for e in first.main() if not e.name.endswith('_cm')]
     lines += ['', 'In cm. The October plan (sections 3 and 18) decides "it helped" on this one. '
@@ -426,6 +434,8 @@ def results(rows, counts, settings, out, stamp):
     lines += ['- ' + in_words(e) for e in first.extra_for_learning()]
     lines += ['- %s: p = %.3g, or %.3g with the stricter bar for testing %d things' % (
         r['label'], r['p_two_sided'], r['p_after_holm'], len(corrected)) for r in corrected]
+    lines += ['', '## The same, measured the other way: %s' % OTHER_MEASURE[other], '']
+    lines += ['- ' + in_words(e) for e in answers[other].main()]
     lines += ['', '## The same with peak error', '']
     lines += ['- ' + in_words(e) for e in answers['peak_cm'].main() if e.name.endswith('percent')]
     lines += ['', '## Delay', '']
@@ -473,6 +483,10 @@ def ready_for_results(counts, simulated, settings, early, changed=()):
     except SettingUnknown as problem:
         raise Stop('No results yet. Someone has to approve the analysis choices before anyone '
                    'sees a result.\n%s' % problem)
+    try:
+        check_src_allows(settings)
+    except SettingWrong as problem:
+        raise Stop('No results yet. %s' % problem)
     if changed:
         raise Stop('No results yet: settings that have to stay the same differ between runs, or '
                    'from now. A '

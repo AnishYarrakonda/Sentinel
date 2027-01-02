@@ -73,7 +73,7 @@ These are settings in the `[analysis]` group of `shared/settings.toml`. When Ani
 
 | # | What isn't clear | What the code does now | Setting |
 |---|---|---|---|
-| 1 | Addendum 1 says "average path deviation" but doesn't define it | Average distance from the commanded spot at that moment, 0 to 4 s, sideways and forward only. The October plan said "horizontal". Height error is reported separately | `deviation` |
+| 1 | Addendum 1 says "average path deviation" but doesn't define it | Average distance from the commanded spot at that moment, 0 to 4 s, sideways and forward only. The October plan said "horizontal". Height error is reported separately. `push` counts only the part in the wind direction. It waits for the SRC, and whichever isn't the main one is shown next to it | `deviation` |
 | 2 | The plan draws single gusts. Whole flights would be fairer | Single gusts are the main answer. Whole flights are shown next to it | `resample_by` |
 | 3 | October's crossing uses only two neighboring delays | October's method is the main one. A line through all seven delays is shown next to it | `delay_method` |
 | 4 | "A required radio packet is lost" could mean a single reading | One of the two messages of a warning was sent but never arrived, or more than 50 ms without readings from either drone | `max_reading_gap_ms` |
@@ -104,6 +104,8 @@ If a choice changes the approved analysis, ask the SRC before using it as the ma
 Only laps that are alike count for drift: not the first or last one in still air, and none before the wind is steady. The repeat gusts can be read before Phase 0 has given the battery range and the wind limit. The checker then says those rules weren't checked. Main tests still stop without them.
 
 `phase0_suggested_settings.csv` lists numbers to copy into `settings.toml`. A person checks them first. Each gust type gets its own travel time, because the flaps stay open for different times and the wind may rise differently.
+
+One of them is `warning.front_speed_share`: how fast the front of a gust moves from the scout spot to the follower spot, divided by the peak wind at the scout spot. It's the average of the gust types, because the scout can't know which type hit it, and the table shows each one. If they differ a lot, one number can't be right for all of them. It also assumes that the scout reports the full strength of the gust. If the scout warns while the wind is still growing, its number is too low and the follower expects the gust too late.
 
 ### The three controller recordings
 

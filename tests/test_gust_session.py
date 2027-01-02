@@ -416,6 +416,15 @@ class RefusalTests(SessionCase):
                         self.assertIn(words, self.real_checks(
                             purpose, **{'run.path': path, 'run.spacing': spacing}))
 
+    def test_a_real_session_waits_for_the_src(self):
+        across = {'run.path': 'across', 'run.scout_moves': False}
+        for name, changes in (('across', across), ('push', {'analysis.deviation': 'push'}),
+                              ('front_speed', {'warning.front_speed_share': 0.6})):
+            with self.subTest(name):
+                self.assertIn('not allowed yet: ' + name, self.real_checks(**changes))
+                self.assertEqual(self.real_checks(**changes | {'src.allowed_changes': [name]}),
+                                 'every check passed')
+
     def test_when_the_wind_sensor_is_out_of_the_way(self):
         fine, circle = 'every check passed', {'run.path': 'circle'}
         # The scout hovers 0.20 m from it, so its edge stays 0.13 m away.
@@ -480,6 +489,12 @@ class GustWatchTests(unittest.TestCase):
         self.assertTrue(second.is_update)
         self.assertAlmostEqual(second.duration_ms, 10 * steps)
         self.assertEqual(first.gust_number, second.gust_number)
+
+    def test_a_slower_front_changes_the_speed_but_not_the_strength(self):
+        self.watch = GustWatch(self.settings.changed({'warning.front_speed_share': 0.6}))
+        for _, sent in self.feel([2.0] * 40 + [0.0]):
+            self.assertAlmostEqual(sent.strength_m_s, 2.0)
+            self.assertAlmostEqual(sent.travel_speed_m_s, 1.2)
 
     def test_noise_does_not_warn(self):
         self.assertEqual(self.feel([self.limit * 0.9] * 100), [])

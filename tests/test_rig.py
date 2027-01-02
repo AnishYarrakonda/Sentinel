@@ -331,7 +331,9 @@ class SessionTest(FolderTest):
 
     def test_reference_uses_the_travel_time_of_its_own_gust_type(self):
         told, _ = self.told_during_gust('T3', **{'gusts__G-slow__travel_time_main_ms': 750,
-                                                 'gusts__G-fast__travel_time_main_ms': 500})
+                                                 'gusts__G-fast__travel_time_main_ms': 500,
+                                                 # only for the scout: this speed is measured
+                                                 'warning__front_speed_share': 0.5})
         for _, _, data in told:
             self.assertAlmostEqual(unpack(data).travel_speed_m_s, 2.25 / 0.750, delta=0.01)
 

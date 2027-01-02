@@ -73,7 +73,7 @@ class ViewTests(unittest.TestCase):
 
     def test_both_stations_see_everything(self):
         for role in ('scout', 'follower'):
-            for path in ('line', 'circle', 'ellipse', 'helix'):
+            for path in ('line', 'circle', 'ellipse', 'helix', 'across'):
                 views = self.look(role, run__path=path)[0]['views']
                 self.assertEqual([v['by'] for v in views.values()], [[]] * 4, (role, path))
 

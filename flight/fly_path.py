@@ -25,7 +25,7 @@ from flight.room_check import room_problems
 from flight.steps import StepFlight, step_plans
 from shared.coordinates import follower_spot, scout_spot
 from shared.gust_log import RunLog, next_run_name
-from shared.settings import SettingUnknown, SettingWrong, load
+from shared.settings import PATHS, SettingUnknown, SettingWrong, check_src_allows, load
 
 ROLES = {'one': ['follower'], 'follower': ['follower'], 'scout': ['scout'],
          'both': ['scout', 'follower']}
@@ -76,6 +76,8 @@ def choose_settings(args):
         if value is not None:
             changes[name] = value
     settings = settings.changed(changes)
+    if not args.pretend:
+        check_src_allows(settings)
     if args.phase0:
         if not settings.get('flight.phase_0_page_approved'):
             raise SettingWrong('The Phase 0 page is not approved yet, so this flight can not '
@@ -198,7 +200,7 @@ def main(words=None):
     parser.add_argument('--phase0', choices=['path', 'steps'],
                         help='this flight counts. Only after the Phase 0 page is approved. steps: '
                              'hover, with 5 cm steps back and forth')
-    parser.add_argument('--path', choices=['line', 'circle', 'ellipse', 'helix'])
+    parser.add_argument('--path', choices=PATHS)
     parser.add_argument('--spacing', choices=['main', 'near'])
     parser.add_argument('--laps', type=int)
     parser.add_argument('--scout-battery', help="the label on the scout's battery")
