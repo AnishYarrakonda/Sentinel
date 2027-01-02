@@ -21,10 +21,11 @@ FILES = {'/': ('page.html', 'text/html'), '/page.css': ('page.css', 'text/css'),
          '/fonts/gabarito.woff2': ('fonts/gabarito.woff2', 'font/woff2'),
          '/fonts/onest.woff2': ('fonts/onest.woff2', 'font/woff2')}
 FILES |= {'/' + name: (name, 'text/javascript') for name in (
-    'page.js', 'link.js', 'stage.js', 'effects.js', 'room3d.js', 'room/room.js', 'lib/three.js',
+    'page.js', 'link.js', 'stage.js', 'effects.js', 'room3d.js', 'lib/three.js',
     'lib/OrbitControls.js', 'lib/RoundedBoxGeometry.js', 'lib/Reflector.js', 'lib/Pass.js',
     'lib/UnrealBloomPass.js', 'lib/CopyShader.js', 'lib/LuminosityHighPassShader.js')}
-FILES |= {'/room/%s.webp' % name: ('room/%s.webp' % name, 'image/webp') for name in (
+ROOM_FILES = {'/room/room.js': ('room.js', 'text/javascript')}
+ROOM_FILES |= {'/room/%s.webp' % name: (name + '.webp', 'image/webp') for name in (
     'carpet', 'ceiling', 'wall', 'sheet', 'fleece', 'cloth', 'board', 'oak', 'cherry',
     'shell-day', 'shell-night', 'things-day', 'things-night')}
 TO_THE_FLIGHT = {'press', 'line', 'check', 'cancel', 'back', 'drawn', 'steer', 'connect',
@@ -36,6 +37,14 @@ RULES = {'Content-Security-Policy': "default-src 'none'; script-src 'self'; styl
                                     "img-src 'self'; frame-ancestors 'none'",
          'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
          'Cross-Origin-Resource-Policy': 'same-origin', 'Referrer-Policy': 'no-referrer'}
+
+
+def room_folder():
+    """The finished 3D room, or None. It isn't in this repo: it lies next to the main folder."""
+    main = os.path.dirname(os.path.dirname(WEB))
+    folder = os.environ.get('SENTINEL_ROOM') or os.path.join(os.path.dirname(main), 'drone-room')
+    whole = all(os.path.isfile(os.path.join(folder, name)) for name, _ in ROOM_FILES.values())
+    return folder if whole else None
 
 
 class News:
@@ -113,10 +122,17 @@ def make_server(word, port, news, pass_on, real=False, quick=False):
                 if self.allowed():
                     self.stream()
             elif self.allowed(needs_word=False):       # the page itself holds no secret
-                name, kind = FILES.get(self.path, (None, 'text/plain'))
+                folder = WEB
+                if self.path in ROOM_FILES:
+                    folder, (name, kind) = room_folder(), ROOM_FILES[self.path]
+                    if not folder and name == 'room.js':       # the page then stays flat
+                        return self.answer(200, b'export default null;', kind)
+                    name = name if folder else None
+                else:
+                    name, kind = FILES.get(self.path, (None, 'text/plain'))
                 if not name:
                     return self.answer(404, b'not here', kind)
-                with open(os.path.join(WEB, name), 'rb') as f:
+                with open(os.path.join(folder, name), 'rb') as f:
                     self.answer(200, f.read(), kind)
 
         def stream(self):

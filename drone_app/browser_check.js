@@ -17,12 +17,12 @@ const say = (ok, text) => { console.log((ok ? 'ok    ' : 'WRONG ') + text); if (
 // Most checks use the flat view: this computer may draw 3D slowly, and they are about the flight.
 async function start(browser, size = {width: 1440, height: 860}, more = {}, real = null, flat = true, slow = false) {
   const app = spawn(PYTHON[0], [...PYTHON.slice(1), '-u', '-m', real ? 'tests.stand_in_radio' : 'drone_app', '--no-browser', '--port', '0', '--out', logs, ...(slow ? ['--like-real'] : [])],
-    {cwd: ROOT, detached: true, env: {...process.env, ...real}});
+    {cwd: ROOT, detached: true, env: {...process.env, ...real, ...(flat === 'no room' ? {SENTINEL_ROOM: 'none'} : {})}});
   let words = '';
   app.stdout.on('data', d => words += d); app.stderr.on('data', d => words += d);
   while (!/http\S+/.test(words)) { if (app.exitCode !== null) throw Error(words); await wait(50); }
   const context = await browser.newContext({viewport: size, ...more});
-  await context.addInitScript(flat => { if (flat) localStorage.setItem('sentinel-likes', '{"flat":true}'); else window.keepRoom = true; }, flat);
+  await context.addInitScript(flat => { if (flat === true) localStorage.setItem('sentinel-likes', '{"flat":true}'); else window.keepRoom = true; }, flat);
   const page = await context.newPage();
   page.on('pageerror', e => say(false, 'error on the page: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !/WebGL/.test(m.text())) say(false, 'the page says: ' + m.text()); });
@@ -259,6 +259,11 @@ const CHECKS = {
     say(/can't draw the room in 3D/.test(await a.page.textContent('#sky-note')), 'without 3D it says so and uses the flat view'); await a.fly('hover'); await wait(500); await a.page.click('#land'); await wait(200);
     say(await a.presses() === 1, 'and LAND works'); await a.end();
   },
+  async 'a computer without the room'(browser) {
+    const a = await start(browser, {width: 900, height: 600}, undefined, null, 'no room');
+    await a.page.waitForFunction(() => document.getElementById('sky-note').textContent);
+    say(/isn't on this computer/.test(await a.page.textContent('#sky-note')), 'without the room it says so and uses the flat view'); await a.fly('hover'); say(true, 'and it flies'); await a.end();
+  },
   async 'free flight: ENTER and waiting cancel it, on a small screen'(browser) {
     const a = await start(browser, {width: 820, height: 700}, {colorScheme: 'dark'});
     await a.ready('free'); await a.asking(); await a.page.keyboard.type('go'); await a.page.keyboard.press('Enter'); await a.reach('armed');
@@ -287,7 +292,9 @@ const CHECKS = {
 (async () => {
   if (PICTURES) fs.mkdirSync(PICTURES, {recursive: true});
   const headed = !!process.env.HEADED, only = process.env.ONLY;
-  const names = Object.keys(CHECKS).filter(n => !only || n.includes(only));
+  const room = fs.existsSync(path.join(process.env.SENTINEL_ROOM || path.join(path.dirname(ROOT), 'drone-room'), 'room.js'));
+  if (!room) console.log("skip  the 3D checks: the 3D room isn't on this computer");
+  const names = Object.keys(CHECKS).filter(n => (!only || n.includes(only)) && (room || !/3D/.test(n)));
   const run = async name => {
     const browser = await chromium.launch({headless: !headed, args: headed ? [] : ['--enable-unsafe-swiftshader']});
     try { await CHECKS[name](browser, headed); } catch (why) { say(false, `${name}: ${why.message.split('\n')[0]}`); }
