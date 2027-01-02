@@ -62,7 +62,7 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
 | `flight/gust_session.py` | Yes, 37 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
 | `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 40 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
-| `drone_app/` | Yes, 108 tests with pretend drones and a stand-in for the radio, and checks in a real browser | No | No. Real mode has never run on a real drone |
+| `drone_app/` | Yes, 110 tests with pretend drones and a stand-in for the radio, and checks in a real browser | No | No. Real mode has never run on a real drone |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The drones' app builds, but isn't on a drone | No |
 | `claude_control/` | Yes, 22 tests on a pretend Google Sheet, and the page in a real browser with pretend data | Not in Google yet | Never. It has nothing to do with flying |
 

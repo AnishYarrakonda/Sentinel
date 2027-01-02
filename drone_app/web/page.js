@@ -691,6 +691,7 @@ function showRoom() {
 }
 let hiddenRoom = null;
 addEventListener('stage-ready', startRoom);
+addEventListener('stage-missing', () => { if (!likes.flat) $('sky-note').textContent = "The 3D room isn't on this computer, so this is the flat view."; });
 $('stage').addEventListener('webglcontextlost', () => noRoom('The 3D view stopped working, so this is the flat one.'));
 addEventListener('resize', () => stage?.size());
 function markView(name) { viewName = name; all('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === name)); }

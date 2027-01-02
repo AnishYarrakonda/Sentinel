@@ -1,7 +1,7 @@
 /* The 3D room and the drone in it. It only draws: it never decides anything about the flight, and
    stopping never depends on it.
 
-   The room's shapes and its light were worked out beforehand, by drone_app/room_build/build_room.py.
+   The room's shapes and its light were worked out beforehand. They aren't in this repo, see README.md.
    Meters, in X 1's own numbers: x toward the printer, y toward the side door, z up. three.js has
    y up, so a spot (x, y, z) is drawn at (x, z, -y). at() is the only place that turns them. */
 
@@ -24,7 +24,7 @@ const LOOKS = {
 
 /* Fetches the room before anything is drawn, so nothing has to load while a drone is in the air. */
 export async function loadRoom() {
-  const here = new URL('./room/', import.meta.url).href, {default: room} = await import('./room/room.js');
+  const here = new URL('./room/', import.meta.url).href, {default: room} = await import('./room/room.js'); if (!room) return null;
   const picture = async (name, color) => { const i = new Image(); i.src = here + name + '.webp'; await i.decode(); const t = new THREE.Texture(i); t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t; };
   const patterns = [...new Set(Object.values(room.materials).map(m => m.pattern).filter(Boolean))], maps = ['shell-day', 'shell-night', 'things-day', 'things-night'];
   const got = await Promise.all([...patterns.map(p => picture(p, true)), ...maps.map(m => picture(m, false))]), pictures = {};

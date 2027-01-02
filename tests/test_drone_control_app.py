@@ -19,8 +19,9 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
-from drone_app import checks, setups
+from drone_app import checks, server, setups
 from drone_app.pilot import PAGE_GONE, Pilot
 from drone_app.pretend import RealSpeed
 from drone_app.server import FILES, HERE, WEB, News, make_server
@@ -445,9 +446,25 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(wider['furniture']['desk'][2], 0.9)
         json.dumps(room, allow_nan=False)
 
-    def test_the_drawn_room_is_not_older_than_the_settings(self):
-        """After a new measurement, run drone_app/room_build/build_room.py again."""
-        with open(os.path.join(WEB, 'room', 'room.js')) as f:
+    def test_the_3d_room_is_not_in_this_repo(self):
+        """It lies in a folder next to this one."""
+        for name in (os.path.join(WEB, 'room'), os.path.join(os.path.dirname(WEB), 'room_build')):
+            self.assertFalse(os.path.exists(name), name)
+
+    def test_the_room_comes_from_outside(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {'SENTINEL_ROOM': folder}):
+            self.assertIsNone(server.room_folder())            # not all there yet
+            for name, _ in server.ROOM_FILES.values():
+                with open(os.path.join(folder, name), 'w') as f:
+                    f.write('x')
+            self.assertEqual(server.room_folder(), folder)
+
+    def test_a_room_on_this_computer_is_not_older_than_the_settings(self):
+        """After a new measurement, build the room again."""
+        folder = server.room_folder()
+        if not folder:
+            self.skipTest('the 3D room is not on this computer')
+        with open(os.path.join(folder, 'room.js')) as f:
             built = json.loads(f.read().split('export default ')[1].rstrip().rstrip(';'))
         self.assertEqual(built['built_from'], json.loads(json.dumps(setups.room_to_draw(load()))))
 
@@ -462,7 +479,7 @@ class SetupTests(unittest.TestCase):
             wanted += [os.path.join(os.path.dirname(name), other) for other in found]
         self.assertGreater(len(wanted), 8)
         for name in wanted:
-            self.assertIn('/' + name, FILES)
+            self.assertIn('/' + name, FILES | server.ROOM_FILES)
 
     def test_the_hands_off_switches(self):
         settings = load()
