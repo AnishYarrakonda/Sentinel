@@ -340,7 +340,8 @@ function onInfo(news) {
   document.body.toggleAttribute('data-air', inAir());
   document.body.toggleAttribute('data-pressed', inAir() && info.presses > 0);
   which();
-  if (!before) { buildSetup(); startRoom(); }
+  if (!before) buildSetup();
+  if (!before || before.stage !== info.stage) startRoom();
   linkNews();
   if (!before || before.stage !== info.stage) goSent = false;
   if (!before || before.stage !== info.stage) newStage(before && before.stage);
@@ -667,8 +668,11 @@ for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, l
 /* Only a picture and a place to drag. LAND, ENTER and the page check above don't use any of it. */
 let stage = null, gaveUp = false, slowDraws = 0, typical = 16, spin = 0, drawnPath = '', viewName = 'room';
 const VIEWS = {room: 'Room', house: 'Overview', behind: 'Behind', above: 'Above', side: 'Side'};
+// Building it can hold this page still for over a second, and then the drone would land. So never in the air, or close to it.
+const BUSY = new Set([...AIR, 'asking', 'armed', 'listening']);
 function startRoom() {
-  if (stage || gaveUp || likes.flat || !window.makeStage || !info) return;
+  if (stage || hiddenRoom || gaveUp || likes.flat || !window.makeStage || !info) return;
+  if (BUSY.has(info.stage)) { $('sky-note').textContent = 'The 3D room comes back once the drone is on the ground.'; return; }
   $('stage').hidden = false;
   try { stage = window.makeStage($('stage'), info.options.room); } catch (why) { console.warn(why); return noRoom("This browser can't draw the room in 3D, so this is the flat view."); }
   drawnPath = ''; stage.onView = markView; stage.theme(document.documentElement.dataset.theme, true); markView('room'); if (info.stage === 'ready' && !info.real) stage.intro(); else stage.view('room', true);
