@@ -225,7 +225,7 @@ cut_if_above_ceiling_gap_m = 0.3  # same, when a drone gets this close to the ce
 max_reading_gap_ms = 50        # a longer hole in the follower's readings counts as a lost radio packet
 
 [drone_app]                    # the drone control app, see drone_app/README.md
-real_flights_allowed = false   # SAFETY SWITCH. Only a person changes it. The app has no real flights yet, so true does nothing
+real_flights_allowed = false   # SAFETY SWITCH. Only a person changes it, after the review. Needs --real too
 port = 8017                    # proposed: the page is at this address on this computer only
 page_gone_s = 1.0              # proposed, our guess: it lands if the page hasn't shown anything new for this long
 # How far the sliders go: [smallest, biggest]. All proposed. The checks can stop them sooner.

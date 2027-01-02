@@ -34,14 +34,17 @@ CHECKS = [
      'Keep this page open and visible. Close other Sentinel pages.'),
     ('Terminal is open', 'Terminal window', 'Close this app and start it again from Terminal.'),
 ]
+REAL = ('Real flights are switched on', 'real flights are switched off',
+        'After the review, a person sets real_flights_allowed to true under [drone_app] in '
+        'shared/settings.toml. Until then you can connect and run the checks.')
 # After one of these, flight.py can't look at the rest, so nothing else gets a tick.
 STOPS_LOOKING = re.compile('lost its radio link|is not sending readings')
 
 
-def explain(problems):
+def explain(problems, real=False):
     """problems_before_takeoff() in, the list on the screen out."""
     rows, left = [], list(problems)
-    for name, words, fix in CHECKS:
+    for name, words, fix in CHECKS + [REAL] * real:
         mine = [p for p in left if re.search(words, p)]
         left = [p for p in left if p not in mine]
         rows += [{'name': name, 'ok': False, 'problem': tidy(p), 'fix': fix} for p in mine]

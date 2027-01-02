@@ -18,6 +18,7 @@ import time
 
 from drone_app import checks, setups
 from drone_app.pretend import PROBLEMS, PracticeDrone, RealSpeed
+from drone_app.real import NoDrone, Watcher, rows as drone_rows
 from drone_app.steering import SteeredPlan
 from flight import two_marks
 from flight.fly_path import fly, say
@@ -37,11 +38,15 @@ class Cancelled(Exception):
 
 
 class Pilot:
-    def __init__(self, tell, keyboard, out='flight_logs', world=RealSpeed, clock=time.monotonic):
+    def __init__(self, tell, keyboard, out='flight_logs', world=RealSpeed, clock=time.monotonic,
+                 radio=None):
         """tell(kind, data) sends 'info' or 'frame' to the page, and must never wait.
-        keyboard() gives the lines typed in Terminal. None means it's gone."""
+        keyboard() gives the lines typed in Terminal. None means it's gone.
+        radio is real.Radio() for a real drone. Without it, every drone is pretend."""
         self.tell, self.keyboard, self.out = tell, keyboard, out
-        self.world, self.clock = world, clock
+        self.world, self.clock, self.radio = world, clock, radio
+        self.watcher = None                   # the connected real drone, while it's not flying
+        self.looked_at = -math.inf
         settings = load()
         self.page_gone_s = settings.get('drone_app.page_gone_s')
         self.inbox = collections.deque()      # (what, data) from the page, filled by a thread
@@ -57,8 +62,9 @@ class Pilot:
             'stage': 'ready', 'words': [], 'checks': [], 'presses': 0, 'why': '', 'result': None,
             'plan': None, 'can_steer': True, 'can_rise': False, 'live': [], 'listen_s': settings.get(
                 'flight.listen_s') + 1,
-            'options': setups.options(settings) | {
-                'problems': [{'id': i, 'name': n} for i, n in PROBLEMS.items()]},
+            'real': radio is not None, 'link': {'state': 'off', 'name': '', 'text': ''},
+            'options': setups.options(settings, radio is not None) | {
+                'problems': [] if radio else [{'id': i, 'name': n} for i, n in PROBLEMS.items()]},
             'limits': {'off_m': settings.get('limits.land_if_off_spot_m'),
                        'battery_go': settings.get('battery.min_takeoff_v'),
                        'battery_land': settings.get('battery.land_below_v')}}
@@ -95,12 +101,17 @@ class Pilot:
         self.show()
         while not (self.terminal_gone or self.link_gone):
             self.terminal()                   # words typed now aren't an answer to anything
+            self.watch()
             if not self.inbox:
                 time.sleep(0.02)
                 continue
             what, data = self.inbox.popleft()
             if what == 'check' and self.info['stage'] in ('ready', 'blocked'):
                 self.one_flight(data.get('setup') or {}, data.get('problem') or '')
+            elif what == 'connect' and self.info['stage'] == 'ready':
+                self.connect(data.get('drone'))
+            elif what == 'disconnect' and self.info['stage'] == 'ready':
+                self.disconnect()
             elif what in ('cancel', 'back') and self.info['stage'] != 'ready':
                 self.show(stage='ready', words=[], checks=[], why='', result=None)
 
@@ -109,26 +120,104 @@ class Pilot:
         self.terminal_gone |= None in lines
         return lines
 
+    # ---------- a real drone on the floor ----------
+
+    def connect(self, name):
+        if not self.radio or name not in setups.DRONES:
+            return
+        self.disconnect()                     # never two at once
+        settings = two_marks.choose_settings(False, name)
+        self.show(link={'state': 'connecting', 'name': name, 'text':
+                        'Connecting to %s. This can take up to 40 seconds.' % name})
+        say('Connecting to %s...' % name)
+        try:
+            link = self.radio.connect(name, settings)
+        except NoDrone as why:
+            say(str(why))
+            return self.show(link={'state': 'off', 'name': name, 'text': str(why)})
+        self.watcher = Watcher(link, settings, self.radio.now_us)
+        say('Connected to %s. Nothing spins.' % name)
+        self.show(link={'state': 'on', 'name': name, 'text': 'Connected to %s' % name})
+
+    def disconnect(self, why=''):
+        """Closing the radio also sends "no thrust", so never call this with a drone in the air."""
+        if self.watcher:
+            link, self.watcher = self.watcher.link, None
+            link.close()
+            say('Disconnected from %s. %s' % (link.name, why))
+            self.show(link={'state': 'off', 'name': link.name, 'text': why})
+
+    def watch(self):
+        """Between flights: read the connected drone and show it, 10 times a second."""
+        watcher = self.watcher
+        if not watcher:
+            return
+        if not watcher.link.is_open():
+            return self.disconnect('%s lost its radio link. Turn it off and on, then connect again.'
+                                   % watcher.link.name)
+        watcher.look()
+        state = 'quiet' if watcher.quiet() else 'on'
+        if state != self.info['link']['state']:
+            self.show(link=self.info['link'] | {'state': state, 'text': (
+                'Connected to %s' if state == 'on' else
+                "%s is connected, but it isn't sending readings") % watcher.link.name})
+        if state == 'quiet' or not watcher.reading or self.clock() - self.looked_at < 0.1:
+            return
+        self.looked_at = self.clock()
+        place = [watcher.reading[axis + '_m'] for axis in 'xyz']
+        self.picture({
+            'at': time.monotonic() * 1000, 'stage': self.info['stage'], 'doing': DOING['waiting'],
+            't': 0.0, 'end': 1.0, 'g': None, 'off': 0.0, 'shift': [0.0] * 3, 'live': {},
+            'p': self.known(place), 'yaw': self.number_or(watcher.reading['yaw_deg']),
+            'v': watcher.reading['battery_v'], 's': station_shares(watcher.tracking),
+            'gap': 0.0, 'rate': 0.0, 'drone': drone_rows(
+                watcher.settings, watcher.link.name, watcher.reading, watcher.tracking,
+                watcher.now_us() - watcher.app_us < 1_000_000)})
+
+    def known(self, place):
+        """JSON has no NaN. A number the drone doesn't know stays where it was."""
+        self.last_place = [self.number_or(v, old) for v, old in
+                           zip(place, getattr(self, 'last_place', [0.0] * 3))]
+        return self.last_place
+
+    @staticmethod
+    def number_or(value, other=0.0):
+        return value if math.isfinite(value) else other
+
+    def picture(self, frame):
+        self.number += 1
+        self.sent.append((self.number, self.clock()))
+        self.tell('frame', {'n': self.number} | frame)
+
     # ---------- one flight ----------
 
     def one_flight(self, setup, problem):
         self.cancelled, self.asking, self.flight, self.problems = False, False, None, []
         self.noted, self.press_ms, self.steps = False, [], collections.deque(maxlen=51)
         self.longest_gap_ms = 0.0
+        real = self.radio is not None
         try:
-            ready = setups.build(setup)
+            ready = setups.build(setup, real)
+            if real and not (self.watcher and self.watcher.link.name == setup['drone']):
+                raise SettingWrong('Connect %s first' % setup['drone'])
             wrong = setups.problems(ready)
             if wrong:
                 raise SettingWrong("This flight doesn't fit: " + '. '.join(wrong))
-            world = self.world()
+            world = self.radio if real else self.world()
             # The flight gets the same plan, but one that a person can move while it's flown.
             plan = self.plan = SteeredPlan(ready)
-            self.drone = PracticeDrone(world, 'Pretend ' + setup['drone'], ready.plan.floor_spot,
-                                       ready.settings, problem)
+            if real:
+                self.drone = self.watcher.link
+                for waiting in (self.drone.readings, self.drone.packets, self.drone.echoes):
+                    waiting.clear()           # the flight only counts what comes from now on
+            else:
+                self.drone = PracticeDrone(world, 'Pretend ' + setup['drone'],
+                                           ready.plan.floor_spot, ready.settings, problem)
             self.show(stage='listening', words=[], checks=[], presses=0, why='', result=None,
-                      plan=setups.picture(ready), can_steer=True, can_rise=plan.can_rise,
+                      plan=setups.picture(ready), can_steer=not real, can_rise=plan.can_rise,
                       live=plan.sliders())
-            say('PRETEND DRONE. This only tests code. It is not a result.')
+            say('PRACTICE. This flight does not count as data.' if real else
+                'PRETEND DRONE. This only tests code. It is not a result.')
 
             def sleep(seconds):
                 # Only before takeoff. In the air, stopping always goes through the flight.
@@ -149,9 +238,11 @@ class Pilot:
             say(str(why))
             return self.show(stage='blocked', checks=[], why=str(why))
         if not flight:
-            return self.show(stage='blocked', checks=checks.explain(self.problems)
+            return self.show(stage='blocked', checks=checks.explain(self.problems, real)
                              if self.problems else [], why="Not flying. Nobody typed go")
-        return self.show(stage='over', result=self.result(ready, flight, rows, log.folder))
+        self.show(stage='over', result=self.result(ready, flight, rows, log.folder))
+        if real:                              # it's down and its motors are locked
+            self.disconnect('Turn %s off and on, then connect again.' % setup['drone'])
 
     def kind(self, flight_class):
         """The flight from flight/, with the page listening in. It changes no rule."""
@@ -178,6 +269,8 @@ class Pilot:
             found.append('this page is not in view')
         if self.terminal_gone:
             found.append('the Terminal window that started the app is gone')
+        if self.radio and self.flight.settings.get('drone_app.real_flights_allowed') is not True:
+            found.append('real flights are switched off')
         return found
 
     def page_age_s(self):
@@ -187,7 +280,7 @@ class Pilot:
 
     def asked(self):
         self.asking = True
-        self.show(stage='asking', checks=checks.explain([]))
+        self.show(stage='asking', checks=checks.explain([], self.radio is not None))
 
     def __call__(self):
         """Every line since last time. A press anywhere is an empty line, like ENTER in
@@ -201,7 +294,7 @@ class Pilot:
                     self.press_ms.append(time.time() * 1000 - data['at'])
             elif what == 'line':
                 lines.append(str(data.get('text', ''))[:20].replace('\n', ' ') + '\n')
-            elif what == 'steer' and self.flight.flying:
+            elif what == 'steer' and self.flight.flying and not self.radio:
                 self.plan.steer(data, self.flight.seconds())
         if self.flight.flying and self.page_age_s() > self.page_gone_s:
             self.flight.land(PAGE_GONE)       # the same as the next line, but says why
@@ -217,7 +310,8 @@ class Pilot:
             self.longest_gap_ms = max(self.longest_gap_ms, 1000 * (now - self.steps[-1]))
         self.steps.append(now)
         if flight.flying:
-            self.drone.after(flight.seconds())
+            if not self.radio:
+                self.drone.after(flight.seconds())
             if d.doing == 'flying':
                 self.plan.advance(flight.seconds())
                 if self.plan.steered and not self.noted:
@@ -228,12 +322,10 @@ class Pilot:
             stage = 'flying' if d.doing == 'flying' else 'landing'
         if (stage, flight._presses) != (self.info['stage'], self.info['presses']):
             self.show(stage=stage, presses=flight._presses)
-        self.number += 1
-        self.sent.append((self.number, self.clock()))
-        self.tell('frame', self.frame(flight, d, stage))
+        self.picture(self.frame(flight, d, stage))
 
     def frame(self, flight, d, stage):
-        frame = {'n': self.number, 'at': time.monotonic() * 1000, 'stage': stage,
+        frame = {'at': time.monotonic() * 1000, 'stage': stage,
                  'doing': DOING[d.doing], 't': flight.seconds() if flight.flying else 0.0,
                  'end': d.plan.end_s, 'p': [*d.plan.floor_spot], 'g': None, 'off': 0.0,
                  'yaw': 0.0, 'v': 0.0, 's': station_shares(d.tracking), 'shift': list(self.plan.shift),
@@ -243,14 +335,10 @@ class Pilot:
             frame['rate'] = (len(self.steps) - 1) / (self.steps[-1] - self.steps[0])
         if d.reading:
             place = d.place()
-            # JSON has no NaN. A number the drone doesn't know stays where it was, and "off" is
-            # empty, which the page shows as a question mark.
-            self.last_place = [v if math.isfinite(v) else old for v, old in
-                               zip(place, getattr(self, 'last_place', frame['p']))]
-            frame |= {'p': self.last_place, 'yaw': d.reading['yaw_deg'],
+            frame |= {'p': self.known(place), 'yaw': self.number_or(d.reading['yaw_deg']),
                       'v': d.reading['battery_v']}
             if d.doing in ('flying', 'landing') and flight.flying:
-                off = distance(place, d.goal)
+                off = distance(place, d.goal)      # empty is a question mark on the page
                 frame |= {'g': list(d.goal), 'off': off if math.isfinite(off) else None}
         return frame
 
@@ -269,6 +357,8 @@ class Pilot:
             lines += two_marks.signal_report(flight)
             if not early:
                 lines += two_marks.landing_report(rows, d.plan)
+        if self.radio:
+            lines += two_marks.motor_report(rows, d.plan)
         lines.append('Saved in %s' % folder)
         for line in lines:
             say(line)

@@ -1,15 +1,15 @@
-/* The colors mean something: violet is pretend, blue is the drone, yellow lands, red cuts. */
+/* The colors mean something: violet is pretend, orange is a real drone, blue is the drone, yellow lands, red cuts. */
 :root{
   --floor:#e9edf0;--panel:#f8fafb;--ink:#14202b;--soft:#51616f;--line:#cbd4db;--sunk:#dde4e9;
   --drone:#0b62d6;--goal:#14202b;--pretend:#5b2bb5;--pretend-ink:#fff;
   --land:#ffc60a;--land-ink:#1b1500;--cut:#c8102e;--cut-ink:#fff;
-  --violet:#5b2bb5;--good:#1d7a4c;--bad:#b3261e;--careful:#8a5a00;--grid:#d6dee4;
+  --violet:#5b2bb5;--good:#1d7a4c;--bad:#b3261e;--careful:#8a5a00;--grid:#d6dee4;--real:#a84300;
   --r:10px;--size:16px;
 }
 :root[data-theme=dark]{
   --floor:#10171d;--panel:#18222a;--ink:#edf2f5;--soft:#a3b3bf;--line:#31404b;--sunk:#24313b;
   --drone:#62a8ff;--goal:#edf2f5;--pretend:#6a3bd0;--grid:#1d2830;
-  --cut:#e0213f;--violet:#b99bff;--good:#56c78d;--bad:#ff8a80;--careful:#f2bd4a;
+  --cut:#e0213f;--violet:#b99bff;--good:#56c78d;--bad:#ff8a80;--careful:#f2bd4a;--real:#ff9a4d;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -33,6 +33,14 @@ button{cursor:pointer}
   gap:18px;padding:5px 16px;flex-wrap:wrap}
 .pretend b{font-size:1.5rem;font-weight:800;letter-spacing:.06em;line-height:1.2}
 .pretend span{font-size:.9375rem}
+[data-real] .pretend{background:#a84300;color:#fff}
+#connect-box{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.signals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.signals div{display:grid;padding:10px 12px;border-radius:var(--r);background:var(--sunk)}
+.signals b{font-size:2.75rem;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.signals .bad b,#drone-rows .bad{color:var(--bad)}.signals .good b,#drone-rows .good{color:var(--good)}
+#drone-rows{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin-top:10px}
+#drone-rows dd{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .bar{display:flex;align-items:center;gap:24px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
 .steps{display:flex;gap:6px;list-style:none;margin:0 auto}
 .steps li{padding:3px 14px;border-radius:99px;color:var(--soft);font-size:.9375rem}

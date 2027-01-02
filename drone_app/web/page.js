@@ -106,6 +106,53 @@ const ICONS = {hover: '<path d="M22 24V9m-5 5 5-5 5 5M12 25h20"/>',
   circle: '<circle cx="22" cy="14" r="10"/>', ellipse: '<ellipse cx="22" cy="14" rx="17" ry="9"/>',
   helix: '<path d="M10 23c0-5 24-3 24-7S10 15 10 11s24-3 24-7"/>'};
 
+// ---------- a real drone ----------
+
+/* Pretend or real comes from the program, never from a word in the page. */
+function which() {
+  document.body.toggleAttribute('data-real', info.real);
+  $('which').textContent = info.real ? 'REAL DRONE' : 'PRETEND DRONES';
+  $('pretend-note').textContent = info.real ? 'Practice only. One drone, fan wall unpowered, supervisor here, safety glasses on.'
+    : 'Nothing real can move. Real flights are off.';
+  $('which-flight').textContent = info.real ? "Practice flight. It doesn't count as data."
+    : 'Pretend flight. These numbers test the program. They are not a result.';
+}
+const linked = () => !info.real || info.link.state === 'on' && info.link.name === setup.drone;
+let fits = false;
+function canCheck() { $('check').disabled = !fits || !linked(); }
+function linkNews() {
+  if (!info.real) return;
+  const {state, name, text} = info.link, mine = name === setup.drone, on = state === 'on' || state === 'quiet';
+  $('connect-box').hidden = false;
+  $('connect').hidden = on && mine; $('connect').disabled = state === 'connecting';
+  $('connect').textContent = state === 'connecting' ? 'Connecting' : `Connect ${setup.drone}`;
+  $('disconnect').hidden = !on;
+  $('link-text').textContent = text || "Connecting doesn't spin anything. Do it when everyone is clear.";
+  $('drone-now').hidden = state !== 'on';
+  if (state !== 'on' && info.stage !== 'over' && frames.length) {
+    frames = []; offset = null;           // old numbers would look like live ones
+    for (const id of ['height', 'battery', 'station-1-text', 'station-2-text']) $(id).textContent = '–';
+    for (const id of ['battery-bar', 'station-1', 'station-2']) bar(id, 0);
+  }
+  canCheck();
+}
+let rowsAt = 0;
+function droneNow(rows, now) {
+  if (!rows || now - rowsAt < 200) return;
+  rowsAt = now;
+  const big = rows.slice(0, 2), word = r => r.ok ? 'OK' : r.needs;
+  $('signals').replaceChildren(...big.map(r => {
+    const d = document.createElement('div'), name = document.createElement('span'), b = document.createElement('b'), s = document.createElement('span');
+    d.className = r.ok ? 'good' : 'bad'; name.textContent = r.name; b.textContent = r.value; s.textContent = word(r);
+    d.append(name, b, s); return d; }));
+  $('drone-rows').replaceChildren(...rows.slice(2).flatMap(r => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = r.name; dd.textContent = r.ok ? r.value : `${r.value}, ${r.needs}`; dd.className = r.ok ? 'good' : 'bad';
+    return [dt, dd]; }));
+}
+$('connect').addEventListener('click', () => { $('connect').disabled = true; send('connect', {drone: setup.drone}); });
+$('disconnect').addEventListener('click', () => send('disconnect'));
+
 function buildSetup() {
   setup = setup || {...info.options.first};
   $('drones').innerHTML = ''; $('flights').innerHTML = '';
@@ -126,6 +173,7 @@ function buildSetup() {
   $('problem-row').hidden = !(info.options.problems || []).length;
   $('problem').innerHTML = '';
   for (const p of info.options.problems || []) $('problem').add(new Option(p.name, p.id));
+  $('save-row').hidden = $('both-hint').hidden = info.real;
   buildSliders(); listSaved(); changed();
 }
 const flightNow = () => info.options.flights.find(f => f.id === setup.flight);
@@ -174,6 +222,7 @@ function buildSliders() {
 async function changed() {
   for (const b of $('drones').children) b.setAttribute('aria-pressed', b.dataset.id === setup.drone);
   for (const b of $('flights').children) b.setAttribute('aria-pressed', b.dataset.id === setup.flight);
+  linkNews();
   if (answering) { askAgain = true; return; }
   answering = true;
   do {
@@ -183,7 +232,7 @@ async function changed() {
     if (answer.path) plan = answer;
     const why = answer.why || [];
     $('fit').textContent = why.length ? "Doesn't fit: " + why.join('. ') : '';
-    $('check').disabled = !answer.ok;
+    fits = !!answer.ok; canCheck();
     if (askAgain) continue;
     // The slow half: how far each slider may go. Only once the slider rests.
     const full = await send('preview', {setup, ranges: true});
@@ -195,7 +244,7 @@ async function changed() {
 
 function listSaved() {
   const names = Object.keys(saved).sort();
-  $('saved').hidden = !names.length;
+  $('saved').hidden = !names.length || info.real;
   $('saved-list').innerHTML = '';
   $('saved-list').add(new Option('Pick one', ''));
   for (const name of names) $('saved-list').add(new Option(name, name));
@@ -285,7 +334,9 @@ function onInfo(news) {
   document.body.dataset.stage = info.stage;
   document.body.toggleAttribute('data-air', inAir());
   document.body.toggleAttribute('data-pressed', inAir() && info.presses > 0);
+  which();
   if (!before) buildSetup();
+  linkNews();
   if (!before || before.stage !== info.stage) goSent = false;
   if (!before || before.stage !== info.stage) newStage(before && before.stage);
   const view = AIR.has(info.stage) ? 'fly' : info.stage;
@@ -374,7 +425,7 @@ const canvas = $('view'), ctx = canvas.getContext('2d');
 let colors = {}, size = [0, 0], dpr = 1, camera = null;
 function readColors() {
   const css = getComputedStyle(document.documentElement);
-  for (const n of ['floor', 'panel', 'ink', 'soft', 'line', 'drone', 'goal', 'grid', 'land', 'violet', 'bad'])
+  for (const n of ['floor', 'panel', 'ink', 'soft', 'line', 'drone', 'goal', 'grid', 'land', 'violet', 'bad', 'real'])
     colors[n] = css.getPropertyValue('--' + n).trim();
 }
 new ResizeObserver(() => {
@@ -457,7 +508,7 @@ function draw(now) {
   if (air && trail.length > 1) {
     ctx.globalAlpha = 0.45; line(trail.map(p => at(p[0], p[1])), colors.drone, 3); ctx.globalAlpha = 1;
   }
-  const p = m && (air || m.stage === 'over') ? m.p : [...plan.start, 0];
+  const p = m && (air || m.stage === 'over' || info.real) ? m.p : [...plan.start, 0];
   const [x, y] = at(p[0], p[1]);
   if (air && m.g) {
     const [a, c] = at(m.g[0], m.g[1]), limit = info.limits.off_m * k;
@@ -488,8 +539,8 @@ function draw(now) {
     line([[sx - 15, sy], [sx + 15, sy]], colors.drone, 5); line([[sx - 17, sy - 6], [sx - 7, sy - 6]], colors.drone, 2.5);
     line([[sx + 7, sy - 6], [sx + 17, sy - 6]], colors.drone, 2.5);
   }
-  text('PRETEND', W - sideW - 16, 24, colors.violet, 15, 'right', 800);
-  if (m) { gauges(m, now); link.drawn?.(frames[frames.length - 1].n); }
+  text(info.real ? 'REAL' : 'PRETEND', W - sideW - 16, 24, info.real ? colors.real : colors.violet, 15, 'right', 800);
+  if (m) { gauges(m, now); droneNow(m.drone, now); link.drawn?.(frames[frames.length - 1].n); }
 }
 function drone(x, y, r, yaw) {       // the front has the two darker motors and the pointer
   ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw - Math.PI / 2);

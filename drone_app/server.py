@@ -19,7 +19,8 @@ HERE = '127.0.0.1'
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 FILES = {'/': ('page.html', 'text/html'), '/page.css': ('page.css', 'text/css'),
          '/page.js': ('page.js', 'text/javascript'), '/link.js': ('link.js', 'text/javascript')}
-TO_THE_FLIGHT = {'press', 'line', 'check', 'cancel', 'back', 'drawn', 'steer'}
+TO_THE_FLIGHT = {'press', 'line', 'check', 'cancel', 'back', 'drawn', 'steer', 'connect',
+                 'disconnect'}
 MOST_BYTES = 20_000
 FRAMES_KEPT = 10                   # a slow page skips pictures instead of falling behind
 RULES = {'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' "
@@ -64,7 +65,7 @@ class News:
             return lines, self.info_number, self.frame_number
 
 
-def make_server(word, port, news, pass_on):
+def make_server(word, port, news, pass_on, real=False):
     """pass_on(what, data) gives something to the flight."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -152,7 +153,7 @@ def make_server(word, port, news, pass_on):
             if news.stage in ('flying', 'landing') or not isinstance(data.get('setup'), dict):
                 return self.answer(409, b'{}')
             try:
-                found = setups.preview(data['setup'], data.get('ranges') is True)
+                found = setups.preview(data['setup'], data.get('ranges') is True, real)
             except (TypeError, ValueError, ArithmeticError, KeyError):
                 return self.answer(400, b'{}')
             self.answer(200, json.dumps(found).encode())
@@ -166,7 +167,7 @@ def make_server(word, port, news, pass_on):
     return Server((HERE, port), Handler)
 
 
-def serve(pipe, word, port):
+def serve(pipe, word, port, real=False):
     """The whole server process. Ends when the flight's process does."""
     for name in ('SIGINT', 'SIGHUP'):        # Ctrl+C and a closed Terminal are for the flight
         if hasattr(signal, name):
@@ -177,7 +178,7 @@ def serve(pipe, word, port):
         with sending:
             pipe.send((what, data))
     try:
-        server = make_server(word, port, news, pass_on)
+        server = make_server(word, port, news, pass_on, real)
     except OSError as why:
         pipe.send(('problem', str(why)))
         return
