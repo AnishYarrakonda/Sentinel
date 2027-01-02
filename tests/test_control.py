@@ -460,7 +460,8 @@ class FreezeTest(unittest.TestCase):
                             ('run.path', 'circle'), ('paths.speed_m_s', 0.2),
                             ('flight.aim_ahead_s', 0.4), ('run.warning_route', 'drone_to_drone'),
                             ('battery.min_usable_v', 3.5), ('analysis.window_s', 3.0),
-                            ('analysis.predicted_crossing_ms', 300), ('run.scout_moves', False),
+                            ('analysis.predicted_crossing_ms', 300), ('warning.front_speed_share', 0.6),
+                            ('paths.across_length_m', 0.4), ('run.scout_moves', False),
                             ('gust_schedule.flaps_open_at_lap_share', 0.5)):
             with self.assertRaisesRegex(NotFrozen, name):
                 check_ready_to_fly(ready.changed({name: value}))
@@ -473,6 +474,10 @@ class FreezeTest(unittest.TestCase):
         with self.assertRaisesRegex(NotFrozen, 'helix.*line, circle, ellipse'):
             self.frozen(helix)
         self.frozen(helix.changed({'paths.main_test_paths': ['line', 'helix']}))
+
+    def test_the_line_across_the_wind_is_not_frozen_until_the_team_adds_it(self):
+        with self.assertRaisesRegex(NotFrozen, 'run.path is across'):
+            self.frozen(self.settings.changed({'run.path': 'across'}))
 
     def test_only_travel_times_the_main_trials_use_are_frozen(self):
         unknown = 'unknown: not measured'

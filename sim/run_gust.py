@@ -18,7 +18,7 @@ from shared.clocks import ClockMatch
 from shared.coordinates import (flap_distance_from_x, flaps_x, follower_spot, scout_spot,
                                 spacing_m)
 from shared.gust_log import RunLog, next_run_name
-from shared.settings import check_run, controller_and_warning, load
+from shared.settings import PATHS, check_run, controller_and_warning, load
 from shared.warning import (DelayQueue, GustWarning, hold_before_sending_ms, pack,
                             unpack)
 from sim.pretend_boards import PretendArduino, PretendPico
@@ -323,7 +323,7 @@ def main(words=None):
     parser = argparse.ArgumentParser(description='Run one pretend gust. No hardware is touched.')
     parser.add_argument('--test', help='T1 to T6')
     parser.add_argument('--gust', help='G-med, G-fast, G-slow or G-asym')
-    parser.add_argument('--path', help='line, circle, ellipse or helix')
+    parser.add_argument('--path', choices=PATHS)
     parser.add_argument('--delay', type=int, help='added delay in ms, 0 to 600 in steps of 100')
     parser.add_argument('--seed', type=int, help='random seed')
     parser.add_argument('--set', action='append', default=[], metavar='NAME=VALUE',

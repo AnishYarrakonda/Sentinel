@@ -17,6 +17,8 @@ except ImportError:
     raise SystemExit('This needs Python 3.11 or newer. Try: uv run --python 3.12 ...')
 
 SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'settings.toml')
+# across: a line across the wind. The other four are in Addendum 1.
+PATHS = ('line', 'circle', 'ellipse', 'helix', 'across')
 
 
 class SettingUnknown(Exception):
@@ -92,6 +94,20 @@ def controller_and_warning(settings):
     return settings.get(test + '.controller'), settings.get(test + '.warning')
 
 
+def check_src_allows(settings):
+    """Stop a real flight, or real results, that use a change to Addendum 1 the fair's safety
+    committee (the SRC) hasn't said yes to. Pretend flights may use all of them."""
+    used = {'across': settings.get('run.path') == 'across',
+            'push': settings.get('analysis.deviation') == 'push',
+            'front_speed': settings.get('warning.front_speed_share') != 1}
+    allowed = settings.get('src.allowed_changes')
+    waiting = [name for name, here in used.items() if here and name not in allowed]
+    if waiting:
+        raise SettingWrong('This uses a change to Addendum 1 that the SRC has not allowed yet: %s. '
+                           'Once it says yes, a person adds the name to src.allowed_changes.'
+                           % ', '.join(waiting))
+
+
 def check_run(settings):
     """Stop before a run starts if the [run] choices don't fit together."""
     def must_be_one_of(name, allowed):
@@ -102,7 +118,7 @@ def check_run(settings):
 
     must_be_one_of('run.test', settings.names('tests'))
     must_be_one_of('run.gust_type', settings.names('gusts'))
-    must_be_one_of('run.path', ['line', 'circle', 'ellipse', 'helix'])
+    must_be_one_of('run.path', PATHS)
     must_be_one_of('run.spacing', ['main', 'near'])
     must_be_one_of('run.warning_route', ['computer', 'drone_to_drone'])
     must_be_one_of('run.fan_pattern', settings.get('fans.patterns'))
@@ -111,6 +127,8 @@ def check_run(settings):
     must_be_one_of('run.follower_drone', settings.names('drones'))
     if settings.get('run.scout_drone') == settings.get('run.follower_drone'):
         raise SettingWrong('The scout and the follower are set to the same drone.')
+    if not 0 < settings.get('warning.front_speed_share') <= 2:
+        raise SettingWrong('warning.front_speed_share has to be above 0 and at most 2.')
     if not 0 < settings.get('run.fan_percent') <= 100:
         raise SettingWrong('run.fan_percent has to be above 0 and at most 100.')
     # Better to stop here than when the gust is already on its way to a flying drone.

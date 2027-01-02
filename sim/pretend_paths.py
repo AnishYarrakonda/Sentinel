@@ -1,4 +1,4 @@
-"""Simple versions of the four Phase 0 paths, only for the simulator.
+"""Simple versions of the paths, only for the simulator.
 
 The real path code, with its safety checks, belongs in flight/.
 """
@@ -11,10 +11,11 @@ def spot_on_path(settings, center, seconds):
     get = settings.get
     kind, speed = get('run.path'), get('paths.speed_m_s')
     x, y, z = center
-    if kind == 'line':              # toward and away from the fans, and back
-        length = get('paths.line_length_m')
+    if kind in ('line', 'across'):  # toward the fans or across the wind, and back
+        length = get('paths.%s_length_m' % kind)
         gone = (speed * seconds + length / 2) % (2 * length)
-        return (x - length / 2 + (gone if gone <= length else 2 * length - gone), y, z)
+        off = (gone if gone <= length else 2 * length - gone) - length / 2
+        return (x, y + off, z) if kind == 'across' else (x + off, y, z)
     if kind == 'circle':
         long = wide = get('paths.circle_width_m') / 2
     elif kind == 'helix':

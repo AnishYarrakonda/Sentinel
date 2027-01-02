@@ -83,8 +83,8 @@ class WholeGustTest(FolderTest):
                     warned = run.gust['warning_released_shared_us'] != ''
                     self.assertEqual(warned, test in ('T2', 'T3', 'T5', 'T6'))
 
-    def test_all_four_paths_fly(self):
-        for path in ('line', 'circle', 'ellipse', 'helix'):
+    def test_every_path_flies(self):
+        for path in ('line', 'circle', 'ellipse', 'helix', 'across'):
             with self.subTest(path):
                 run = self.do(run__path=path, run__test='T2')
                 self.assertEqual(run.gust['valid'], '1')
@@ -334,7 +334,7 @@ class BoardsTest(unittest.TestCase):
 
     def test_paths_have_the_right_size_and_speed(self):
         for path, size in (('line', (0.6, 0, 0)), ('circle', (0.25, 0.25, 0)),
-                           ('ellipse', (0.4, 0.2, 0)), ('helix', (0.25, 0.25, 0.3))):
+                           ('ellipse', (0.4, 0.2, 0)), ('across', (0, 0.6, 0)), ('helix', (0.25, 0.25, 0.3))):
             settings = sim_settings({'run.path': path})
             spots = [spot_on_path(settings, (1.5, 0, 1.2), i / 100) for i in range(3000)]
             self.assertAlmostEqual(max(z for _, _, z in spots), 1.2, delta=0.005)

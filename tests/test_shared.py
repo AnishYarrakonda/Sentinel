@@ -14,7 +14,7 @@ from shared.clocks import ClockMatch, measure_offset  # noqa: E402
 from shared.settings import (SettingUnknown, SettingWrong, check_run,  # noqa: E402
                              controller_and_warning, load)
 from shared.warning import (LAYOUT, DelayQueue, GustWarning, arrival_time_ms, pack,  # noqa: E402
-                            unpack)
+                            scout_front_speed, unpack)
 
 
 def ready_settings(**run):
@@ -79,6 +79,11 @@ class SettingsTest(unittest.TestCase):
                       dict(test='T1', added_delay_ms=100)):
             with self.subTest(wrong), self.assertRaises(SettingWrong):
                 check_run(ready_settings(**wrong))
+
+    def test_a_front_speed_that_makes_no_sense(self):
+        for share in (0, -0.5, 2.5):
+            with self.assertRaisesRegex(SettingWrong, 'front_speed_share'):
+                check_run(ready_settings().changed({'warning.front_speed_share': share}))
 
     def test_real_run_stops_while_fan_speed_is_unknown(self):
         if load().is_unknown('run.fan_percent'):
@@ -214,6 +219,12 @@ class WarningTest(unittest.TestCase):
     def test_arrival_is_distance_over_speed(self):
         warning = GustWarning(1, 1000, 1050, 2.0, 2.0, 0.0, 0.0, 0.9)
         self.assertEqual(arrival_time_ms(load(), warning, 1.5), 1750)
+
+    def test_a_slower_front_arrives_later(self):
+        self.assertEqual(scout_front_speed(load(), 2.0), 2.0)       # Addendum 1: as fast as the wind
+        half = load().changed({'warning.front_speed_share': 0.5})
+        warning = GustWarning(1, 1000, 1050, 2.0, scout_front_speed(half, 2.0), 0.0, 0.0, 0.9)
+        self.assertEqual(arrival_time_ms(half, warning, 1.5), 2500)
 
     def test_no_arrival_for_a_speed_that_makes_no_sense(self):
         for speed, follower_x in ((0.0, 1.5), (0.1, 1.5), (float('nan'), 1.5), (2.0, -0.1),

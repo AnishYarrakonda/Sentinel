@@ -43,6 +43,8 @@ At the end it says which route it would pick and the lines to put in the setting
 
 Leaning at the wrong moment could be worse than not leaning at all.
 
+**The front of a gust may be slower than the wind in it.** Addendum 1 uses the wind speed for both. `warning.front_speed_share` corrects the scout's warning: with 0.6, a gust of 2 m/s is expected to travel at 1.2 m/s. Phase 0 measures the share, and the analysis suggests the number. It is 1.0 now, which changes nothing, and a real flight refuses any other value until the SRC allows it. The reference warning isn't corrected, because its speed already comes from a measured travel time.
+
 ## Files
 
 | File | What it does |

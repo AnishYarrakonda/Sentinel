@@ -38,6 +38,7 @@ This is a high school science fair project (ACSEF 2027). It uses two Crazyflie 2
 | `docs/ai-code-log.md` | Which code AI wrote, when, and from what prompt. |
 | `docs/lost-radio-test.md` | The steps for people to test the landing on a real drone. |
 | `docs/controller-design-note.md` | Why the controllers work the way they do, and which recordings they still need. |
+| `docs/final-plan-settings.md` | The three changes that wait for the fair's safety committee, and how to switch them on. |
 | `docs/trust-model.md` | The learned trust model, explained in plain words. Simulation only. |
 | `docs/rig-firmware-spec.md` | What the rig program was asked to do (Nov 2026). |
 
@@ -51,16 +52,16 @@ New code goes in the folder it fits: `shared/` for what several programs need, `
 | `fly_both.py` (this version, 31 Dec) | Yes, 74 tests with pretend drones | Not recorded | **Not flown yet** |
 | `landing_test.py` | Yes, 7 tests with a pretend drone | No | **Not flown yet** |
 | `rig_controller.ino` | Version 1.3: yes, the real program on a pretend Arduino | Compiled, uploaded, and answered `h` and `s` on 24 Nov. Changed the speed of fan columns C1 and C2 on 25 Nov. Servo and flaps: no record of a test. **All of that was version 1.** Version 1.2 (28 Dec) isn't on the Arduino yet. | Not used with a flight yet |
-| `shared/` and `sim/` | Yes, 100 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
+| `shared/` and `sim/` | Yes, 102 tests, whole pretend gusts, and flights in a pretend copy of the room | No | No |
 | `sim/trust.py`, the learned trust model | Yes, 13 tests. Trained on guessed values, so no result yet | Never. Simulation only | Never |
 | `control/` and `estimator/` | Yes, 78 tests, and whole pretend gusts | No. The wind estimate is part of the drones' app now, which builds and fits, but isn't on a drone | No |
 | `benchmarks/public_flights/` | 16 tests with made-up flights. Also run on 237 public flights by other people: indoors the network didn't clearly beat the physics formula, outdoors it did, though we changed the outdoor question after one look at the data | No | Never flies |
-| `analysis/` | Yes, 75 tests, 2,320 pretend gusts with a known answer, and a [stress test](docs/stress-test.md) | No | No real data yet |
+| `analysis/` | Yes, 78 tests, 2,320 pretend gusts with a known answer, and a [stress test](docs/stress-test.md) | No | No real data yet |
 | `rig/` and `fan_pico` | Yes, 111 tests (with the rig program), and whole pretend sessions and wind maps | No | No |
-| `flight/` | Yes, 71 tests: every path and every rule that ends a flight | No | **Not flown yet** |
+| `flight/` | Yes, 73 tests: every path and every rule that ends a flight | No | **Not flown yet** |
 | `landing.c`, lands a drone that lost its radio | Yes, 12 tests run the real code in pretend drones | No. Not on a drone yet | **Not flown yet** |
-| `flight/gust_session.py` | Yes, 35 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
-| `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 39 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
+| `flight/gust_session.py` | Yes, 37 tests, and a whole pretend block of 26 gusts | No | **Not flown yet** |
+| `flight/phase0.py`, `rig/gust_map.py` and the whole calibration | Yes, 40 tests, and every Phase 0 step in a row, 123 pretend runs | No | **Not flown yet** |
 | `drone_app/` | Yes, 108 tests with pretend drones and a stand-in for the radio, and checks in a real browser | No | No. Real mode has never run on a real drone |
 | `warning/` | Yes, 26 tests: both routes with every delay | No. The drones' app builds, but isn't on a drone | No |
 | `claude_control/` | Yes, 22 tests on a pretend Google Sheet, and the page in a real browser with pretend data | Not in Google yet | Never. It has nothing to do with flying |

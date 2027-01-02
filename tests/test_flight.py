@@ -1,5 +1,6 @@
 """Tests for flight/, with pretend drones and pretend time. No radio is opened."""
 
+import argparse
 import contextlib
 import io
 import math
@@ -18,11 +19,11 @@ from flight.room_check import room_problems
 from flight.safety import app_silent
 from shared.coordinates import follower_spot, scout_spot
 from shared.gust_log import read
-from shared.settings import SettingUnknown, load
+from shared.settings import SettingUnknown, SettingWrong, load
 from sim.run_gust import sim_settings
 from warning import packets
 
-PATHS = ('line', 'circle', 'ellipse', 'helix')
+PATHS = ('line', 'circle', 'ellipse', 'helix', 'across')
 
 
 def spots(settings, roles=('scout', 'follower')):
@@ -103,6 +104,29 @@ class PathTests(unittest.TestCase):
                     self.assertLess(flight.drones[role].farthest_m, 0.12)
                 self.assertEqual(len(air.events('path_start')), 2)
                 self.assertEqual(len(air.events('path_end')), 2)
+
+    def test_the_line_across_the_wind_keeps_its_distance_from_the_fans(self):
+        settings = sim_settings({'run.path': 'across', 'paths.across_length_m': 0.4,
+                                 'run.scout_moves': False})
+        plans = make_plans(settings, spots(settings), 2)
+        plan, center = plans['follower'], follower_spot(settings)
+        seen = [plan.spot(plan.path_start_s + n / 50)
+                for n in range(int(plan.path.time_for(2) * 50))]
+        self.assertEqual({(x, z) for x, _, z in seen}, {(center[0], center[2])})
+        sideways = [y - center[1] for _, y, _ in seen]
+        self.assertAlmostEqual(sideways[0], 0.2)           # it starts at the cooler's end
+        self.assertAlmostEqual(min(sideways), -0.2, delta=0.001)
+        self.assertEqual(plans['scout'].spot(plan.path_start_s + 1), scout_spot(settings))
+
+    def test_a_real_flight_waits_for_the_src(self):
+        args = argparse.Namespace(pretend=False, phase0=None, path='across', spacing=None,
+                                  scout_battery=None, follower_battery=None)
+        with self.assertRaisesRegex(SettingWrong, 'SRC has not allowed yet: across'):
+            fly_path.choose_settings(args)
+        args.pretend = True
+        fly_path.choose_settings(args)
+        args.pretend, args.path = False, 'line'
+        fly_path.choose_settings(args)
 
     def test_near_spacing_flies(self):
         air = Air({'run.spacing': 'near', 'run.path': 'line'})

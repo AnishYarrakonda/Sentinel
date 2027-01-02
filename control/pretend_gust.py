@@ -23,7 +23,7 @@ from estimator import train as train_wind
 from estimator.train import save_new
 from estimator.wind import WindEstimator
 from shared.gust_log import RunLog, next_run_name
-from shared.settings import check_run
+from shared.settings import PATHS, check_run
 from sim.pretend_drones import STEP_US, pid_stand_in, wind_stand_in
 from sim.run_gust import Session, sim_settings
 from warning.arrival import estimate
@@ -152,7 +152,7 @@ def main(words=None):
     parser = argparse.ArgumentParser(description='One pretend gust with our controllers.')
     parser.add_argument('--test', default='T5', help='T1 to T6')
     parser.add_argument('--gust', default='G-med', help='G-med, G-fast, G-slow or G-asym')
-    parser.add_argument('--path', default='line', help='line, circle, ellipse or helix')
+    parser.add_argument('--path', default='line', choices=PATHS)
     parser.add_argument('--delay', type=int, default=0, help='added delay in ms')
     parser.add_argument('--seed', type=int, default=1, help='random seed')
     parser.add_argument('--estimator', default='physics', help='physics or network')

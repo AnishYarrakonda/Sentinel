@@ -475,6 +475,16 @@ class MovingScoutTest(Case):
                                   blind, 1)
         self.assertEqual(read(log.folder, 'gusts')[0]['discard_reason'], 'radio_packet_lost')
 
+    def test_the_line_across_the_wind_waits_for_the_src(self):
+        for what in ('path', 'spread'):
+            code, opened = self.real_main(what, lambda *parts: 0, path='across')
+            self.assertEqual(code, 1)
+            self.assertIn('not allowed yet: across', self.said.getvalue())
+            opened.assert_not_called()
+            code, opened = self.real_main(what, lambda *parts: 0, path='across',
+                                          **{'src.allowed_changes': ['across']})
+            self.assertEqual(code, 0, self.said.getvalue())
+
     def test_a_path_too_close_to_the_sensor_refuses_for_real(self):
         for path in ('circle', 'ellipse', 'helix'):
             with self.subTest(path):

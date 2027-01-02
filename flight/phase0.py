@@ -41,10 +41,10 @@ from rig.wind_map import SPEEDS, check_before_start, speeds_for
 from shared.clocks import ClockMatch
 from shared.coordinates import follower_spot
 from shared.gust_log import RunLog, next_run_name
-from shared.settings import SettingUnknown, SettingWrong, load
+from shared.settings import SettingUnknown, SettingWrong, check_src_allows, load
 
 ALONE = ('follower',)
-PATHS = ('line', 'circle', 'ellipse', 'helix')
+PATHS = ('line', 'circle', 'ellipse', 'helix')      # the four in Addendum 1. order shuffles these
 GUSTS = {'battery': ['G-med'], 'lean': ['G-fast', 'G-slow', 'G-asym'], 'spread': ['G-med'],
          'brace': ['G-med'], 'scout': ['G-med']}
 
@@ -57,6 +57,8 @@ def roles_for(what):
 
 def check_steady(settings, plans, laps, simulated):
     check_before_start(settings, simulated)
+    if not simulated:
+        check_src_allows(settings)
     settings.get('run.follower_battery_id')
     if laps < 1:
         raise SettingWrong('--laps has to be at least 1')
@@ -322,7 +324,7 @@ def main(words=None):
                                      'one drone. Pretend unless --real.')
     parser.add_argument('what', choices=['path', 'battery', 'lean', 'spread', 'brace',
                                          'scout', 'order'])
-    parser.add_argument('--path', choices=PATHS)
+    parser.add_argument('--path', choices=PATHS + ('across',))
     parser.add_argument('--pattern', help='fan pattern. Normally all_on')
     speed = parser.add_mutually_exclusive_group()
     speed.add_argument('--speed', choices=SPEEDS, help='a fan speed from step 2 of the page')

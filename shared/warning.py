@@ -8,7 +8,8 @@ so the follower can't treat them differently.
   hit_time_ms         when the scout felt it     when the flap switch closed
   x, y, z             where the scout was        the flaps
   strength_m_s        the scout's estimate       measured before the test
-  travel_speed_m_s    the same estimate          distance / measured travel time
+  travel_speed_m_s    the same estimate times    distance / measured travel time
+                      front_speed_share
 
 Times in a message are shared time (see clocks.py), so both drones and the
 computer mean the same moment.
@@ -104,6 +105,16 @@ def hold_before_sending_ms(settings, warning):
     """
     shorter = 'reference' if settings.get('run.warning_route') == 'computer' else 'scout'
     return settings.get('warning.radio_hop_ms') if warning == shorter else 0
+
+
+def scout_front_speed(settings, wind_m_s):
+    """How fast the front of the gust moves, worked out from the wind the scout felt.
+
+    Addendum 1 says it moves as fast as the wind itself, which is a share of 1. Phase 0 measures
+    the real share. Only the scout's warning needs this: the reference warning already carries a
+    measured speed.
+    """
+    return wind_m_s * settings.get('warning.front_speed_share')
 
 
 def arrival_time_ms(settings, warning, follower_x_m):

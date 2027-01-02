@@ -30,7 +30,7 @@ Waiting isn't real: 20 pretend seconds take less than one.
 | `wind.py` | The fans, the flaps and the gust |
 | `pretend_boards.py` | The Arduino (same replies as rig program 1.3) and the Picos |
 | `pretend_drones.py` | The scout and the follower |
-| `pretend_paths.py` | Line, circle, ellipse and helix |
+| `pretend_paths.py` | Line, circle, ellipse, helix, and the line across the wind |
 | `run_gust.py` | The computer, and the command you type |
 | `room.py` | The walls, the furniture and what each base station can see |
 | `fly_room.py` | A flight in that room, and a picture of it from above |
@@ -46,7 +46,7 @@ Waiting isn't real: 20 pretend seconds take less than one.
 uv run --python 3.12 --with-requirements requirements.txt python -m sim.fly_room --path ellipse
 ```
 
-It checks all four paths against the room, flies one pretend gust with the real flight code, and saves `room_from_above.png` next to the log. `--check-only` skips the flight and the picture.
+It checks every path against the room, flies one pretend gust with the real flight code, and saves `room_from_above.png` next to the log. `--check-only` skips the flight and the picture.
 
 For each path it says how much room is left if a drone is already at its 0.30 m limit, and what blocks each base station's view.
 
