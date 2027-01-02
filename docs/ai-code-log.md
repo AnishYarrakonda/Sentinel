@@ -75,6 +75,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `claude_control/Code.gs`, `claude_control/index.html`, `claude_control/appsscript.json`, `claude_control/README.md`, `claude_control/pictures/`, the tests in `tests/claude_control/`, `tests/test_claude_control.py`, `README.md` and this log | Changed by Claude: a menu in the sheet opens the same page in a window, because Google's guide says the web page may not be able to open its own sheet. New setup steps, one more small permission (showing a window in the sheet), and a test. Tested on pretend data, not in Google yet | Prompt 32 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `flight/two_marks.py`, `tests/test_fly_both.py`, `README.md` and this log | Changed by Claude: two drones don't fly if either one hardly hears a base station. The rule is the one `two_marks.py` already had, moved into a function both programs use. No limit was changed. If no station was heard at all, the message now says "the whole time" instead of "inf s". Six new tests. Simulation only | Prompt 33 below |
 | 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: if a drone loses both base stations in the air for 0.5 s, both drones land. That never cuts the motors, and the landing goes on if the stations come back. They also land if only the base station readings stop for 1 second. Six new tests. Also a props-off check of the extra radio messages, for people to do. Simulation only | Prompt 34 below |
+| 1 Jan 2027 | `drone_app/real.py` (new), `tests/test_drone_app_real.py` (new), `tests/stand_in_radio.py` (new), `drone_app/pilot.py`, `setups.py`, `server.py`, `checks.py`, `__main__.py`, `web/`, `browser_check.js`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: real mode in the drone control app. It connects to one real drone, shows its battery, base stations and position, and flies the hover and X 1 to X 2 with the code in `flight/` as it was. Real flights stay switched off. 21 new tests. Simulation only, never run on a real drone | Prompt 35 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -315,3 +316,9 @@ The review that asked for it added:
 With these details from a teammate's Claude:
 
 > It lands, it never cuts the motors. Please add a test where the stations come back during the landing: it should still finish landing.
+
+**Prompt 35 (1 Jan 2027).** From a team member. The end, about the science fair and the notebook, is left out:
+
+> I just want to be able to control the drones at the end of the day, man. By the end of today, we have to finish that. I don't even have to open the Crazyflie app. I have to have all that functionality in this web app. And if I literally drag the drone up, it should take off and stuff like that. I should be able to do anything with this.
+
+Claude split it into parts, and the team member picked "You build the first part now". This is only that first part: connecting, live readings, the hover and X 1 to X 2. Dragging to take off isn't in it.

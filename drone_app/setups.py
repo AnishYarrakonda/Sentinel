@@ -50,13 +50,17 @@ def limits(settings, slider):
     return settings.get('drone_app.' + SLIDERS[slider][3])
 
 
-def check_setup(setup):
+def check_setup(setup, real=False):
     """Stop on anything the screen shouldn't send. Returns {slider: number}."""
     flight = setup.get('flight')
     if setup.get('drone') not in DRONES:
         raise SettingWrong('Pick Drone 1 or Drone 2. Two at once is not available yet')
     if flight not in PATHS and flight not in MARK_FLIGHTS:
         raise SettingWrong('There is no flight called %r' % flight)
+    if real:                       # exactly the two flights from Terminal, with no numbers to pick
+        if flight not in MARK_FLIGHTS:
+            raise SettingWrong('A real drone only flies the hover and X 1 to X 2 here')
+        return {}
     settings, values = load(), {}
     for slider in sliders_for(flight):
         value = setup.get('%s.%s' % (flight, slider))
@@ -68,16 +72,17 @@ def check_setup(setup):
     return values
 
 
-def build(setup):
+def build(setup, real=False):
     """The same settings and plans the Terminal commands use, with this person's numbers."""
-    values, flight, drone = check_setup(setup), setup['flight'], setup['drone']
+    values, flight, drone = check_setup(setup, real), setup['flight'], setup['drone']
     if flight in MARK_FLIGHTS:
-        settings = two_marks.choose_settings(True, drone)
+        settings = two_marks.choose_settings(not real, drone)
         plan = two_marks.make_plan(settings, flight)
-        if flight == 'hover':
+        if flight == 'hover' and not real:
             x1, _ = two_marks.MARKS[drone]
             plan = two_marks.MarksPlan(settings, x1, x1, values['up'])
-        return Ready(settings, {'follower': plan}, two_marks.MarksFlight, 'SIM-' + flight)
+        return Ready(settings, {'follower': plan}, two_marks.MarksFlight,
+                     ('Practice-' if real else 'SIM-') + flight)
     words = argparse.Namespace(pretend=True, phase0=None, path=flight, spacing=None,
                                scout_battery=None, follower_battery=None)
     changes = {SIZE[flight][1]: values['size'], 'paths.speed_m_s': values['speed'],
@@ -144,29 +149,29 @@ def picture(ready):
     return shown
 
 
-def preview(setup, ranges=True):
+def preview(setup, ranges=True, real=False):
     """The answer each time a number changes on the screen. Without ranges it's quick enough to
     redraw the path while a slider moves."""
     try:
-        ready = build(setup)
+        ready = build(setup, real)
     except SettingWrong as why:
         return {'ok': False, 'why': [str(why)]}
     why = problems(ready)
     answer = {'ok': not why, 'why': why} | picture(ready)
-    if ranges:
+    if ranges and not real:
         full = {s: limits(ready.settings, s) for s in sliders_for(setup['flight'])}
         answer['ranges'] = full if why else {s: allowed(setup, s) for s in full}
     return answer
 
 
-def options(settings):
+def options(settings, real=False):
     """What a person can pick. The starting values are the ones the Terminal commands use."""
     usual = {'speed': settings.get('paths.speed_m_s'), 'laps': settings.get('flight.laps'),
              'height': settings.get('positions.follower_height_m'), 'up': two_marks.HOVER_S}
     flights, first = [], {'drone': DRONES[0], 'flight': 'hover'}
-    for flight, name in (MARK_FLIGHTS | PATHS).items():
+    for flight, name in (MARK_FLIGHTS if real else MARK_FLIGHTS | PATHS).items():
         sliders = []
-        for slider in sliders_for(flight):
+        for slider in () if real else sliders_for(flight):
             title, unit, step, _ = SLIDERS[slider]
             value = usual.get(slider)
             if slider == 'size':

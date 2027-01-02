@@ -8,7 +8,7 @@
 </head>
 <body data-stage="ready">
 <header class="top">
-  <div class="pretend" role="note"><b>PRETEND DRONES</b><span id="pretend-note">Nothing real can move. Real flights are off.</span></div>
+  <div class="pretend" role="note"><b id="which">Starting</b><span id="pretend-note">Waiting for the program.</span></div>
   <div class="bar">
     <h1>SENTINEL <span>drone control</span></h1>
     <ol class="steps" aria-label="Where you are">
@@ -31,6 +31,15 @@
       </div>
       <fieldset><legend>Drone</legend><div class="seg" id="drones"></div>
         <p class="hint" id="both-hint">Two at once isn't available yet. Each drone needs its own start spot first.</p></fieldset>
+      <div id="connect-box" hidden>
+        <div class="row"><button class="main" id="connect">Connect</button>
+          <button class="quiet" id="disconnect">Disconnect</button></div>
+        <p class="hint" id="link-text" role="status"></p>
+        <div id="drone-now" hidden>
+          <div class="signals" id="signals"></div>
+          <dl id="drone-rows"></dl>
+        </div>
+      </div>
       <fieldset><legend>Flight</legend><div class="flights" id="flights"></div></fieldset>
       <fieldset id="sliders"><legend>Shape</legend><div id="slider-list"></div>
         <p class="hint" id="fixed-hint"></p></fieldset>
@@ -82,7 +91,7 @@
 
     <div class="view" data-view="over">
       <h2 id="over-title"></h2>
-      <p class="pretend-word">Pretend flight. These numbers test the program. They are not a result.</p>
+      <p class="pretend-word" id="which-flight"></p>
       <dl id="result"></dl>
       <ul class="lines" id="result-lines"></ul>
       <button class="main" id="new">Set up another flight</button>

@@ -14,9 +14,9 @@ const logs = fs.mkdtempSync(path.join(os.tmpdir(), 'drone-app-'));
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const say = (ok, text) => { console.log((ok ? 'ok    ' : 'WRONG ') + text); if (!ok) process.exitCode = 1; };
 
-async function start(browser, size = {width: 1440, height: 860}, more = {}) {
-  const app = spawn(PYTHON[0], [...PYTHON.slice(1), '-u', '-m', 'drone_app', '--no-browser', '--port', '0', '--out', logs],
-    {cwd: ROOT, detached: true});
+async function start(browser, size = {width: 1440, height: 860}, more = {}, real = null) {
+  const app = spawn(PYTHON[0], [...PYTHON.slice(1), '-u', '-m', real ? 'tests.stand_in_radio' : 'drone_app', '--no-browser', '--port', '0', '--out', logs],
+    {cwd: ROOT, detached: true, env: {...process.env, ...real}});
   let words = '';
   app.stdout.on('data', d => words += d); app.stderr.on('data', d => words += d);
   while (!/http\S+/.test(words)) { if (app.exitCode !== null) throw Error(words); await wait(50); }
@@ -169,6 +169,32 @@ const CHECKS = {
     say(/base station 2 is heard only/i.test(await a.page.textContent('#checks-bad')), 'a blocked base station stops takeoff and says so');
     await a.picture('7-failed-check-dark');
     await a.page.click('#again'); await a.reach('blocked'); await a.end();
+  },
+  async 'real mode, with a stand-in for the radio'(browser) {
+    const a = await start(browser, undefined, undefined, {SWITCH: 'on'});
+    say(await a.page.textContent('#which') === 'REAL DRONE', 'the page says REAL DRONE');
+    say(await a.page.isDisabled('#check') && await a.page.locator('#flights button').count() === 2, 'no checks before it connects, and only hover and trip');
+    await a.page.click('[data-id="Drone 2"]'); await a.picture('9-real-not-connected');
+    await a.page.click('#connect'); await a.page.waitForSelector('#drone-now:not([hidden]) #signals b'); await wait(5500);
+    await a.picture('10-real-connected');
+    say(await a.page.textContent('#station-2-text') === '100%' && /4\.1\d/.test(await a.page.textContent('#battery')), 'signal and battery are live on the ground');
+    await a.page.click('[data-id="Drone 1"]'); await wait(300);
+    say(await a.page.isDisabled('#check'), 'the other drone has to be connected first');
+    await a.page.click('[data-id="Drone 2"]'); await a.fly('hover'); await wait(2500); await a.picture('11-real-flying');
+    say(await a.page.isHidden('#steer'), 'no steering'); await a.page.click('#land'); await wait(150);
+    say(await a.presses() === 1, 'LAND counts once'); await a.reach('over'); await a.picture('12-real-over');
+    say(!/pretend/i.test(await a.page.innerText('body')), 'the word pretend is nowhere on the page');
+    await a.page.click('#new'); await wait(300);
+    say(await a.page.isDisabled('#check') && /off and on/.test(await a.page.textContent('#link-text')), 'after a flight it asks to turn the drone off and on');
+    say(await a.page.textContent('#battery') === '–', 'and shows no old numbers'); await a.end();
+  },
+  async 'real mode, a weak station and the switch off'(browser) {
+    const a = await start(browser, {width: 1280, height: 720}, {colorScheme: 'dark'}, {STATION_2: '0.2'});
+    await a.page.click('[data-id="Drone 2"]'); await a.page.click('#connect'); await a.page.waitForSelector('#signals .bad'); await wait(5000);
+    await a.picture('13-real-weak-dark'); await a.ready(); await a.reach('blocked');
+    const why = await a.page.textContent('#checks-bad');
+    say(/base station 2 is heard only [12]\d%/i.test(why) && /switched off/i.test(why), 'both reasons are on the screen'); await a.picture('14-real-blocked-dark');
+    await a.end();
   },
   async 'a wrong word, and a slider at its end'(browser) {
     const a = await start(browser); await a.page.click('[data-id=helix]'); await wait(900);
