@@ -65,11 +65,13 @@ def listen(pipe, pilot):
 def main(words=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--real', action='store_true', help='one real drone, over the Crazyradio')
+    parser.add_argument('--like-real', action='store_true',
+                        help='a pretend drone as slow as the real one is allowed to be')
     parser.add_argument('--no-browser', action='store_true', help='only print the address')
     parser.add_argument('--port', type=int, help='instead of drone_app.port')
     parser.add_argument('--out', default='flight_logs', help='folder for the logs')
     args = parser.parse_args(words)
-    settings = load()
+    settings, quick = load(), not (args.real or args.like_real)
     port = settings.get('drone_app.port') if args.port is None else args.port
     radio = None
     if args.real:
@@ -86,14 +88,15 @@ def main(words=None):
         say('Real flights are switched %s in shared/settings.toml.%s' % (
             'ON' if on else 'off', '' if on else ' You can still connect and run the checks.'))
     else:
-        say('SENTINEL drone control. PRETEND DRONES: nothing real can move.')
+        say('SENTINEL drone control. PRETEND DRONES: nothing real can move.%s' % (
+            ' They fly faster than a real one may. Add --like-real for its limits.' if quick else ''))
 
     if hasattr(signal, 'SIGHUP'):            # a closed window should land, not drop
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
     context = multiprocessing.get_context('spawn')
     ours, theirs = context.Pipe()
     word = secrets.token_urlsafe(24)
-    server = context.Process(target=serve, args=(theirs, word, port, args.real), daemon=True)
+    server = context.Process(target=serve, args=(theirs, word, port, args.real, quick), daemon=True)
     before = signal.signal(signal.SIGINT, signal.SIG_IGN)     # the server starts out ignoring it
     server.start()
     signal.signal(signal.SIGINT, before)
@@ -104,7 +107,7 @@ def main(words=None):
         if kind == 'problem':
             say("Can't open port %d (%s). Is the app already running?" % (port, answer))
             return 1
-        pilot = Pilot(Sender(ours), Keyboard(), args.out, radio=radio)
+        pilot = Pilot(Sender(ours), Keyboard(), args.out, radio=radio, quick=quick)
         threading.Thread(target=listen, args=(ours, pilot), daemon=True).start()
         address = 'http://%s:%d/#%s' % (HERE, answer, word)
         say('The page is at %s' % address)

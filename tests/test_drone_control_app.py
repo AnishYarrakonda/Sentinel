@@ -43,14 +43,14 @@ def setup_for(flight, **changes):
 class Page:
     """Plays the page and the person, in pretend time, so a whole flight takes a moment."""
 
-    def __init__(self, go='go'):
+    def __init__(self, go='go', quick=False):
         self.folder = tempfile.TemporaryDirectory()
         unittest.addModuleCleanup(self.folder.cleanup)
         self.go, self.later, self.typed = go, [], []
         self.alive = True
         self.stages, self.frames = [], []
         self.pilot = Pilot(self.hear, self.keyboard, self.folder.name, self.new_world,
-                           lambda: self.world.now_us() / 1e6)
+                           lambda: self.world.now_us() / 1e6, quick=quick)
         self.world = PretendTime()
 
     def new_world(self):
@@ -445,13 +445,21 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(wider['furniture']['desk'][2], 0.9)
         json.dumps(room, allow_nan=False)
 
+    def test_the_drawn_room_is_not_older_than_the_settings(self):
+        """After a new measurement, run drone_app/room_build/build_room.py again."""
+        with open(os.path.join(WEB, 'room', 'room.js')) as f:
+            built = json.loads(f.read().split('export default ')[1].rstrip().rstrip(';'))
+        self.assertEqual(built['built_from'], json.loads(json.dumps(setups.room_to_draw(load()))))
+
     def test_every_file_the_page_loads_is_served(self):
         for name, _ in FILES.values():
             self.assertTrue(os.path.exists(os.path.join(WEB, name)), name)
         wanted = []
-        for name in ('page.html', 'page.css', 'stage.js', 'room3d.js'):
+        for name in ('page.html', 'page.css', 'stage.js', 'effects.js', 'room3d.js',
+                     'lib/UnrealBloomPass.js', 'lib/Pass.js', 'lib/Reflector.js'):
             with open(os.path.join(WEB, name)) as f:
-                wanted += re.findall(r'''(?:src="|href="|url\(|from '\./)([\w./]+)''', f.read())
+                found = re.findall(r'''(?:src="|href="|url\(|from '\./)([\w./]+)''', f.read())
+            wanted += [os.path.join(os.path.dirname(name), other) for other in found]
         self.assertGreater(len(wanted), 8)
         for name in wanted:
             self.assertIn('/' + name, FILES)

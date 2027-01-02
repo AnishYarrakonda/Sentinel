@@ -2,10 +2,14 @@
 stand-in for the radio. Simulation only: none of this has run on a real drone."""
 
 import json
+import math
+import random
 import unittest
 
 from drone_app import setups
-from drone_app.pilot import PAGE_GONE
+from drone_app.pilot import PAGE_GONE, Pilot
+from flight import two_marks
+from shared.settings import SettingWrong, load
 from tests.stand_in_radio import switched_on
 from tests.test_drone_app_real import RealPage
 from tests.test_drone_control_app import Page, setup_for
@@ -184,6 +188,34 @@ class InTheAirTests(unittest.TestCase):
                         self.assertAlmostEqual(min(targets), low, delta=0.02)
                         self.assertAlmostEqual(max(targets), high, delta=0.02)
                     self.assertLess(max(abs(f['p'][axis] - f['g'][axis]) for f in steady), 0.15)
+
+    def test_a_quick_pretend_drone_keeps_up(self):
+        """The faster limits. It has to stay well inside the 0.30 m where a flight gives up."""
+        page, hand = free(quick=True)
+        chance = random.Random(8)
+        for n in range(48):
+            x, y, z = chance.uniform(-2, 2), chance.uniform(-2, 2), chance.uniform(0.25, 2)
+            page.at(3 + n, lambda x=x, y=y, z=z: (hand.steer(drag=[x, y]), hand.drag_to(z)))
+        info = fly(page)
+        self.assertEqual(info['result']['title'], 'Time was up. It landed')
+        flown = [f for f in page.frames if f['stage'] == 'flying']
+        most = max(math.dist(f['p'], f['g']) for f in flown if f['t'] > 3)
+        self.assertLess(most, 0.25)
+        fastest = max(math.dist(a['p'], b['p']) / (b['t'] - a['t'])
+                      for a, b in zip(flown, flown[1:]) if b['t'] > a['t'])
+        self.assertGreater(fastest, 3 * load().get('drone_app.steer_speed_m_s'))
+        self.assertLess(max(f['p'][2] for f in flown), 1.15)
+
+    def test_a_real_drone_is_never_quick(self):
+        with self.assertRaises(SettingWrong):
+            setups.build(setup_for('free'), real=True, quick=True)
+        used = setups.build(setup_for('free'), real=True).settings
+        usual = two_marks.choose_settings(False, setup_for('free')['drone'])
+        for name in ('drone_app.steer_speed_m_s', 'drone_app.free_height_m', 'paths.speed_up_m_s2',
+                     'flight.climb_speed_m_s', 'flight.land_speed_m_s'):
+            self.assertEqual(used.get(name), usual.get(name), name)
+        pilot = Pilot(None, None, radio=RealPage().radio, quick=True)       # even when asked for
+        self.assertFalse(pilot.quick)
 
     def test_letting_go_stops_it(self):
         page, hand = free()

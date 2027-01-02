@@ -52,7 +52,21 @@ def limits(settings, slider):
     return settings.get('drone_app.' + SLIDERS[slider][3])
 
 
-def check_setup(setup, real=False):
+def quicker(settings):
+    """The settings for a pretend drone: the same flight and checks, but faster. Never for a real one."""
+    get = lambda name: settings.get('drone_app.pretend.' + name)
+    return settings.changed(
+        {'drone_app.' + name: get(name) for name in (
+            'steer_speed_m_s', 'steer_limit_m', 'free_height_m', 'free_around_m', 'speed_m_s')}
+        | {'flight.' + name: get(name) for name in ('climb_speed_m_s', 'land_speed_m_s')}
+        | {'paths.speed_up_m_s2': get('speed_up_m_s2'), 'paths.speed_m_s': get('usual_speed_m_s')})
+
+
+def chosen(settings, quick):
+    return quicker(settings) if quick else settings
+
+
+def check_setup(setup, real=False, quick=False):
     """Stop on anything the screen shouldn't send. Returns {slider: number}."""
     flight = setup.get('flight')
     if setup.get('drone') not in DRONES:
@@ -63,7 +77,7 @@ def check_setup(setup, real=False):
         if flight in PATHS:
             raise SettingWrong('A real drone only flies the hover, X 1 to X 2 and Free flight here')
         return {}
-    settings, values = load(), {}
+    settings, values = chosen(load(), quick), {}
     for slider in sliders_for(flight):
         value = setup.get('%s.%s' % (flight, slider))
         low, high = limits(settings, slider)
@@ -74,11 +88,14 @@ def check_setup(setup, real=False):
     return values
 
 
-def build(setup, real=False):
-    """The same settings and plans the Terminal commands use, with this person's numbers."""
-    values, flight, drone = check_setup(setup, real), setup['flight'], setup['drone']
+def build(setup, real=False, quick=False):
+    """The same settings and plans the Terminal commands use, with this person's numbers.
+    quick: a pretend drone that may fly faster than the real one."""
+    if real and quick:
+        raise SettingWrong('The quick numbers are only for a pretend drone')
+    values, flight, drone = check_setup(setup, real, quick), setup['flight'], setup['drone']
     if flight in MARK_FLIGHTS | FREE:
-        settings = two_marks.choose_settings(not real, drone)
+        settings = chosen(two_marks.choose_settings(not real, drone), quick)
         label = ('Practice-' if real else 'SIM-') + flight
         if flight in FREE:
             return build_free(settings, drone, label)
@@ -94,7 +111,7 @@ def build(setup, real=False):
                'run.scout_drone': DRONES[1 - DRONES.index(drone)]}
     if flight == 'ellipse':
         changes['paths.ellipse_width_m'] = values['size'] / 2       # the shape stays the same
-    settings = fly_path.choose_settings(words).changed(changes)
+    settings = chosen(fly_path.choose_settings(words), quick).changed(changes)
     plans = make_plans(settings, {'follower': follower_spot(settings)}, values['laps'])
     return Ready(settings, plans, Flight, fly_path.label_for(words))
 
@@ -132,14 +149,14 @@ def problems(ready, room=True):
     return found
 
 
-def allowed(setup, slider):
+def allowed(setup, slider, quick=False):
     """How far this slider can go before something doesn't fit, if the others stay put."""
     name, step = '%s.%s' % (setup['flight'], slider), SLIDERS[slider][2]
-    low, high = limits(load(), slider)
+    low, high = limits(chosen(load(), quick), slider)
     room = slider in ('size', 'height')      # the other two don't change where it goes
 
     def fits(steps):
-        return not problems(build(setup | {name: low + steps * step}), room)
+        return not problems(build(setup | {name: low + steps * step}, quick=quick), room)
 
     here, last = round((setup[name] - low) / step), round((high - low) / step)
 
@@ -176,23 +193,25 @@ def picture(ready):
     return shown
 
 
-def preview(setup, ranges=True, real=False):
+def preview(setup, ranges=True, real=False, quick=False):
     """The answer each time a number changes on the screen. Without ranges it's quick enough to
     redraw the path while a slider moves."""
     try:
-        ready = build(setup, real)
+        ready = build(setup, real, quick)
     except SettingWrong as why:
         return {'ok': False, 'why': [str(why)]}
     why = problems(ready)
     answer = {'ok': not why, 'why': why} | picture(ready)
     if ranges and not real:
         full = {s: limits(ready.settings, s) for s in sliders_for(setup['flight'])}
-        answer['ranges'] = full if why else {s: allowed(setup, s) for s in full}
+        answer['ranges'] = full if why else {s: allowed(setup, s, quick) for s in full}
     return answer
 
 
-def options(settings, real=False):
-    """What a person can pick. The starting values are the ones the Terminal commands use."""
+def options(settings, real=False, quick=False):
+    """What a person can pick. The starting values are the ones the Terminal commands use,
+    except a quick pretend drone's speed."""
+    settings = chosen(settings, quick)
     usual = {'speed': settings.get('paths.speed_m_s'), 'laps': settings.get('flight.laps'),
              'height': settings.get('positions.follower_height_m'), 'up': two_marks.HOVER_S}
     flights, first = [], {'drone': DRONES[0], 'flight': 'hover'}
