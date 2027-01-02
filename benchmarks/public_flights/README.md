@@ -21,7 +21,7 @@ A drone can work out the wind from its own motion on real flights. **Whether our
 | Tuned formula's error | 0.64 m/s | 0.81 m/s |
 | Network's error | 0.58 m/s | **0.66 m/s** |
 | Network minus formula (95% range) | -0.06 (-0.14 to +0.03) | -0.15 (-0.23 to -0.02) |
-| **Verdict** | **Too close to call** | **The network wins, on 16 of 17 days** |
+| **Verdict** | **Too close to call** | **The network wins, on 16 of 17 days**, but we changed this question after one look at the data ([why](#outdoors)) |
 
 One reason could be that the network needs many flights in many winds. We haven't tested that.
 
