@@ -16,7 +16,7 @@ import math
 
 from shared.clocks import ClockMatch
 from shared.coordinates import flap_distance_from_x
-from shared.warning import GustWarning, arrival_time_ms, pack, unpack
+from shared.warning import GustWarning, arrival_time_ms, pack, scout_front_speed, unpack
 from sim.pretend_paths import spot_on_path
 from sim.world import DeviceClock
 
@@ -161,7 +161,8 @@ class PretendScout(PretendDrone):
 
     def _send(self, now, duration):
         when, where = self.hit
-        self.send_warning(pack(GustWarning(self.gust_number, when, now, self.peak, self.peak,
+        self.send_warning(pack(GustWarning(self.gust_number, when, now, self.peak,
+                                           scout_front_speed(self.world.settings, self.peak),
                                            *where, duration_ms=duration,
                                            is_update=duration is not None)))
 

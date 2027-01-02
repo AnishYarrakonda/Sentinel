@@ -16,11 +16,10 @@ from flight.gust_session import drone_plans, pretend_fitted, pretend_flight
 from rig.plan import GustPlan, make_plan
 from shared.coordinates import flap_distance_from_x
 from shared.gust_log import read
-from shared.settings import Settings
+from shared.settings import PATHS, Settings
 from sim.room import STATIONS, in_the_way, look_at, move_needed, room_boxes, station_spot
 from sim.run_gust import sim_settings
 
-PATHS = ('line', 'circle', 'ellipse', 'helix')
 STAMP, STAMP_SIZE = 'PRETEND DATA', 60
 COLOR = {'scout': '#257de0', 'follower': '#d9480f'}
 # Names that need to move over to stay readable, in meters
@@ -48,7 +47,7 @@ def report(settings, as_it_is=False):
                                     100 * view['blocked_if_drifted']))
     for number in STATIONS:
         if number not in blocked:
-            lines.append('Base station %d sees everything on all four paths.' % number)
+            lines.append('Base station %d sees everything on every path.' % number)
             continue
         ways = []
         for axis, words in (('up', '%.2f m higher'),

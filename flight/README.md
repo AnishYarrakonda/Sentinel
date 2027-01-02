@@ -149,7 +149,7 @@ If our own program keeps failing, it stops talking on purpose, so the drones lan
 | `gust_session.py` | The program a person runs for gusts: fan wall, drones, warning and controller together |
 | `flight.py` | One flight, step by step |
 | `safety.py` | The rules in the table above |
-| `paths.py`, `room_check.py` | The four paths, and whether they fit |
+| `paths.py`, `room_check.py` | The four paths of Addendum 1 and the line across the wind (`across`), and whether they fit. A real flight refuses `across` until the SRC allows it: [docs/final-plan-settings.md](../docs/final-plan-settings.md) |
 | `radio_drone.py` | The only file that talks to a real drone |
 | `drone_clock.py` | Drone time to shared time |
 | `gust_side.py`, `gust_marks.py` | The drones' side of a gust test, and marking gusts that break a rule |
@@ -165,7 +165,7 @@ uv run --with cflib --with pyserial python -m flight.gust_session --real --plan 
 
 **Tested with a pretend fan wall and pretend drones only.** The real mode has never run. It refuses to start while the fan wall is on its safety hold, without a wind sensor (except for practice), before the Phase 0 page is approved, or while any number it needs is unknown.
 
-It also refuses a path where the edge of the scout comes within 0.10 m of the wind sensor (`flight_area.min_gap_to_things_m`). With the sensor 0.20 m beside the scout's spot, that's every path but the line. A pretend session only gives a warning. Drift isn't counted, and it isn't checked if `wind_sensor.kind` is `none` or in `fly_path.py`, so keep the sensor away then.
+It also refuses a path where the edge of the scout comes within 0.10 m of the wind sensor (`flight_area.min_gap_to_things_m`). With the sensor 0.20 m beside the scout's spot, that's every path but the line, unless the scout hovers (`run.scout_moves = false`). A pretend session only gives a warning. Drift isn't counted, and it isn't checked if `wind_sensor.kind` is `none` or in `fly_path.py`, so keep the sensor away then.
 
 One flight goes like this:
 

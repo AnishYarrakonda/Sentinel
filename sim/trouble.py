@@ -20,6 +20,7 @@ from flight.flight import Flight, run
 from flight.gust_session import drone_plans
 from flight.pretend import PretendDrone, PretendTime
 from shared.coordinates import flap_distance_from_x
+from shared.settings import PATHS
 from sim.room import gap_to, half_size, room_boxes
 from sim.run_gust import sim_settings
 from sim.wind import FanWall
@@ -201,7 +202,7 @@ def draw(settings, endings, file):
 
 def main(words=None):
     parser = argparse.ArgumentParser(description='Where pretend drones end up after trouble.')
-    parser.add_argument('--path', choices=('line', 'circle', 'ellipse', 'helix'), default='line')
+    parser.add_argument('--path', choices=PATHS, default='line')
     parser.add_argument('--out', default='sim_runs', help='folder for the picture')
     args = parser.parse_args(words)
     print('PRETEND DATA. The room, the wind and the motion are guesses. Not a result.')

@@ -3,6 +3,9 @@
 "Error" is the distance between where the drone was and where it was told to be
 AT THAT MOMENT, not the distance to the nearest point of the path. Otherwise a
 gust that pushes the drone along its own path would look like no error at all.
+
+"Push" is only the part of that error along the wind. On a line across the wind it's how far the
+drone is off its line, so trailing behind the moving spot doesn't count as error.
 """
 
 import numpy as np
@@ -67,7 +70,8 @@ def measure(drone, settings):
     off = [d[a + '_m'] - d['command_%s_m' % a] for a in 'xyz']
     flat = np.hypot(off[0], off[1])
     full = np.sqrt(flat ** 2 + off[2] ** 2)
-    main = {'horizontal': flat, '3d': full}[get('analysis.deviation')]
+    push = abs(off[0])         # x points downwind
+    main = {'horizontal': flat, '3d': full, 'push': push}[get('analysis.deviation')]
     ahead_x, ahead_y = direction_of_travel(t, d['command_x_m'], d['command_y_m'])
     along = off[0] * ahead_x + off[1] * ahead_y
     across = -off[0] * ahead_y + off[1] * ahead_x
@@ -80,6 +84,8 @@ def measure(drone, settings):
     return {
         'average_cm': average(main),                      # the main outcome
         'peak_cm': CM * float(main[window].max()),        # always shown next to it
+        'spot_cm': average(flat),                        # the two ways to measure, whichever is main
+        'push_cm': average(push),
         'along_cm': average(abs(along)),
         'across_cm': average(abs(across)),
         'height_cm': average(abs(off[2])),

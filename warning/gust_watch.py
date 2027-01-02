@@ -10,11 +10,12 @@ trusted wind changes nothing.
 
 import math
 
-from shared.warning import GustWarning, pack
+from shared.warning import GustWarning, pack, scout_front_speed
 
 
 class GustWatch:
     def __init__(self, settings):
+        self.settings = settings
         self.limit = settings.get('warning.detect_above_m_s')
         self.watch_ms = settings.get('warning.watch_before_sending_ms')
         self.count = 0
@@ -43,6 +44,6 @@ class GustWatch:
         return None
 
     def _message(self, hit_ms, now_ms, lasted):
-        # The wind estimate is both how strong the gust is and how fast it travels.
-        return pack(GustWarning(self.count, hit_ms, now_ms, self.strongest, self.strongest,
-                                *self.place, duration_ms=lasted, is_update=lasted is not None))
+        # The wind estimate says how strong the gust is and how fast it travels.
+        return pack(GustWarning(self.count, hit_ms, now_ms, self.strongest,
+                                scout_front_speed(self.settings, self.strongest), *self.place, duration_ms=lasted, is_update=lasted is not None))

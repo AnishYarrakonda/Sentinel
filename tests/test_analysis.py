@@ -115,6 +115,16 @@ class MeasuresTest(unittest.TestCase):
                         self.settings.changed({'analysis.deviation': '3d'}))
         self.assertAlmostEqual(in_3d['average_cm'], 13)
 
+    def test_the_push_is_only_the_error_along_the_wind(self):
+        drone = flight_of((lambda t: np.where(t < 2, -0.03, 0.03), 0.04, 0.12))
+        found = measure(drone, self.settings)
+        self.assertEqual(found['average_cm'], found['spot_cm'])      # Addendum 1 stays the main one
+        self.assertAlmostEqual(found['spot_cm'], 5, delta=0.01)
+        self.assertAlmostEqual(found['push_cm'], 3, delta=0.02)      # upwind counts as much as downwind
+        push = measure(drone, self.settings.changed({'analysis.deviation': 'push'}))
+        self.assertEqual((push['average_cm'], push['spot_cm']), (found['push_cm'], found['spot_cm']))
+        self.assertAlmostEqual(push['peak_cm'], 3)
+
     def test_only_the_four_seconds_after_the_flaps_count(self):
         late = flight_of((lambda t: np.where((t < -0.02) | (t > 4.02), 1.0, 0.02), 0, 0))
         self.assertAlmostEqual(measure(late, self.settings)['average_cm'], 2, delta=0.01)
@@ -350,6 +360,12 @@ class CheckerTest(FolderTest):
         with self.assertRaisesRegex(Stop, 'short of 80'):
             ready_for_results([done, missing | {'group': 'main'}], False, approved, False)
 
+    def test_results_measured_as_push_wait_for_the_src(self):
+        push = load().changed({'analysis.approved_by': 'a test', 'analysis.deviation': 'push'})
+        with self.assertRaisesRegex(Stop, 'not allowed yet: push'):
+            ready_for_results([], False, push, True)
+        ready_for_results([], False, push.changed({'src.allowed_changes': ['push']}), True)
+
     def test_analysis_choices_can_not_change_after_the_gusts_were_flown(self):
         flown = load()
         run = SimpleNamespace(name='first', settings={'analysis': flown.group('analysis')})
@@ -488,6 +504,23 @@ class KnownAnswerTest(FolderTest):
 
 
 class Phase0Test(FolderTest):
+
+    def test_the_front_speed_comes_from_the_scout_and_follower_spots(self):
+        def spot(gust, distance, height, travel_ms, wind=2.0, gusts=20):
+            return {'gust_type': gust, 'fan_percent': 60, 'from_flaps_m': distance, 'y_m': 0.0,
+                    'z_m': height, 'gusts': gusts, 'travel_ms': travel_ms, 'peak_m_s': wind}
+        travel = [spot('G-fast', 0.75, 0.90, 500), spot('G-fast', 0.75, 1.20, 1),
+                  spot('G-fast', 2.25, 1.20, 1750),         # 1.5 m in 1.25 s is 1.2 m/s, share 0.6
+                  spot('G-slow', 0.75, 0.90, 500), spot('G-slow', 2.25, 1.20, 1250),   # share 1
+                  spot('G-med', 0.75, 0.90, 500),           # never measured at the follower spot
+                  spot('G-asym', 0.75, 0.90, 500), spot('G-asym', 2.25, 1.20, np.nan, gusts=0)]
+        shares = phase0.front_speed_shares(travel, self.settings)
+        self.assertEqual({k: round(v, 3) for k, v in shares.items()}, {'G-fast': 0.6, 'G-slow': 1.0})
+        found = {r['setting']: r for r in phase0.suggested_settings(travel, None, [], self.settings)}
+        share = found['warning.front_speed_share']
+        self.assertEqual(share['value'], 0.8)
+        self.assertIn('G-fast 0.60, G-slow 1.00', share['where_it_comes_from'])
+        load().changed({'warning.front_speed_share': share['value']})
 
     def test_finds_the_planted_phase0_answers(self):
         write_phase0_logs(self.folder, self.settings)

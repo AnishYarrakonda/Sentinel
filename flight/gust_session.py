@@ -39,7 +39,8 @@ from rig.session import GustRunner, check_before_start, settings_for
 from rig.wind_sensor import sensor_spot
 from shared.coordinates import flap_distance_from_x, follower_spot, scout_spot
 from shared.gust_log import RunLog, next_run_name
-from shared.settings import SettingUnknown, SettingWrong, controller_and_warning, load
+from shared.settings import (PATHS, SettingUnknown, SettingWrong, check_src_allows,
+                             controller_and_warning, load)
 
 LOOK_US = 50_000
 BOTH = ('scout', 'follower')
@@ -200,6 +201,7 @@ def check_all(settings, plan, simulated, plans=None):
         if not simulated:
             check_ready_to_fly(own)
     if not simulated:
+        check_src_allows(settings)
         check_same_purpose(settings, plan)
     if not simulated and settings.get('run.purpose') != 'practice' and (
             settings.get('wind_sensor.kind') == 'none'):
@@ -456,7 +458,7 @@ def main(words=None):
     parser.add_argument('--kind', default='main_with_delays',
                         help='pretend only: main, main_with_delays or spacing')
     parser.add_argument('--route', choices=['computer', 'drone_to_drone'], help='pretend only')
-    parser.add_argument('--path', choices=['line', 'circle', 'ellipse', 'helix'],
+    parser.add_argument('--path', choices=PATHS,
                         help='pretend only')
     parser.add_argument('--real', action='store_true', help='REAL fans, flaps and drones')
     parser.add_argument('--plan', help='a plan file made with rig.plan, needed with --real')

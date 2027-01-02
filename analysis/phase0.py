@@ -393,6 +393,29 @@ def at_main_test_spot(wind, settings):
     return bool(np.allclose(here, sensor_spot(settings), atol=0.05))
 
 
+def front_speed_shares(travel, settings):
+    """For each gust type: how fast its front really moves from the scout spot to the follower
+    spot, as a share of the wind at the scout spot. The follower needs it to know when to lean."""
+    get = settings.get
+
+    def at(gust, distance, side, height):
+        for r in travel:
+            if r['gust_type'] == gust and r['gusts'] and abs(r['from_flaps_m'] - distance) < 0.02 \
+                    and abs(r['y_m'] - side) < 0.02 and abs(r['z_m'] - height) < 0.02:
+                return r
+    shares = {}
+    for gust in sorted({r['gust_type'] for r in travel}):
+        first = at(gust, get('positions.scout_from_flaps_m'), get('positions.scout_y_m'),
+                   get('positions.scout_height_m'))
+        then = at(gust, get('positions.follower_from_flaps_main_m'), get('positions.follower_y_m'),
+                  get('positions.follower_height_m'))
+        if first and then and then['travel_ms'] > first['travel_ms']:
+            speed = 1000 * (then['from_flaps_m'] - first['from_flaps_m']) / (
+                then['travel_ms'] - first['travel_ms'])
+            shares[gust] = float(speed / first['peak_m_s'])
+    return shares
+
+
 def suggested_settings(travel, battery, calm_winds, settings, fan_percent=None):
     """Numbers a person can copy into shared/settings.toml after checking them.
 
@@ -415,6 +438,10 @@ def suggested_settings(travel, battery, calm_winds, settings, fan_percent=None):
                 if spot == 'main':
                     suggest('gusts.%s.reference_strength_m_s' % r['gust_type'],
                             round(r['peak_m_s'], 2), 'average peak')
+    shares = front_speed_shares(travel, settings)
+    if shares:
+        suggest('warning.front_speed_share', round(float(np.mean(list(shares.values()))), 2),
+                'average of ' + ', '.join('%s %.2f' % one for one in sorted(shares.items())))
     if battery:
         why = battery['note'] or 'the drone changes below %.2f V' % battery['bend_v']
         suggest('battery.min_usable_v', battery['min_usable_v'], why)

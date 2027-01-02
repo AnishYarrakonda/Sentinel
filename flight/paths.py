@@ -10,7 +10,7 @@ the drone where to go, checks how far off it is, and fills in the log.
 import bisect
 import math
 
-from shared.settings import SettingWrong
+from shared.settings import PATHS, SettingWrong
 
 TABLE_STEPS = 720          # how finely one lap is measured
 FAR_AWAY_LAPS = 10 ** 6    # "keep going until told to finish"
@@ -57,21 +57,25 @@ class Straight:
 
 
 class LineLaps:
-    """Back and forth on a line, stopping gently at each end. One lap is there and back."""
+    """Back and forth on a line, stopping gently at each end. One lap is there and back.
 
-    def __init__(self, center, length, speed, speed_up):
+    The line points at the fans and starts at the downwind end. With across_wind it goes sideways
+    instead, always the same distance from the fans, and starts at the cooler's end."""
+
+    def __init__(self, center, length, speed, speed_up, across_wind=False):
         x, y, z = center
-        self.start = (x + length / 2, y, z)
-        self.toward_fans = Straight(self.start, (x - length / 2, y, z), speed, speed_up)
-        self.away = Straight(self.toward_fans.b, self.start, speed, speed_up)
-        self.lap_seconds = 2 * self.away.seconds
+        dx, dy = (0.0, length / 2) if across_wind else (length / 2, 0.0)
+        self.start = (x + dx, y + dy, z)
+        self.out = Straight(self.start, (x - dx, y - dy, z), speed, speed_up)
+        self.home = Straight(self.out.b, self.start, speed, speed_up)
+        self.lap_seconds = 2 * self.home.seconds
 
     def spot(self, seconds, laps):
         seconds = min(max(seconds, 0.0), self.time_for(laps))
         seconds -= self.lap_seconds * min(int(seconds / self.lap_seconds), laps - 1)
-        if seconds <= self.toward_fans.seconds:
-            return self.toward_fans.spot(seconds)
-        return self.away.spot(seconds - self.toward_fans.seconds)
+        if seconds <= self.out.seconds:
+            return self.out.spot(seconds)
+        return self.home.spot(seconds - self.out.seconds)
 
     def time_for(self, laps):
         return laps * self.lap_seconds
@@ -122,13 +126,14 @@ class CurveLaps:
 
 
 def make_laps(settings, center):
-    """The path chosen in [run], centered on a spot. All of them start at the downwind end."""
+    """The path chosen in [run], centered on a spot. They start at the downwind end,
+    except across, which has none and starts at the cooler's end."""
     get = settings.get
     kind = get('run.path')
     speed, speed_up = get('paths.speed_m_s'), get('paths.speed_up_m_s2')
     x, y, z = center
-    if kind == 'line':
-        return LineLaps(center, get('paths.line_length_m'), speed, speed_up)
+    if kind in ('line', 'across'):
+        return LineLaps(center, get('paths.%s_length_m' % kind), speed, speed_up, kind == 'across')
     if kind == 'circle':
         long = wide = get('paths.circle_width_m') / 2
     elif kind == 'ellipse':
@@ -143,7 +148,7 @@ def make_laps(settings, center):
                     z - rise * abs(2 * share - 1))
         return CurveLaps(helix, speed, speed_up)
     else:
-        raise SettingWrong('run.path is %r. It has to be line, circle, ellipse or helix' % kind)
+        raise SettingWrong('run.path is %r. It has to be one of: %s' % (kind, ', '.join(PATHS)))
 
     def round_shape(share):
         angle = 2 * math.pi * share
