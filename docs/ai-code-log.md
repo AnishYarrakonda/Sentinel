@@ -83,6 +83,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 1 Jan 2027 | `drone_app/web/page.js`, `browser_check.js`, `drone_app/README.md` and this log | Written by Claude: the 3D room never starts while a drone is in the air or about to fly, because that could make the drone land by itself. Claude found it while reviewing. Simulation only | No new prompt, a safety fix to the work of Prompt 38 |
 | 1 Jan 2027 | `drone_app/server.py`, `web/stage.js`, `room3d.js`, `page.js`, `browser_check.js`, `tests/test_drone_control_app.py`, `.gitignore`, `README.md`, `drone_app/README.md` and this log. Taken out: `drone_app/room_build/` and `drone_app/web/room/` | Written by Claude: the finished 3D room and the program that builds it are kept outside this repo, and the app loads the room from a folder on the computer. Without it the app stays flat. Simulation only | Prompt 41 below |
 | 1 Jan 2027 | `docs/final-plan-settings.md` (new), and changes in `flight/paths.py`, `flight/fly_path.py`, `flight/gust_session.py`, `flight/phase0.py`, `shared/settings.toml`, `shared/settings.py`, `shared/warning.py`, `warning/gust_watch.py`, `analysis/measures.py`, `analysis/phase0.py`, `analysis/run_all.py`, `control/freeze.py`, `control/pretend_gust.py`, `sim/pretend_paths.py`, `sim/pretend_drones.py`, `sim/fly_room.py`, `sim/run_gust.py`, `sim/trouble.py`, seven test files and the READMEs | Changed by Claude: a straight line across the wind, the push in the wind direction as another way to measure, and a correction for how fast a gust's front really moves. All three are off, and real flights refuse them until the fair's safety committee says yes. Simulation only | Prompt 39 below |
+| 1 Jan 2027 | `estimator/train.py`, `tests/test_estimator.py`, `estimator/README.md`, `rig/BENCH-CHECKLIST.md`, `README.md` and this log | Changed by Claude: the training program also shows a straight-line fit, only to compare with the formula and the network. New steps for people to measure how late the wind sensor is. One new test. Pretend data only, and nobody has done the steps | Prompt 40 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -359,6 +360,10 @@ Claude read "too slow" as the drone in the app, and kept the real drone's first-
 **Prompt 39 (1 Jan 2027).** A team member asked Claude to work out the best final plan. Another team member answered yes to the summary of it. Then one of the team's Claudes passed on:
 
 > So the next step you listed there can begin: the line across the wind, the new measure and the travel time correction, in one pull request. Keep Addendum 1's original path and measure working as the default until the SRC answers, since that's the fallback.
+
+**Prompt 40 (1 Jan 2027).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
+
+> Show a straight-line fit next to the formula and the network in estimator/train.py, as an extra comparison. Add a step to rig/BENCH-CHECKLIST.md to measure how late our wind sensor is.
 
 **Prompt 41 (1 Jan 2027).** Claude suggested keeping the 3D room outside the repo. A team member answered. Spelling as written:
 

@@ -1,5 +1,9 @@
 """Fits both wind estimates to recorded G-med scout flights.
 
+It also fits a plain straight line to the network's 150 inputs. That one is only
+for comparison: if the network can't beat it, the network isn't worth its
+numbers. It never goes on a drone.
+
     python -m estimator.train fitted/wind-v1.json RUN_FOLDER RUN_FOLDER ...
 
 The plan wants 30 flights: 20 to train on, 5 to check on while choosing, and 5
@@ -62,15 +66,35 @@ def fit_physics(readings, winds):
     return {'drag': float(drag), 'error_g': float(error)}
 
 
+def fit_straight_line(x, winds, check_x, check_winds):
+    """One number per input, and the wind is the sum. For comparison only.
+
+    Holding back keeps the numbers small, so it doesn't learn noise. The checking
+    flights pick how much, the same flights that tell the network when to stop.
+    """
+    middle = winds.mean()
+    square, cross = x.T @ x / len(x), x.T @ (winds - middle) / len(x)
+    best = {'error': np.inf}
+    for hold_back in 10.0 ** np.arange(-4, 2):
+        numbers = np.linalg.solve(square + hold_back * np.eye(len(square)), cross)
+        error = float(np.mean((check_x @ numbers + middle - check_winds) ** 2))
+        if error < best['error']:
+            best = {'error': error, 'numbers': numbers.tolist(), 'hold_back': float(hold_back)}
+    return {'numbers': best['numbers'], 'hold_back': best['hold_back']}
+
+
 def errors(settings, fitted, histories, winds):
     """Typical error of each way in m/s (root mean square)."""
     ready, last = ready_to_use(fitted), settings.get('estimator.average_readings')
     per_reading = histories.reshape(len(histories), -1, len(INPUTS))[:, -last:]
     physics = np.mean([physics_wind(ready['physics'], per_reading[:, i])
                        for i in range(last)], axis=0)
+    straight = ((histories - ready['input_middle']) / ready['input_spread']
+                @ np.array(ready['straight_line']['numbers']) + ready['wind_middle'])
     def typical(guess):
         return float(np.sqrt(np.mean((guess - winds) ** 2)))
     return {'physics_m_s': typical(physics), 'network_m_s': typical(network_wind(ready, histories)),
+            'straight_line_m_s': typical(straight),
             'always_guessing_the_average_m_s': typical(np.full(len(winds), winds.mean()))}
 
 
@@ -100,6 +124,8 @@ def train(settings, folders, rounds=60, patience=8, seed=0):
     net.train((histories - middle) / spread, ((winds - wind_middle) / wind_spread)[:, None],
               squared_error_slope, rounds, seed=seed, after_round=after_round)
 
+    straight = fit_straight_line((histories - middle) / spread, winds,
+                                 (check_histories - middle) / spread, check_winds)
     margin = 0.1 * (winds.max() - winds.min())
     fitted = {
         'what': 'wind estimate', 'made_on': datetime.date.today().isoformat(), 'split_seed': seed,
@@ -108,6 +134,7 @@ def train(settings, folders, rounds=60, patience=8, seed=0):
                     (('training', training), ('checking', checking), ('final_test', final))},
         'inputs': INPUTS,
         'physics': fit_physics(histories[:, -len(INPUTS):], winds),
+        'straight_line': straight,
         'net': best['net'].to_dict(), 'network_numbers': best['net'].count(),
         'input_middle': middle.tolist(), 'input_spread': spread.tolist(),
         'wind_middle': wind_middle, 'wind_spread': wind_spread,
@@ -132,8 +159,9 @@ def save_new(file, fitted):
 
 
 def show(name, result):
-    print('%s: physics %.3f m/s, network %.3f m/s, always guessing the average %.3f m/s' % (
-        name, result['physics_m_s'], result['network_m_s'],
+    print('%s: physics %.3f m/s, network %.3f m/s, straight line (only to compare) %.3f m/s, '
+          'always guessing the average %.3f m/s' % (
+        name, result['physics_m_s'], result['network_m_s'], result['straight_line_m_s'],
         result['always_guessing_the_average_m_s']))
 
 

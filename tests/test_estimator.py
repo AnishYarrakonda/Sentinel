@@ -222,6 +222,18 @@ class TrainingTest(unittest.TestCase):
         self.assertLess(error['physics_m_s'], error['always_guessing_the_average_m_s'] / 2)
         self.assertLess(error['network_m_s'], error['always_guessing_the_average_m_s'] / 2)
 
+    def test_the_straight_line_is_shown_next_to_them(self):
+        """It is the same kind of fit, so it has to find a wind that really is a sum."""
+        dice = np.random.default_rng(1)
+        x, check_x = dice.normal(size=(500, 6)), dice.normal(size=(100, 6))
+        true = np.array([1.0, -2.0, 0, 0, 0.5, 0])
+        fitted = training.fit_straight_line(x, x @ true + 3, check_x, check_x @ true + 3)
+        np.testing.assert_allclose(fitted['numbers'], true, atol=0.02)
+        for result in (self.wind['checking_error'],
+                       training.final_test(self.settings, self.wind, self.runs)):
+            self.assertLess(result['straight_line_m_s'],
+                            result['always_guessing_the_average_m_s'] / 2)
+
     def test_final_flights_are_not_scored_until_asked(self):
         self.assertNotIn('final_error', self.wind)
         result = training.final_test(self.settings, self.wind, self.runs)
