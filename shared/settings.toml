@@ -246,6 +246,10 @@ free_s = 60                    # then it lands by itself
 drag_up_m = 0.10               # dragged up this far after go, it takes off
 drag_wait_s = 10               # the typed go is thrown away if nobody drags it up in this time
 drag_down_m = 0.10             # dragged lower than this in the air, it lands
+# Only for the 3D picture of the room
+x1_from_flaps_m = 0.742        # X 1 is planned 66 in from the blank wall. No photo confirms that yet
+station_1_aim = [-0.589, -0.678, -0.439]     # where each station looks, from the 30 Dec position setup
+station_2_aim = [-0.782, 0.418, -0.462]
 
 [flight_area]                  # the clear box. Measure it with a tape before the first path flight
 from_flaps_end_m = "unknown: measure from the closed flaps to the nearest thing downwind, such as the bed"

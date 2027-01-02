@@ -48,14 +48,23 @@ Do these in order, and stop at the first one that goes wrong. All of them are PL
 
 "Practice a problem" gives the pretend drone a problem, such as a low battery or a push in the air.
 
+## The room in 3D
+
+The room fills the screen. Drag empty space to look around, scroll to zoom, or pick a view at the top. The three round buttons change the look: day, night and blueprint.
+
+- **The sizes come from `shared/settings.toml`**, so a new tape measurement changes the picture. Width, ceiling and the corner are measured. The station spots come from the Crazyflie app. The far wall and all furniture are guesses, and the furniture says so when you point at it. Chair, printer, lamp, doors and windows are only drawn. The white cabinet is left out until its new spot is measured, and the fan wall isn't drawn.
+- The drone is drawn 2 times its real size so you can see it. It leans the way its own readings say.
+- A dashed line from a base station means our furniture guesses are in the way. The station numbers on the right are what the drone really hears.
+- **Stopping never uses the 3D part.** If it breaks, if the browser can't draw it, or if the computer is slow at it, the flat view takes over by itself. You can also pick the flat view in Settings.
+
 ## Free flight: drag it up, move it, drag it down
 
 It starts on X 1, for a pretend drone or the real one. **Simulation only so far.**
 
 1. Run the checks, type `go` and press ENTER, as for every flight. It stays on the floor.
-2. Within 10 seconds, grab the drone in the side view and pull it up past the line. It checks everything again, then takes off and climbs to 0.4 m. How far you pull doesn't change that.
-3. Let go, then grab it again to move it: up and down in the side view, sideways in the view from above. The keys and the height slider work too.
-4. Drag it down into the yellow strip and it lands gently. It also lands by itself after 60 seconds.
+2. Within 10 seconds, grab the drone and pull it up (in the flat view, past the line in the side view). It checks everything again, then takes off and climbs to 0.4 m. How far you pull doesn't change that.
+3. Once it's up, keep dragging to move it up, down and sideways. Drag the ring on the floor to slide it level. The keys and the height slider work too. In the flat view, let go and grab it again: up and down from the side, sideways from above.
+4. Drag it down to the floor and it lands gently. It also lands by itself after 60 seconds.
 
 - Pulling it up without a typed `go` does nothing. Anything else typed or pressed before the pull, or no pull in time, throws the `go` away.
 - It stays between 0.25 and 0.60 m high and within 0.30 m of the two X's, however far you drag.
@@ -108,7 +117,8 @@ Holding a key counts once. The ENTER that sends `go` doesn't count.
 | `pretend.py` | The real-speed clock, and the problems to practice |
 | `real.py` | Connects to one real drone, and reads it while it sits on the floor. The only file here that opens the radio, and only with `--real` |
 | `server.py` | The web server |
-| `web/` | The page. `page.js` starts with the part about stopping |
+| `web/` | The page. `page.js` starts with the part about stopping, and `stage.js` draws the room |
+| `web/lib/`, `web/fonts/` | Other people's work, with their licenses: three.js 0.170.0 (MIT) and the fonts Gabarito and Onest (Open Font License) |
 | `browser_check.js` | Checks the page in a real browser and measures it (needs Node and Playwright) |
 
 ## Settings
@@ -119,7 +129,7 @@ Colors, keys and saved setups are kept by the browser on that computer.
 
 ## Measured, in simulation
 
-On a 4-core Linux computer in Chromium, 31 Dec 2026. Not measured on a Mac, or in Safari.
+On a 4-core Linux computer in Chromium, 31 Dec 2026. Not measured on a Mac, or in Safari. These are for the flat view: that computer has no graphics chip, so the 3D speed on a normal computer isn't measured yet.
 
 | What | Number |
 |---|---|

@@ -14,7 +14,7 @@ const STEP_OF = {ready: 'ready', listening: 'checks', asking: 'checks', armed: '
 // ---------- what this person likes, kept in this browser ----------
 
 const DEFAULTS = {
-  theme: 'auto', feelKeys: 1, feelDrag: 1,
+  theme: 'auto', flat: false, feelKeys: 1, feelDrag: 1,
   shows: {off: true, height: true, battery: true, signal: true, words: true, trail: true,
           side: true, 'speed-check': false},
   keys: {away: 'ArrowUp', fans: 'ArrowDown', cooler: 'ArrowLeft', desk: 'ArrowRight',
@@ -29,6 +29,7 @@ function remember(name, value) { try { localStorage.setItem(name, JSON.stringify
 function recall(name) { try { return JSON.parse(localStorage.getItem(name)); } catch { return null; } }
 function likesFrom(old) {
   old = old || {};
+  if (old.theme === 'light') old = {...old, theme: 'day'}; if (old.theme === 'dark') old = {...old, theme: 'night'};
   return {...DEFAULTS, ...old, shows: {...DEFAULTS.shows, ...old.shows},
           keys: {...DEFAULTS.keys, ...old.keys}};
 }
@@ -287,7 +288,9 @@ function hold(move, on) {
 setInterval(() => { if (held.size) push(); }, 150);      // the program forgets a key it stops hearing about
 function letGo() {
   if (held.size) { held.clear(); push(); }
-  if (drag) { const was = drag; drag = null; if (was.kind === 'top') steer({drag: null}); if (was.kind === 'side') steer({height: null}); $('view').classList.remove('grabbing'); }
+  if (drag) { const was = drag; drag = null; if (was.kind === 'top') steer({drag: null}); if (was.kind === 'side') steer({height: null});
+    if (was.kind === 'level') steer({drag: null}); if (was.kind === 'air') steer({drag: null, height: null});
+    $('view').classList.remove('grabbing'); $('stage').classList.remove('grabbing'); stage?.turning(true); }
 }
 const keyName = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
 const typing = e => e.target.matches?.('input,select,textarea');
@@ -337,7 +340,7 @@ function onInfo(news) {
   document.body.toggleAttribute('data-air', inAir());
   document.body.toggleAttribute('data-pressed', inAir() && info.presses > 0);
   which();
-  if (!before) buildSetup();
+  if (!before) { buildSetup(); startRoom(); }
   linkNews();
   if (!before || before.stage !== info.stage) goSent = false;
   if (!before || before.stage !== info.stage) newStage(before && before.stage);
@@ -360,8 +363,11 @@ function onInfo(news) {
   $('steer').hidden = !info.can_steer || info.stage !== 'flying';
   $('view').classList.toggle('grab', !$('steer').hidden || armed());
   $('go-then').textContent = plan?.box ? ', then drag the drone up' : 'to take off';
-  $('steer-hint').textContent = plan?.box ? 'Drag it up and down in the side view, and sideways in the view from above. Or hold a key. Drag it down to the floor to land it. That is a gentle landing, not the emergency stop.'
-    : 'Hold a key or a button, or drag the target in the view. It slows down and stops when you let go.';
+  $('armed-text').textContent = stage ? 'Grab it in the room and pull it up. It takes off once you pull it past the line.'
+    : 'Grab it in the side view and pull it up past the line. It takes off there.';
+  $('steer-hint').textContent = plan?.box ? (stage ? 'Grab the drone and drag it, or drag the ring on the floor to slide it. Or hold a key. ' : 'Drag it up and down in the side view, and sideways in the view from above. Or hold a key. ')
+      + 'Drag it down to the floor to land it. That is a gentle landing, not the emergency stop.'
+    : stage ? 'Hold a key or a button, or drag the ring on the floor. It slows down and stops when you let go.' : 'Hold a key or a button, or drag the target in the view. It slows down and stops when you let go.';
   if (info.stage !== 'flying' && !(armed() && before?.stage === 'armed')) letGo();
 }
 function newStage(before) {
@@ -371,7 +377,7 @@ function newStage(before) {
     $('arm-wait').animate([{transform: 'scaleX(1)'}, {transform: 'scaleX(0)'}], {duration: info.drag_wait_s * 1000, fill: 'forwards'});
   }
   if (info.stage === 'flying') {
-    document.activeElement?.blur(); trail = []; buildLive();
+    document.activeElement?.blur(); trail = []; topped = false; stage?.clearTrail(); buildLive();
     if (innerWidth < 1060) closeSettings();
   }
   if (info.stage === 'listening') {
@@ -412,6 +418,7 @@ function result() {
   $('result-lines').replaceChildren(...r.lines.map(t => {
     const li = document.createElement('li'); li.textContent = t; return li; }));
 }
+let topped = false;            // Free flight: it finished climbing, so a hand can move it from there
 let offset = null;             // this page's clock minus the program's, for smooth drawing
 function onFrame(f) {
   f.here = performance.now();
@@ -419,6 +426,7 @@ function onFrame(f) {
   offset = offset === null || way < offset || way > offset + 400 ? way : offset + (way - offset) * 0.002;
   frames.push(f);
   if (frames.length > 40) frames.shift();
+  if (f.stage === 'flying' && plan?.box && f.g?.[2] >= plan.path[plan.path.length >> 1][2] - 0.01) topped = true;
   if (AIR.has(f.stage) && likes.shows.trail) {
     if (f.p[2] > 0.15) trail.push(f.p); if (trail.length > 1500) trail.shift();
   }
@@ -474,7 +482,7 @@ function line(points, color, width, dash) {
 }
 function text(words, x, y, color, px = 13, align = 'left', weight = 500) {
   ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
-  ctx.font = `${weight} ${px}px "Avenir Next","Segoe UI",system-ui,sans-serif`; ctx.fillText(words, x, y);
+  ctx.font = `${weight} ${px}px Onest,system-ui,sans-serif`; ctx.fillText(words, x, y);
 }
 function ring(x, y, r, color, width, dash, fill) {
   ctx.beginPath(); ctx.arc(x, y, Math.max(r, 0), 0, 7);
@@ -488,7 +496,14 @@ function draw(now) {
     $('fps').textContent = window.fps = Math.round(1000 * pictures / (now - countedAt)); pictures = 0; countedAt = now;
   }
   const m = moment(now);
-  if (!plan || !size[0]) return;
+  if (!plan) return;
+  if (stage) {
+    try { drawRoom(m, now, dt); } catch (why) { console.warn(why); noRoom('The 3D view stopped working, so this is the flat one.'); }
+  }
+  if (!stage) { if (!size[0]) return; drawFlat(m, dt); }
+  if (m) { gauges(m, now); droneNow(m.drone, now); link.drawn?.(frames[frames.length - 1].n); }
+}
+function drawFlat(m, dt) {
   const [W, H] = size, sideW = plan.box ? W * 0.5 : likes.shows.side && W > 420 ? Math.min(W * 0.3, 260) : 0, pad = plan.box && W < 600 ? 10 : 30;
   const air = !!m && AIR.has(m.stage), shift = m && m.shift || [0, 0, 0];
   const b = glide(bounds(air ? shift : null), dt);
@@ -569,7 +584,6 @@ function draw(now) {
     line([[sx + 7, sy - 6], [sx + 17, sy - 6]], colors.drone, 2.5);
   }
   text(info.real ? 'REAL' : 'PRETEND', W - sideW - 16, 24, info.real ? colors.real : colors.violet, 15, 'right', 800);
-  if (m) { gauges(m, now); droneNow(m.drone, now); link.drawn?.(frames[frames.length - 1].n); }
 }
 function drone(x, y, r, yaw) {       // the front has the two darker motors and the pointer
   ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw - Math.PI / 2);
@@ -621,7 +635,7 @@ function grabSide(event) {
   if (!plan?.box || !side?.grab || x < side.left || event.button || !(armed() || info.stage === 'flying')) return false;
   if (Math.hypot(x - side.grab[0], y - side.grab[1]) > 70) return true;
   const f = frames[frames.length - 1], lift = armed();
-  if (!lift && !(f?.g?.[2] >= plan.box[2][0])) return true;      // still on its way up
+  if (!lift && !topped) return true;      // still on its way up
   canvas.setPointerCapture(event.pointerId); canvas.classList.add('grabbing');
   drag = {kind: lift ? 'lift' : 'side', from: side.height(y), at: lift ? 0 : f.g[2]};
   drag.now = drag.at;
@@ -648,25 +662,122 @@ canvas.addEventListener('pointermove', event => {
 });
 for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, letGo);
 
+// ---------- the room in 3D ----------
+
+/* Only a picture and a place to drag. LAND, ENTER and the page check above don't use any of it. */
+let stage = null, gaveUp = false, slowDraws = 0, typical = 16, spin = 0, drawnPath = '', viewName = 'room';
+const VIEWS = {room: 'Room', house: 'Overview', behind: 'Behind', above: 'Above', side: 'Side'};
+function startRoom() {
+  if (stage || gaveUp || likes.flat || !window.makeStage || !info) return;
+  $('stage').hidden = false;
+  try { stage = window.makeStage($('stage'), info.options.room); } catch (why) { console.warn(why); return noRoom("This browser can't draw the room in 3D, so this is the flat view."); }
+  drawnPath = ''; stage.onView = markView; stage.theme(document.documentElement.dataset.theme); stage.view('room', true); markView('room');
+  document.body.toggleAttribute('data-room', true); $('views').hidden = false; $('sky-note').textContent = '';
+}
+function noRoom(why) {
+  letGo(); gaveUp = !!why; stage?.stop(); stage = null; $('stage').hidden = true; $('views').hidden = true; document.body.removeAttribute('data-room');
+  for (const t of all('.tag')) t.classList.remove('on');
+  if (why) { $('sky-note').textContent = why; }
+}
+/* A canvas can't get a second start after it gave up, so the flat choice only hides the room. */
+function showRoom() {
+  if (likes.flat) { if (stage) { letGo(); hiddenRoom = stage; stage = null; $('stage').hidden = true; $('views').hidden = true; document.body.removeAttribute('data-room'); for (const t of all('.tag')) t.classList.remove('on'); } return; }
+  if (hiddenRoom) { stage = hiddenRoom; hiddenRoom = null; $('stage').hidden = false; $('views').hidden = false; document.body.toggleAttribute('data-room', true); stage.theme(document.documentElement.dataset.theme); stage.size(); return; }
+  startRoom();
+}
+let hiddenRoom = null;
+addEventListener('stage-ready', startRoom);
+$('stage').addEventListener('webglcontextlost', () => noRoom('The 3D view stopped working, so this is the flat one.'));
+addEventListener('resize', () => stage?.size());
+function markView(name) { viewName = name; all('#views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === name)); }
+for (const [id, name] of Object.entries(VIEWS)) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id; b.textContent = name; b.onclick = () => { stage?.view(id); markView(id); b.blur(); }; $('views').append(b); }
+
+// The paths count from the scout's spot and the X flights from X 1. The flaps are in both.
+const across = () => plan.flaps_x === undefined ? 0 : -info.options.room.flaps - plan.flaps_x;
+function spotOf(m) { const p = m && (inAir() || m.stage === 'over' || info.real) ? m.p : [...plan.start, 0], d = across(); return [p[0] + d, p[1], Math.max(p[2], 0)]; }
+function goalOf(m) { const d = across(); return m?.g ? [m.g[0] + d, m.g[1], m.g[2]] : null; }
+function tag(id, text, p, dx, dy) { const t = $(id), q = text && stage.spot(p); t.classList.toggle('on', !!q); if (q) { t.textContent = text; t.style.transform = `translate(${q[0] + dx}px,${q[1] + dy}px)`; } }
+function drawRoom(m, now, dt) {
+  const air = !!m && AIR.has(m.stage), d = across(), shift = air && m.shift || [0, 0, 0], p = spotOf(m), goal = air && goalOf(m) || p, flying = air && m.stage === 'flying';
+  const key = JSON.stringify([plan.path[1], plan.path.length, plan.path[plan.path.length >> 1], plan.box, d, shift]);
+  if (key !== drawnPath) { drawnPath = key; stage.path(plan.box ? [] : plan.path.map(q => [q[0] + d + shift[0], q[1] + shift[1], q[2] + (q[2] > 0 ? shift[2] : 0)])); stage.limits(plan.box); }
+  // The same hand that pulled it up keeps hold of it, from where it is once it's up.
+  if (drag?.kind === 'lift' && stage && drag.through && flying && topped) { const q = handAt(drag.last, goal, false); if (q) drag = {...drag, kind: 'air', from: q, through: goal, shift: m.shift.slice(), at: m.g[2]}; }
+  spin += ((air ? 1 : 0) - spin) * Math.min(1, dt / 220);
+  const [roll, pitch] = (m?.lean || [0, 0]).map(v => v * Math.PI / 180);
+  const pulled = drag?.kind === 'lift' ? clamp(drag.now, 0, 0.4) : 0;
+  stage.now({p, goal: air ? goal : [p[0], p[1], pulled], roll, pitch, yaw: (m?.yaw || 0) * Math.PI / 180, spin, flying: air, held: drag ? drag.kind === 'level' ? 'floor' : 'drone' : null, seconds: Math.min(dt, 100) / 1000, trail: likes.shows.trail, steer: info.can_steer && flying});
+  stage.draw(now, dt / 1000);
+  for (const n of [0, 1]) { const k = plan.marks?.[n]; tag('tag-x' + (n + 1), k?.name, k && [k.x, k.y - 0.2, 0], 0, -6); }
+  const low = drag?.kind === 'air' && plan.box && drag.now < plan.box[2][0];
+  tag('tag-drone', armed() ? drag ? 'Keep going' : 'Pull me up' : low ? 'Lower lands it' : '', armed() ? [p[0], p[1], 0.06 + pulled] : goal, 44, -22);
+  // The drone lands if this page draws nothing for a second. So a computer that is slow at 3D goes
+  // flat, which needs almost nothing: after a few slow pictures, or right away when a flight starts.
+  // Numbers that reach the page late count as slow too: that is what the program looks at.
+  const late = frames.length > 9 && offset !== null ? now - offset - frames[frames.length - 1].at : 0;
+  slowDraws = dt < 5000 && (dt > 250 || (air || info.stage === 'asking' || armed()) && late > 300) ? slowDraws + 1 : 0; typical += (Math.min(dt, 2000) - typical) * 0.2;
+  if ((slowDraws > 3 || info.stage === 'listening' && typical > 150) && !window.keepRoom) noRoom('This computer is slow at 3D, so this is the flat view.');
+}
+const handAt = ([x, y], through, level) => stage.hand(x, y, through, level);
+$('stage').addEventListener('pointerdown', event => {
+  if (!stage || event.button || !plan) return;
+  const f = frames[frames.length - 1], p = spotOf(f), goal = goalOf(f) || p, flying = info.stage === 'flying' && info.can_steer && !!f?.g, on = stage.what(event.clientX, event.clientY, p, goal, flying);
+  if (!on || on.kind === 'thing' || !(armed() || flying)) return;
+  const level = on.kind === 'floor' || flying && !info.can_rise, lift = armed(), last = [event.clientX, event.clientY];
+  if (!lift && plan.box && !topped) return;      // still on its way up
+  const through = lift ? p : on.kind === 'floor' ? [goal[0], goal[1], 0] : goal, from = handAt(last, through, level); if (!from) return;
+  event.stopImmediatePropagation(); stage.turning(false); $('stage').setPointerCapture(event.pointerId); $('stage').classList.add('grabbing');
+  drag = {kind: lift ? 'lift' : level ? 'level' : 'air', through, from, last, at: lift ? 0 : f.g[2], now: lift ? 0 : f.g[2], shift: (f?.shift || [0, 0, 0]).slice()};
+}, true);
+$('stage').addEventListener('pointermove', event => {
+  if (!stage || !plan) return;
+  if (!drag) return event.buttons ? undefined : pointAt(event);
+  drag.last = [event.clientX, event.clientY];
+  const q = handAt(drag.last, drag.through, drag.kind === 'level'); if (!q) return;
+  const move = q.map((v, i) => (v - drag.from[i]) * (drag.kind === 'lift' ? 1 : likes.feelDrag));
+  drag.now = drag.at + move[2];
+  if (drag.kind === 'lift') return send('lift', {height: drag.now});
+  const wish = {drag: [drag.shift[0] + move[0], drag.shift[1] + move[1]]};
+  if (drag.kind === 'air') { wish.height = drag.now; if (plan.box) wish.dragged = true; }
+  steer(wish);
+});
+function pointAt(event) {
+  const f = frames[frames.length - 1], p = spotOf(f), on = stage.what(event.clientX, event.clientY, p, goalOf(f) || p, info.stage === 'flying' && info.can_steer), t = $('tag-thing'), thing = on?.kind === 'thing';
+  $('stage').classList.toggle('over', !!on && !thing && (armed() || info.stage === 'flying' && info.can_steer)); t.classList.toggle('on', thing);
+  if (thing) { t.textContent = `${on.name[0].toUpperCase()}${on.name.slice(1)}, size is a guess`; t.style.transform = `translate(${Math.min(event.clientX + 16, innerWidth - 260)}px,${event.clientY + 18}px)`; }
+}
+$('stage').addEventListener('pointerleave', () => $('tag-thing').classList.remove('on'));
+for (const end of ['pointerup', 'pointercancel']) $('stage').addEventListener(end, letGo);
+
 // ---------- settings ----------
 
 function keepLikes() { remember('sentinel-likes', likes); applyLikes(); }
+const THEMES = {day: 'Day', night: 'Night', blueprint: 'Blueprint'};
 const dark = matchMedia('(prefers-color-scheme: dark)');
 function applyLikes() {
-  const theme = likes.theme === 'auto' ? (dark.matches ? 'dark' : 'light') : likes.theme;
-  document.documentElement.dataset.theme = theme; readColors();
+  const theme = THEMES[likes.theme] ? likes.theme : dark.matches ? 'night' : 'day';
+  document.documentElement.dataset.theme = theme; readColors(); (stage || hiddenRoom)?.theme(theme);
+  all('#looks button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === theme));
   all('#theme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === likes.theme));
   all('[data-gauge]').forEach(g => g.hidden = !likes.shows[g.dataset.gauge]);
   if (!likes.shows.trail) trail = [];
-  buildPad();
+  buildPad(); showRoom();
+}
+function buildLooks() {
+  for (const [id, name] of Object.entries(THEMES)) {
+    const b = document.createElement('button'), i = document.createElement('i'); b.type = 'button'; b.dataset.id = i.dataset.look = id; b.title = name; b.setAttribute('aria-label', name + ' theme');
+    b.append(i); b.onclick = () => { likes.theme = id; keepLikes(); b.blur(); }; $('looks').append(b);
+  }
 }
 dark.addEventListener('change', applyLikes);
 function buildSettings() {
   $('theme').innerHTML = ''; $('shows').innerHTML = ''; $('feel').innerHTML = '';
-  for (const [id, name] of [['auto', 'Same as Mac'], ['light', 'Light'], ['dark', 'Dark']]) {
+  for (const [id, name] of [['auto', 'Same as Mac'], ...Object.entries(THEMES)]) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.id = id; b.textContent = name;
     b.onclick = () => { likes.theme = id; keepLikes(); }; $('theme').append(b);
   }
+  { const l = document.createElement('label'), i = document.createElement('input'); l.className = 'toggle'; l.append('Flat view, no 3D', i); i.type = 'checkbox'; i.id = 'flat'; i.checked = likes.flat;
+    i.onchange = () => { likes.flat = i.checked; keepLikes(); }; $('shows').append(l); }
   for (const [id, name] of Object.entries(SHOWS)) {
     const l = document.createElement('label'), i = document.createElement('input');
     l.className = 'toggle'; l.append(name, i); i.type = 'checkbox'; i.checked = likes.shows[id];
@@ -713,6 +824,6 @@ $('close-settings').addEventListener('click', closeSettings);
 $('reset').addEventListener('click', () => { likes = likesFrom(null); keepLikes(); buildSettings(); applyLikes(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
 
-applyLikes();
+buildLooks(); applyLikes();
 link.start({onInfo, onFrame, onGone});
 requestAnimationFrame(draw);

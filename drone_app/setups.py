@@ -216,4 +216,28 @@ def options(settings, real=False):
                 settings.get('drone_app.free_height_m'))
         flights.append({'id': flight, 'name': name, 'sliders': sliders, 'note': note})
     drones = [{'name': name, 'ok': True} for name in DRONES] + [{'name': 'Both', 'ok': False}]
-    return {'first': first, 'drones': drones, 'flights': flights}
+    return {'first': first, 'drones': drones, 'flights': flights, 'room': room_to_draw(settings)}
+
+
+def room_to_draw(settings):
+    """The room for the 3D picture, in X 1's own numbers. Only for drawing: no check uses it."""
+    get = settings.get
+    flaps = get('drone_app.x1_from_flaps_m')             # from X 1 back to the flaps
+    far = 'room.far_wall_from_flaps_m'                   # nobody measured it, so this can be the guess
+    if settings.is_unknown(far):
+        settings = settings.changed({far: settings.group('sim.stands_in_for')[far]})
+    side = get('room.cooler_side_wall_y_m')
+    return {
+        'flaps': flaps, 'ceiling': get('room.ceiling_m'),
+        'blank_x': get('room.blank_wall_from_flaps_m') - flaps,
+        'corner_x': get('room.cooler_corner_from_flaps_m') - flaps,
+        'far_x': settings.get(far) - flaps, 'desk_y': get('room.desk_side_wall_y_m'), 'side_y': side,
+        'wide_y': side + get('sim.room_shape.wider_past_cooler_m'),
+        'marks': [[0.0, 0.0], [1.0, 0.0]],
+        'stations': [{'id': n, 'aim': get('drone_app.station_%d_aim' % n), 'at': [
+            get('base_stations.station_%d_from_flaps_m' % n) - flaps,
+            get('base_stations.station_%d_y_m' % n),
+            get('base_stations.station_%d_height_m' % n)]} for n in (1, 2)],
+        'furniture': {name: [get('sim.furniture.%s.%s' % (name, size))
+                             for size in ('from_flaps_m', 'y_m', 'height_m')]
+                      for name in settings.names('sim.furniture')}}

@@ -77,6 +77,7 @@ The fair lets AI write starting code only if we say which parts it wrote and kee
 | 31 Dec 2026 | `drones/fly_both.py`, `tests/test_fly_both.py`, `docs/lost-radio-test.md`, `README.md` and this log | Changed by Claude: if a drone loses both base stations in the air for 0.5 s, both drones land. That never cuts the motors, and the landing goes on if the stations come back. They also land if only the base station readings stop for 1 second. Six new tests. Also a props-off check of the extra radio messages, for people to do. Simulation only | Prompt 34 below |
 | 1 Jan 2027 | `drone_app/real.py` (new), `tests/test_drone_app_real.py` (new), `tests/stand_in_radio.py` (new), `drone_app/pilot.py`, `setups.py`, `server.py`, `checks.py`, `__main__.py`, `web/`, `browser_check.js`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: real mode in the drone control app. It connects to one real drone, shows its battery, base stations and position, and flies the hover and X 1 to X 2 with the code in `flight/` as it was. Real flights stay switched off. 21 new tests. Simulation only, never run on a real drone | Prompt 35 below |
 | 1 Jan 2027 | `tests/test_drone_app_free.py` (new), `drone_app/pilot.py`, `setups.py`, `steering.py`, `server.py`, `__main__.py`, `web/`, `browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log | All written by Claude: Free flight in the drone control app. Type go, drag the drone up to take off, move it, drag it down to land. It works for a pretend drone and in real mode, and real flights stay switched off. The code in `flight/` wasn't changed. 22 new tests. Simulation only, never run on a real drone | Prompt 36 below |
+| 1 Jan 2027 | `drone_app/web/stage.js` (new), `room3d.js` (new), `page.js`, `page.css`, `page.html`, `drone_app/setups.py`, `server.py`, `pilot.py`, `browser_check.js`, `tests/test_drone_control_app.py`, `shared/settings.toml`, `README.md`, `drone_app/README.md` and this log. Added from others: `drone_app/web/lib/` (three.js 0.170.0, only its import lines changed) and `drone_app/web/fonts/` | All our own files written by Claude: the room in 3D, dragging the drone in it, a new look with three themes, and a flat view that takes over if 3D fails or is slow. No flight rule was changed. Simulation only, never run on a real drone | Prompt 37 below |
 
 On 24 Nov, Claude Code also compiled the rig program and put it on the Arduino. That changed no code.
 
@@ -329,3 +330,11 @@ Claude split it into parts, and the team member picked "You build the first part
 > Yes, build it now
 
 Claude chose the limits and how `go` and the drag work together. A person still has to agree to them.
+
+**Prompt 37 (1 Jan 2027).** From a team member, over the day. Spelling as written:
+
+> first of all make it 3Dand as accurate to my room and the real conditions as possible and my goal with this is eventually i wannacontrol the drones viathis app
+
+> im not even gonna openthat i want nicer look and 3D now
+
+They also asked for better motion, themes, modular pieces, and a clean, flowing look.

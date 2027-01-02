@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="page.css">
 </head>
 <body data-stage="ready">
+<canvas id="stage" aria-label="The room in 3D, with the drone" hidden></canvas>
 <header class="top">
   <div class="pretend" role="note"><b id="which">Starting</b><span id="pretend-note">Waiting for the program.</span></div>
   <div class="bar">
@@ -15,6 +16,8 @@
       <li data-step="ready">Set up</li><li data-step="checks">Checks</li>
       <li data-step="fly">Fly</li><li data-step="over">How it went</li>
     </ol>
+    <div class="views" id="views" aria-label="View" hidden></div>
+    <div class="looks" id="looks" aria-label="Theme"></div>
     <button class="quiet" id="open-settings" aria-expanded="false" aria-controls="settings">Settings</button>
   </div>
 </header>
@@ -72,7 +75,7 @@
 
     <div class="view" data-view="armed">
       <h2>Drag the drone up</h2>
-      <p>Grab it in the side view and pull it up past the line. It takes off there.</p>
+      <p id="armed-text">Grab it in the side view and pull it up past the line. It takes off there.</p>
       <div class="wait"><i id="arm-wait"></i></div>
       <p class="hint">It stays on the floor until you do. ENTER or LAND cancels, and so does waiting too long.</p>
       <button class="quiet" data-do="cancel">Cancel</button>
@@ -108,6 +111,7 @@
 
   <section class="sky" aria-label="Live view">
     <canvas id="view" aria-label="The drone from above and from the side"></canvas>
+    <p id="sky-note" role="status"></p>
   </section>
 
   <section class="panel gauges" aria-label="Instruments" id="gauges">
@@ -141,8 +145,10 @@
   <div id="stop-text"><b id="stop-title">On the ground</b><span id="stop-more"></span></div>
   <button id="land" type="button"><b id="land-word">LAND</b><span id="land-more">or press ENTER</span></button>
 </footer>
+<div class="tag big" id="tag-drone"></div><div class="tag" id="tag-thing"></div><div class="tag soft" id="tag-x1"></div><div class="tag soft" id="tag-x2"></div>
 <div class="sr" role="alert" id="alert"></div>
 <script src="link.js"></script>
 <script src="page.js"></script>
+<script type="module" src="room3d.js"></script>
 </body>
 </html>

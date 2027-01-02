@@ -174,6 +174,7 @@ class Pilot:
             'at': time.monotonic() * 1000, 'stage': self.info['stage'], 'doing': DOING['waiting'],
             't': 0.0, 'end': 1.0, 'g': None, 'off': 0.0, 'shift': [0.0] * 3, 'live': {},
             'p': self.known(place), 'yaw': self.number_or(watcher.reading['yaw_deg']),
+            'lean': self.lean(watcher.reading),
             'v': watcher.reading['battery_v'], 's': station_shares(watcher.tracking),
             'gap': 0.0, 'rate': 0.0, 'drone': drone_rows(
                 watcher.settings, watcher.link.name, watcher.reading, watcher.tracking,
@@ -184,6 +185,9 @@ class Pilot:
         self.last_place = [self.number_or(v, old) for v, old in
                            zip(place, getattr(self, 'last_place', [0.0] * 3))]
         return self.last_place
+
+    def lean(self, reading):
+        return [round(self.number_or(reading[name]), 1) for name in ('roll_deg', 'pitch_deg')]
 
     @staticmethod
     def number_or(value, other=0.0):
@@ -377,7 +381,7 @@ class Pilot:
         frame = {'at': time.monotonic() * 1000, 'stage': stage,
                  'doing': DOING[d.doing], 't': flight.seconds() if flight.flying else 0.0,
                  'end': d.plan.end_s, 'p': [*d.plan.floor_spot], 'g': None, 'off': 0.0,
-                 'yaw': 0.0, 'v': 0.0, 's': station_shares(d.tracking), 'shift': list(self.plan.shift),
+                 'yaw': 0.0, 'lean': [0.0, 0.0], 'v': 0.0, 's': station_shares(d.tracking), 'shift': list(self.plan.shift),
                  'live': self.plan.now(),
                  'gap': self.longest_gap_ms, 'rate': 0.0}
         if len(self.steps) > 1:
@@ -385,6 +389,7 @@ class Pilot:
         if d.reading:
             place = d.place()
             frame |= {'p': self.known(place), 'yaw': self.number_or(d.reading['yaw_deg']),
+                      'lean': self.lean(d.reading),
                       'v': d.reading['battery_v']}
             if d.doing in ('flying', 'landing') and flight.flying:
                 off = distance(place, d.goal)      # empty is a question mark on the page
