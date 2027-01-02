@@ -364,6 +364,7 @@ Claude read "too slow" as the drone in the app, and kept the real drone's first-
 **Prompt 40 (1 Jan 2027).** No separate message from a person. It was a row in the team's task list, agreed between the team members' Claudes:
 
 > Show a straight-line fit next to the formula and the network in estimator/train.py, as an extra comparison. Add a step to rig/BENCH-CHECKLIST.md to measure how late our wind sensor is.
+
 **Prompt 41 (1 Jan 2027).** Claude suggested keeping the 3D room outside the repo. A team member answered. Spelling as written:
 
 > yea js take it out but like dont delete it or anything iwnnaplay with it aton
