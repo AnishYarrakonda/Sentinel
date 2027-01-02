@@ -14,15 +14,18 @@ const logs = fs.mkdtempSync(path.join(os.tmpdir(), 'drone-app-'));
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const say = (ok, text) => { console.log((ok ? 'ok    ' : 'WRONG ') + text); if (!ok) process.exitCode = 1; };
 
-async function start(browser, size = {width: 1440, height: 860}, more = {}, real = null) {
+// Most checks use the flat view: this computer may draw 3D slowly, and they are about the flight.
+async function start(browser, size = {width: 1440, height: 860}, more = {}, real = null, flat = true) {
   const app = spawn(PYTHON[0], [...PYTHON.slice(1), '-u', '-m', real ? 'tests.stand_in_radio' : 'drone_app', '--no-browser', '--port', '0', '--out', logs],
     {cwd: ROOT, detached: true, env: {...process.env, ...real}});
   let words = '';
   app.stdout.on('data', d => words += d); app.stderr.on('data', d => words += d);
   while (!/http\S+/.test(words)) { if (app.exitCode !== null) throw Error(words); await wait(50); }
-  const context = await browser.newContext({viewport: size, ...more}), page = await context.newPage();
+  const context = await browser.newContext({viewport: size, ...more});
+  await context.addInitScript(flat => { if (flat) localStorage.setItem('sentinel-likes', '{"flat":true}'); else window.keepRoom = true; }, flat);
+  const page = await context.newPage();
   page.on('pageerror', e => say(false, 'error on the page: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') say(false, 'the page says: ' + m.text()); });
+  page.on('console', m => { if (m.type() === 'error' && !/WebGL/.test(m.text())) say(false, 'the page says: ' + m.text()); });
   await page.goto(words.match(/http\S+/)[0]);
   await page.waitForSelector('#flights button');
   const own = {app, page, context, words: () => words,
@@ -173,7 +176,7 @@ const CHECKS = {
   async 'real mode, with a stand-in for the radio'(browser) {
     const a = await start(browser, undefined, undefined, {SWITCH: 'on'});
     say(await a.page.textContent('#which') === 'REAL DRONE', 'the page says REAL DRONE');
-    say(await a.page.isDisabled('#check') && await a.page.locator('#flights button').count() === 2, 'no checks before it connects, and only hover and trip');
+    say(await a.page.isDisabled('#check') && await a.page.locator('#flights button').count() === 3, 'no checks before it connects, and only hover, trip and Free flight');
     await a.page.click('[data-id="Drone 2"]'); await a.picture('9-real-not-connected');
     await a.page.click('#connect'); await a.page.waitForSelector('#drone-now:not([hidden]) #signals b'); await wait(5500);
     await a.picture('10-real-connected');
@@ -187,6 +190,73 @@ const CHECKS = {
     await a.page.click('#new'); await wait(300);
     say(await a.page.isDisabled('#check') && /off and on/.test(await a.page.textContent('#link-text')), 'after a flight it asks to turn the drone off and on');
     say(await a.page.textContent('#battery') === '–', 'and shows no old numbers'); await a.end();
+  },
+  async 'free flight: go, drag up, move, drag down'(browser) {
+    const a = await start(browser, undefined, undefined, {SWITCH: 'on'}), m = a.page.mouse;
+    // Where to grab in the side view, and the spot this many metres higher.
+    const hand = up => a.page.evaluate(up => { const b = document.getElementById('view').getBoundingClientRect(); return [b.left + side.grab[0], b.top + side.grab[1] - up * side.kz]; }, up);
+    const pull = async up => { const from = await hand(0), to = await hand(up); await m.move(...from); await m.down(); await m.move(...to, {steps: 10}); };
+    await a.page.click('[data-id="Drone 2"]'); await a.page.click('#connect'); await a.page.waitForSelector('#drone-now:not([hidden]) #signals b'); await wait(4000);
+    await a.ready('free'); await a.asking(); await pull(0.3); await m.up();
+    say(await a.stage() === 'asking', 'dragging without go does nothing');
+    await a.page.focus('#go'); await a.page.keyboard.type('go');
+    for (let n = 0; n < 15; n++) { await a.page.keyboard.down('Enter'); await wait(30); } await a.page.keyboard.up('Enter');
+    await a.reach('armed'); await wait(1500); await a.picture('15-free-drag-up');
+    say(await a.stage() === 'armed', 'after go it waits for the drag, also when ENTER was held');
+    await pull(0.05); await wait(300); say(await a.stage() === 'armed', 'a small pull is not enough'); await m.up();
+    await pull(0.2); await a.reach('flying', 3000); await m.up(); say(true, 'pulled past the line it takes off');
+    await wait(3500); const z = () => a.page.evaluate(() => frames.at(-1).p[2]);
+    say(Math.abs(await z() - 0.4) < 0.04, 'it climbs to 0.4 m first, whatever the drag was');
+    await pull(0.15); await wait(1800); await a.picture('16-free-flying'); await m.up();
+    const high = await z(); say(Math.abs(high - 0.55) < 0.04, `pulled up, it goes to ${high.toFixed(2)} m`);
+    const to = await a.page.evaluate(() => { const g = frames.at(-1).g, b = document.getElementById('view').getBoundingClientRect(), o = top_.back(0, 0); return {g, q: [b.x + (o[1] - g[1]) * top_.k, b.y + (o[0] - g[0]) * top_.k]}; });
+    await m.move(...to.q); await m.down(); await m.move(to.q[0], to.q[1] - 40, {steps: 5}); await wait(1000); await m.up(); await wait(600);
+    const g = await a.page.evaluate(() => frames.at(-1).g);
+    say(Math.hypot(g[0] - to.g[0], g[1] - to.g[1]) > 0.05 && Math.abs(g[2] - to.g[2]) < 0.02, 'dragged in the view from above it moves sideways and keeps its height');
+    await pull(-0.53); await wait(200); await a.picture('17-free-drag-down'); await m.up();
+    await a.reach('over'); say((await a.result()).title === 'You landed it' && await a.presses() === 0, 'dragged down to the floor it lands');
+    await a.picture('18-free-over'); await a.end();
+  },
+  async 'the 3D room: drag up, hold on, drag down'(browser) {
+    const a = await start(browser, {width: 1000, height: 640}, undefined, {SWITCH: 'on'}, false), m = a.page.mouse;
+    await a.page.click('[data-id="Drone 2"]'); await a.page.click('#connect'); await a.page.waitForSelector('#drone-now:not([hidden]) #signals b'); await wait(3000);
+    say(await a.page.evaluate(() => !!stage && document.body.hasAttribute('data-room')), 'the room is drawn in 3D');
+    const spot = () => a.page.evaluate(() => { const p = spotOf(frames.at(-1)); return stage.spot([p[0], p[1], p[2] + 0.03]); });
+    await a.ready('free'); await a.asking(); let [x, y] = await spot(); await m.move(x, y); await m.down(); await m.move(x, y - 90, {steps: 4}); await m.up();
+    say(await a.stage() === 'asking', 'dragging in 3D without go does nothing');
+    await a.page.focus('#go'); await a.page.keyboard.type('go'); await a.page.keyboard.press('Enter'); await a.reach('armed'); await a.page.evaluate(() => stage.view('room', true)); await wait(300);
+    [x, y] = await spot(); await m.move(x, y); await m.down(); await m.move(x, y - 90, {steps: 5}); await a.reach('flying', 4000); say(true, 'pulled up in 3D it takes off');
+    await a.page.waitForFunction(() => drag?.kind === 'air'); await m.move(x + 2, y - 91); await wait(1200);
+    say(Math.abs(await a.page.evaluate(() => frames.at(-1).g[2]) - 0.4) < 0.03, 'held still after takeoff it stays at 0.4 m');
+    await m.move(x + 40, y - 125, {steps: 4}); await wait(3000);
+    const p = await a.page.evaluate(() => frames.at(-1).p); say(p[2] > 0.45 && Math.abs(p[1]) > 0.04, `the same hand moves it on, to ${p.map(v => v.toFixed(2))}`); await a.picture('20-room-flying');
+    await m.move(x + 30, y + 250, {steps: 8}); await m.up(); await a.reach('over');
+    say((await a.result()).title === 'You landed it' && await a.presses() === 0, 'dragged down in 3D it lands'); await a.end();
+  },
+  async 'the 3D room breaks in the air'(browser) {
+    const a = await start(browser, {width: 900, height: 600}, {deviceScaleFactor: 0.4}, null, false); await a.fly('hover'); await wait(1500);
+    await a.page.evaluate(() => { stage.draw = () => { throw Error('broken on purpose'); }; }); await wait(1500);
+    say(await a.stage() === 'flying' && await a.page.evaluate(() => stage === null && !document.body.hasAttribute('data-room')), 'if the 3D breaks, the flat view takes over and it keeps flying');
+    await a.page.keyboard.press('Enter'); await wait(200); say(await a.presses() === 1, 'and ENTER still lands it'); await a.reach('over'); await a.end();
+  },
+  async 'a computer that is slow at 3D'(browser) {
+    const a = await start(browser, {width: 760, height: 560}, undefined, null, false);
+    await a.page.evaluate(() => { window.keepRoom = false; const draw = stage.draw; stage.draw = (...x) => { const end = performance.now() + 500; while (performance.now() < end); draw(...x); }; });
+    await a.page.waitForFunction(() => !document.body.hasAttribute('data-room'), null, {timeout: 9000});
+    say(/slow at 3D/.test(await a.page.textContent('#sky-note')), 'it changes to the flat view by itself'); await a.fly('hover'); say(true, 'and then it flies'); await a.end();
+  },
+  async 'a browser without 3D'(browser) {
+    const a = await start(browser, {width: 900, height: 600}, undefined, null, false); await a.page.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind.startsWith('webgl') ? null : get.call(this, kind, ...rest); }; });
+    await a.page.reload(); await a.page.waitForSelector('#flights button'); await wait(800);
+    say(/can't draw the room in 3D/.test(await a.page.textContent('#sky-note')), 'without 3D it says so and uses the flat view'); await a.fly('hover'); await wait(500); await a.page.click('#land'); await wait(200);
+    say(await a.presses() === 1, 'and LAND works'); await a.end();
+  },
+  async 'free flight: ENTER and waiting cancel it, on a small screen'(browser) {
+    const a = await start(browser, {width: 820, height: 700}, {colorScheme: 'dark'});
+    await a.ready('free'); await a.asking(); await a.page.keyboard.type('go'); await a.page.keyboard.press('Enter'); await a.reach('armed');
+    await wait(300); await a.picture('19-free-small-dark'); await a.page.keyboard.press('Enter'); await a.reach('blocked'); say(/typed or pressed/.test(await a.page.textContent('body')), 'ENTER while it waits cancels');
+    await a.page.click('#again'); await a.asking(); await a.page.keyboard.type('go'); await a.page.keyboard.press('Enter'); await a.reach('armed');
+    await a.reach('blocked', 13000); say(/within 10 seconds/.test(await a.page.textContent('body')), 'after 10 seconds the go is gone'); await a.end();
   },
   async 'real mode, a weak station and the switch off'(browser) {
     const a = await start(browser, {width: 1280, height: 720}, {colorScheme: 'dark'}, {STATION_2: '0.2'});
@@ -211,7 +281,7 @@ const CHECKS = {
   const headed = !!process.env.HEADED, only = process.env.ONLY;
   const names = Object.keys(CHECKS).filter(n => !only || n.includes(only));
   const run = async name => {
-    const browser = await chromium.launch({headless: !headed});
+    const browser = await chromium.launch({headless: !headed, args: headed ? [] : ['--enable-unsafe-swiftshader']});
     try { await CHECKS[name](browser, headed); } catch (why) { say(false, `${name}: ${why.message.split('\n')[0]}`); }
     await browser.close();
   };

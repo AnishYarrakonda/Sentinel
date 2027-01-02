@@ -18,13 +18,17 @@ from drone_app import setups
 HERE = '127.0.0.1'
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 FILES = {'/': ('page.html', 'text/html'), '/page.css': ('page.css', 'text/css'),
-         '/page.js': ('page.js', 'text/javascript'), '/link.js': ('link.js', 'text/javascript')}
+         '/fonts/gabarito.woff2': ('fonts/gabarito.woff2', 'font/woff2'),
+         '/fonts/onest.woff2': ('fonts/onest.woff2', 'font/woff2')}
+FILES |= {'/' + name: (name, 'text/javascript') for name in (
+    'page.js', 'link.js', 'stage.js', 'room3d.js', 'lib/three.js', 'lib/OrbitControls.js',
+    'lib/RoundedBoxGeometry.js', 'lib/RoomEnvironment.js')}
 TO_THE_FLIGHT = {'press', 'line', 'check', 'cancel', 'back', 'drawn', 'steer', 'connect',
-                 'disconnect'}
+                 'disconnect', 'lift'}
 MOST_BYTES = 20_000
 FRAMES_KEPT = 10                   # a slow page skips pictures instead of falling behind
 RULES = {'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' "
-                                    "'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+                                    "'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'",
          'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
          'Cross-Origin-Resource-Policy': 'same-origin', 'Referrer-Policy': 'no-referrer'}
 

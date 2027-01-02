@@ -1,6 +1,7 @@
-"""Lets a person move the target while the drone flies. PRETEND DRONES ONLY.
+"""Lets a person move the target while the drone flies.
 
-This is new flying behaviour. Nobody has approved it for a real drone.
+Pretend drones can be moved on every flight. A real one only in Free flight (see README.md),
+and that has never run on a real drone.
 
 SteeredPlan stands in for a plan from flight/. The flight asks it where the drone should be, and
 it answers: where the plan says, plus how far a person has moved it. So the path keeps its shape
@@ -32,7 +33,9 @@ class SteeredPlan:
         self.base, self.settings = ready.plan, ready.settings
         self.floor_spot = self.base.floor_spot
         self.on_a_path = ready.kind is Flight        # the X flights keep their height and speed
-        self.can_rise = self.on_a_path
+        self.can_rise = self.on_a_path or ready.free
+        self.height = self.settings.get('positions.follower_height_m') if self.on_a_path else \
+            self.base.above[2]
         self.gently = get('paths.speed_up_m_s2')
         self.fastest = get('drone_app.steer_speed_m_s')
         self.forget_s = get('drone_app.steer_forget_s')
@@ -50,22 +53,23 @@ class SteeredPlan:
     # ---------- what a person wants ----------
 
     def sliders(self):
-        if not self.on_a_path:
+        if not self.can_rise:
             return []
-        height = self.settings.get('positions.follower_height_m')
+        low, high = (self.height + edge for edge in self.box[2])
+        height = {'id': 'height', 'name': 'Height', 'unit': 'm', 'min': round(low, 2),
+                  'max': round(high, 2), 'step': 0.01, 'value': self.height, 'digits': 2}
+        if not self.on_a_path:
+            return [height]
         slowest, quickest = setups.limits(self.settings, 'speed')
-        low, high = (height + edge for edge in self.box[2])
         return [{'id': 'speed', 'name': 'Speed', 'unit': 'm/s', 'min': slowest, 'max': quickest,
-                 'step': 0.01, 'value': self.usual, 'digits': 2},
-                {'id': 'height', 'name': 'Height', 'unit': 'm', 'min': round(low, 2),
-                 'max': round(high, 2), 'step': 0.01, 'value': height, 'digits': 2}]
+                 'step': 0.01, 'value': self.usual, 'digits': 2}, height]
 
     def now(self):
         """Where the sliders should stand."""
-        if not self.on_a_path:
+        if not self.can_rise:
             return {}
-        return {'speed': self.pace_wanted * self.usual,
-                'height': self.settings.get('positions.follower_height_m') + self.shift[2]}
+        now = {'height': self.height + self.shift[2]}
+        return now | {'speed': self.pace_wanted * self.usual} if self.on_a_path else now
 
     def steer(self, wish, seconds):
         """wish comes from the page, so it can be anything. Strange ones are ignored."""
@@ -83,8 +87,9 @@ class SteeredPlan:
                     self.pull[axis] = None
         if 'drag' in wish and (drag is None or is_spot(drag, 2)):
             self.pull[:2] = drag or (None, None)
-        if self.on_a_path and is_number(wish.get('height')):
-            self.pull[2] = wish['height'] - self.settings.get('positions.follower_height_m')
+        height = wish.get('height')
+        if self.can_rise and 'height' in wish and (height is None or is_number(height)):
+            self.pull[2] = None if height is None else height - self.height      # None: let go
         if self.on_a_path and is_number(wish.get('speed')):
             low, high = setups.limits(self.settings, 'speed')
             self.pace_wanted = max(low, min(high, wish['speed'])) / self.usual
@@ -234,6 +239,9 @@ def room_to_move(ready):
     Every corner of this box passes room_problems(). The limits there are about the farthest
     the drone goes each way, so everything inside the box passes too.
     """
+    if ready.free:
+        return tuple((low - at, high - at) for (low, high), at in
+                     zip(setups.free_box(ready), ready.plan.above))
     most = ready.settings.get('drone_app.steer_limit_m')
     if ready.kind is not Flight:
         return ((-most, most), (-most, most), (0.0, 0.0))

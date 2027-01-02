@@ -23,7 +23,7 @@ import unittest
 from drone_app import checks, setups
 from drone_app.pilot import PAGE_GONE, Pilot
 from drone_app.pretend import RealSpeed
-from drone_app.server import HERE, News, make_server
+from drone_app.server import FILES, HERE, WEB, News, make_server
 from drone_app.steering import SteeredPlan
 from flight.paths import make_plans
 from flight.pretend import PretendTime
@@ -435,6 +435,27 @@ class SetupTests(unittest.TestCase):
                         if limits[0] - 1e-9 <= more <= limits[1] + 1e-9:
                             self.assertTrue(setups.problems(setups.build(setup | {name: more})))
 
+    def test_the_room_in_the_picture_comes_from_the_settings(self):
+        room = setups.room_to_draw(load())
+        self.assertAlmostEqual(room['side_y'] - room['desk_y'], 4.11, delta=0.01)      # the tape: 4.115 m
+        self.assertEqual(room['marks'], [[0.0, 0.0], [1.0, 0.0]])
+        self.assertAlmostEqual(room['stations'][0]['at'][0], 2.358)        # as the Crazyflie app said
+        self.assertAlmostEqual(room['stations'][1]['at'][0], 2.788)
+        wider = setups.room_to_draw(load().changed({'sim.furniture.desk.height_m': 0.9}))
+        self.assertEqual(wider['furniture']['desk'][2], 0.9)
+        json.dumps(room, allow_nan=False)
+
+    def test_every_file_the_page_loads_is_served(self):
+        for name, _ in FILES.values():
+            self.assertTrue(os.path.exists(os.path.join(WEB, name)), name)
+        wanted = []
+        for name in ('page.html', 'page.css', 'stage.js', 'room3d.js'):
+            with open(os.path.join(WEB, name)) as f:
+                wanted += re.findall(r'''(?:src="|href="|url\(|from '\./)([\w./]+)''', f.read())
+        self.assertGreater(len(wanted), 8)
+        for name in wanted:
+            self.assertIn('/' + name, FILES)
+
     def test_the_hands_off_switches(self):
         settings = load()
         for name in ('drone_app.real_flights_allowed', 'flight.phase_0_page_approved',
@@ -466,8 +487,8 @@ assert Page().fly()["result"]["title"] == "Flew it all"
 
 
 class SteeringTests(unittest.TestCase):
-    """Moving the target in the air. Pretend only."""
-    EVERY = tuple(setups.MARK_FLIGHTS | setups.PATHS)
+    """Moving the target in the air."""
+    EVERY = tuple(setups.MARK_FLIGHTS | setups.FREE | setups.PATHS)
 
     def plan(self, flight='circle', **changes):
         plan = SteeredPlan(setups.build(setup_for(flight, **changes)))

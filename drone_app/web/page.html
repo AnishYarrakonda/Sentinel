@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="page.css">
 </head>
 <body data-stage="ready">
+<canvas id="stage" aria-label="The room in 3D, with the drone" hidden></canvas>
 <header class="top">
   <div class="pretend" role="note"><b id="which">Starting</b><span id="pretend-note">Waiting for the program.</span></div>
   <div class="bar">
@@ -15,6 +16,8 @@
       <li data-step="ready">Set up</li><li data-step="checks">Checks</li>
       <li data-step="fly">Fly</li><li data-step="over">How it went</li>
     </ol>
+    <div class="views" id="views" aria-label="View" hidden></div>
+    <div class="looks" id="looks" aria-label="Theme"></div>
     <button class="quiet" id="open-settings" aria-expanded="false" aria-controls="settings">Settings</button>
   </div>
 </header>
@@ -62,12 +65,20 @@
       <h2>Ready when you are</h2>
       <p>Safety glasses on, supervisor here, everyone clear?</p>
       <form id="go-form" autocomplete="off">
-        <label for="go">Type <b>go</b> and press ENTER to take off</label>
+        <label for="go">Type <b>go</b> and press ENTER <span id="go-then">to take off</span></label>
         <input id="go" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="20">
       </form>
       <p class="hint">Anything else cancels. Keep this page in view while it flies. If it's hidden or closed for 1 second, the drone lands.</p>
       <button class="quiet" data-do="cancel">Cancel</button>
       <h3>Checks passed</h3><ul class="checks" id="checks-ok"></ul>
+    </div>
+
+    <div class="view" data-view="armed">
+      <h2>Drag the drone up</h2>
+      <p id="armed-text">Grab it in the side view and pull it up past the line. It takes off there.</p>
+      <div class="wait"><i id="arm-wait"></i></div>
+      <p class="hint">It stays on the floor until you do. ENTER or LAND cancels, and so does waiting too long.</p>
+      <button class="quiet" data-do="cancel">Cancel</button>
     </div>
 
     <div class="view" data-view="blocked">
@@ -83,7 +94,7 @@
       <div class="progress"><i id="progress"></i></div>
       <div id="steer">
         <h3>Move the target</h3>
-        <p class="hint">Hold a key or a button, or drag the target in the view. It slows down and stops when you let go.</p>
+        <p class="hint" id="steer-hint">Hold a key or a button, or drag the target in the view. It slows down and stops when you let go.</p>
         <div class="pad" id="pad"></div>
         <div id="live-sliders"></div>
       </div>
@@ -100,6 +111,7 @@
 
   <section class="sky" aria-label="Live view">
     <canvas id="view" aria-label="The drone from above and from the side"></canvas>
+    <p id="sky-note" role="status"></p>
   </section>
 
   <section class="panel gauges" aria-label="Instruments" id="gauges">
@@ -133,8 +145,10 @@
   <div id="stop-text"><b id="stop-title">On the ground</b><span id="stop-more"></span></div>
   <button id="land" type="button"><b id="land-word">LAND</b><span id="land-more">or press ENTER</span></button>
 </footer>
+<div class="tag big" id="tag-drone"></div><div class="tag" id="tag-thing"></div><div class="tag soft" id="tag-x1"></div><div class="tag soft" id="tag-x2"></div>
 <div class="sr" role="alert" id="alert"></div>
 <script src="link.js"></script>
 <script src="page.js"></script>
+<script type="module" src="room3d.js"></script>
 </body>
 </html>
